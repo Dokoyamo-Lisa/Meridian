@@ -220,13 +220,12 @@ export interface AllowEntry {
   note: string
   updated?: number
   by?: string
+  /** Never removed to make room when the list is full. */
+  pinned?: boolean
 }
 
 /** The shared IP allowlist (Settings › Security). */
 export interface Allowlist {
-  on: boolean
-  /** While on trial: when it ends by itself unless kept (0 = kept). */
-  until: number
   entries: AllowEntry[]
   /** The most addresses a server lets in, shared and its own together: 5 to 30. */
   max: number
@@ -240,13 +239,29 @@ export interface AllowlistView {
   you: string
   /** Servers that apply it. */
   servers: number
-  /** Servers whose agent is too old for it. */
+  /** Chosen servers whose agent is too old for it. */
   waiting: string[]
+  /** Every server it can be chosen for. */
+  list: AllowServerRow[]
+}
+
+export interface AllowServerRow {
+  id: number
+  name: string
+  on: boolean
+  until: number
+  /** Its agent can apply it (1.5.5 or later). */
+  ready: boolean
+  /** Addresses of its own. */
+  own: number
 }
 
 /** What one server adds to the IP allowlist. */
 export interface ServerAllow {
-  skip: boolean
+  /** This server uses the allowlist. */
+  on: boolean
+  /** While on its own trial: when it leaves by itself unless kept (0 = kept). */
+  until: number
   entries: AllowEntry[]
   tcp: number[]
   udp: number[]
@@ -403,7 +418,7 @@ export interface Server {
     upgrade_solo?: boolean
     /** Runs the security mode (1.4 and later). */
     guard?: boolean
-    /** Keeps the server's own ports to the IP allowlist (agent 1.5.4). */
+    /** Keeps the server's own ports to the IP allowlist (agent 1.5.5). */
     host_allow?: boolean
     /** Runs the supervisor's setup script (1.4 and later). */
     setup?: boolean

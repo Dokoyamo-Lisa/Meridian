@@ -1,17 +1,25 @@
 # Changelog
 
-## Unreleased
+## 1.5.5 - 2026-11-28
 
-- **IP allowlist** (Settings › Security, and on each server's page): SSH and every other port of your
-  servers that Rosélune does not serve let in only the addresses you list - to everyone else they
-  look closed. Users are not affected: protocols, WireGuard, forwards and relays stay open everywhere.
-  Each server can add addresses of its own, keep ports open to everyone or be left out; each lets in
-  at most 5 addresses, or up to 30 as you choose. Turning it on
-  is a 10-minute trial that the servers end by themselves unless you keep it, and the panel refuses a
-  list without the address you are using. Turning it on, changing it and off need a signed-in browser.
-  For an address that changes, an API token with full access can move a named entry to its caller's
-  address (`PUT /api/allowlist/entries/{name}`, `deploy/allowlist-client.sh` for cron) - nothing
-  more. Needs agent 1.5.4.
+An IP allowlist for your servers' own ports, turned on server by server. Upgrade the panel
+(**Settings › Updates** - nobody is disconnected); agents follow by themselves, and a server applies
+the allowlist once its agent is 1.5.5.
+
+- **IP allowlist** (each server's page, and Settings › Security): on a server where you turn it on,
+  SSH and every other port Rosélune does not serve let in only the addresses you list - to everyone
+  else they look closed. Nothing else changes: users connect as before (protocols, WireGuard,
+  forwards and relays stay open everywhere), the agent keeps its link to the panel, and on the
+  panel's own server the panel's ports stay open. One shared list applies to every such server; each
+  adds addresses of its own and can keep ports open to everyone.
+- **A trial first**: turning it on for a server starts 10 minutes that the server ends by itself -
+  even without the panel - unless you press **Keep it on** after checking SSH. The panel refuses a list
+  without the address you are using, and turning it on, the lists and the limit need a signed-in
+  browser.
+- **The oldest makes way, like po0's firewall**: each server lets in at most 5 addresses by default
+  (up to 30, your choice). A machine can register its address from cron with an API token
+  (`POST /api/allowlist/entries`, `deploy/allowlist-client.sh`); when the list is full, the entry seen
+  longest ago is removed to make room - unless you pinned it.
 
 ## 1.5.3 - 2026-11-25
 

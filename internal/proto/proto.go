@@ -65,7 +65,7 @@ type State struct {
 	// after the cores are in place, as root (Caps.Setup; 1.4 and later): nil = none.
 	Setup *SetupScript `json:"setup,omitempty"`
 	// Allow is the server's IP allowlist, which the supervisor turned on with a confirmed click
-	// (Caps.HostAllow; 1.5.4 and later): nil = off.
+	// (Caps.HostAllow; 1.5.5 and later): nil = off.
 	Allow *HostAllow `json:"allow,omitempty"`
 }
 
@@ -603,7 +603,7 @@ type Caps struct {
 	UpgradeSolo bool `json:"upgrade_solo,omitempty"`
 	// Rates: the agent measures speed now per user and per client address (Live.Rates, IPRates).
 	Rates bool `json:"rates,omitempty"`
-	// HostAllow: the agent keeps the server's own ports to the IP allowlist (State.Allow; 1.5.4).
+	// HostAllow: the agent keeps the server's own ports to the IP allowlist (State.Allow; 1.5.5).
 	HostAllow bool `json:"host_allow,omitempty"`
 }
 

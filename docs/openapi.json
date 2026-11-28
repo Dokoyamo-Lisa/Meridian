@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Rosélune API",
-    "version": "1.5.3",
+    "version": "1.5.5",
     "description": "Everything the web panel does, as JSON over HTTP. Authenticate with an API token (Authorization: Bearer mrd_...) or the supervisor's browser session. Users who sign in to their own page reach only the User page operations. Errors are {\"error\": \"...\"} with a 4xx/5xx status."
   },
   "tags": [
@@ -5374,7 +5374,7 @@
           "Health"
         ],
         "summary": "The IP allowlist",
-        "description": "The shared list of addresses every server lets in to its own ports (SSH and whatever else runs there besides Rosélune), whether the allowlist is on - and until when, while on trial - the address this request comes from, and how many servers apply it. What Rosélune serves (protocols, WireGuard, forwards, relays, Let's Encrypt's check) is never limited by it.",
+        "description": "The shared list of addresses every server that uses the IP allowlist lets in to its own ports (SSH and whatever else runs there besides Rosélune), the limit of addresses per server, the address this request comes from, and every server with whether the allowlist is on there (turned on on each server's page: PUT /api/servers/{id}/allowlist). Only a server's own ports are limited: proxies (protocols, WireGuard, forwards, relays), Let's Encrypt's check, the agents' link to the panel and, on the panel's own server, the panel's ports never are.",
         "operationId": "getAllowlist",
         "responses": {
           "200": {
@@ -5403,8 +5403,8 @@
         "tags": [
           "Health"
         ],
-        "summary": "Turn the IP allowlist on, change its shared list or turn it off",
-        "description": "Turning it on starts a 10-minute trial: the servers drop it by themselves when it ends - even without the panel - unless POST /api/allowlist/keep keeps it. The list must hold the public address the request comes from while the allowlist is on. max sets the most addresses a server lets in - the shared list and its own together, the panel's own not counted - from 5 (the default) to 30; a list or a limit that would give any server more is refused. The panel's own addresses are always let in, and connections already open stay. Needs agent 1.5.4 on each server (older ones are listed in waiting). Browser sessions only, with confirm: true.",
+        "summary": "Set the IP allowlist's shared list and limit",
+        "description": "entries are the addresses every server that uses the allowlist lets in (a pinned entry is never removed to make room); max is the most addresses a server lets in - the shared list and its own together, the panel's own not counted - from 5 (the default) to 30. A list or a limit that would give a server more is refused, and so is a list that leaves out the public address the request comes from on a server that uses the allowlist. Browser sessions only, with confirm: true.",
         "operationId": "putAllowlist",
         "requestBody": {
           "content": {
@@ -5446,19 +5446,19 @@
         "x-scope": "session"
       }
     },
-    "/api/allowlist/keep": {
+    "/api/allowlist/entries": {
       "post": {
         "tags": [
           "Health"
         ],
-        "summary": "Keep the IP allowlist on after its trial",
-        "description": "Ends the 10-minute trial: the allowlist stays on until it is turned off. Do this after checking, from a new connection, that you can still reach your servers. Browser sessions only, with confirm: true.",
-        "operationId": "postAllowlistKeep",
+        "summary": "Register an address in the IP allowlist",
+        "description": "For a machine whose address changes, from cron, as po0's firewall does: with ip \"auto\" (the default) the address the request comes from. An entry that already has it is confirmed (it becomes the newest); otherwise a new entry is added (named after name, or after the address) - and when the list is full, the entry confirmed longest ago that is not pinned is removed to make room (removed in the answer). server_id puts it in that server's own list instead of the shared one. Takes an API token with full access. It never turns the allowlist on or off. The servers apply the change within a second.",
+        "operationId": "postAllowlistEntries",
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/AllowlistKeep"
+                "$ref": "#/components/schemas/AllowlistEntryMove"
               }
             }
           },
@@ -5469,7 +5469,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AllowlistView"
+                  "$ref": "#/components/schemas/AllowlistEntryMoved"
                 }
               }
             },
@@ -5485,13 +5485,7 @@
             },
             "description": "Error"
           }
-        },
-        "security": [
-          {
-            "session": []
-          }
-        ],
-        "x-scope": "session"
+        }
       }
     },
     "/api/allowlist/entries/{name}": {
@@ -5500,7 +5494,7 @@
           "Health"
         ],
         "summary": "Move a named allowlist entry to a new address",
-        "description": "For a cron job on a machine whose address changes: with ip \"auto\" (the default) the entry moves to the public address the request comes from. Takes an API token with full access. It only moves an entry that exists (in the shared list, or a server's own with server_id) - it never adds or removes entries, and never turns the allowlist on or off. The servers apply the new address within a second.",
+        "description": "The same as POST /api/allowlist/entries for the entry with this name: it moves to the address (with ip \"auto\", the one the request comes from), or is added - making room in a full list as POST does - when there is none. Takes an API token with full access.",
         "operationId": "putAllowlistEntriesName",
         "parameters": [
           {
@@ -5551,8 +5545,8 @@
         "tags": [
           "Health"
         ],
-        "summary": "Set what a server adds to the IP allowlist",
-        "description": "Its own entries besides the shared list, TCP and UDP ports open to everyone besides Rosélune's own (a website, the panel on its own server), or skip: true to leave the server out. Its own entries and the shared list together must fit the limit (max in GET /api/allowlist). Empty lists and skip false clear it. Never for a server shared with you. Browser sessions only, with confirm: true.",
+        "summary": "Turn the IP allowlist on or off for a server, and set what it adds",
+        "description": "on: true turns it on for the server - a 10-minute trial first, which the agent ends by itself, even without the panel, unless POST /api/servers/{id}/allowlist/keep keeps it - and needs at least one address, with the public address the request comes from among them; on: false turns it off, its ports as they were. Its own entries besides the shared list, and TCP and UDP ports open to everyone besides Rosélune's own (a website). The panel's own ports stay open by themselves on the server it runs on. Its own entries and the shared list together must fit the limit (max in GET /api/allowlist). Needs agent 1.5.5 to take effect. Never for a server shared with you. Browser sessions only, with confirm: true.",
         "operationId": "putServersIdAllowlist",
         "parameters": [
           {
@@ -5569,6 +5563,64 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/ServerAllowlistInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServerAllowlistView"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-scope": "session"
+      }
+    },
+    "/api/servers/{id}/allowlist/keep": {
+      "post": {
+        "tags": [
+          "Health"
+        ],
+        "summary": "Keep the IP allowlist on for a server after its trial",
+        "description": "Ends the server's 10-minute trial: the allowlist stays on there until it is turned off. Do this after checking, from a new connection, that you can still reach the server. Browser sessions only, with confirm: true.",
+        "operationId": "postServersIdAllowlistKeep",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AllowlistKeep"
               }
             }
           },
@@ -9086,9 +9138,14 @@
       "ServerAllow": {
         "type": "object",
         "properties": {
-          "skip": {
-            "description": "Leave this server out: its ports stay as they are",
+          "on": {
+            "description": "This server uses the allowlist; false = its ports stay as they are",
             "type": "boolean"
+          },
+          "until": {
+            "description": "While this server is on trial: when it leaves the allowlist by itself unless kept (Unix seconds; 0 = kept)",
+            "format": "int64",
+            "type": "integer"
           },
           "entries": {
             "description": "Addresses this server lets in besides the shared list",
@@ -9136,6 +9193,10 @@
           "by": {
             "description": "Who changed it: a username, or \"API token\" (set by the panel)",
             "type": "string"
+          },
+          "pinned": {
+            "description": "Never removed to make room when the list is full (your own addresses)",
+            "type": "boolean"
           }
         }
       },
@@ -14238,20 +14299,27 @@
                 "$ref": "#/components/schemas/Allowlist"
               }
             ],
-            "description": "The shared allowlist and whether it is on"
+            "description": "The shared list and the limit"
           },
           "you": {
             "description": "The address this request came from, as the panel sees it",
             "type": "string"
           },
           "servers": {
-            "description": "How many servers apply it while it is on (agent 1.5.4 or later, not left out, not shared with you)",
+            "description": "How many servers apply it now (turned on, agent 1.5.5 or later)",
             "type": "integer"
           },
           "waiting": {
-            "description": "Servers it does not reach because their agent is older than 1.5.4",
+            "description": "Servers it is turned on for whose agent is older than 1.5.5",
             "items": {
               "type": "string"
+            },
+            "type": "array"
+          },
+          "list": {
+            "description": "Every server it can be turned on for (servers shared with you are not)",
+            "items": {
+              "$ref": "#/components/schemas/AllowlistServer"
             },
             "type": "array"
           }
@@ -14260,17 +14328,8 @@
       "Allowlist": {
         "type": "object",
         "properties": {
-          "on": {
-            "description": "The allowlist is on",
-            "type": "boolean"
-          },
-          "until": {
-            "description": "While on trial: when it ends by itself unless kept (Unix seconds; 0 = kept)",
-            "format": "int64",
-            "type": "integer"
-          },
           "entries": {
-            "description": "The addresses every server lets in",
+            "description": "The addresses every server that uses the allowlist lets in",
             "items": {
               "$ref": "#/components/schemas/AllowEntry"
             },
@@ -14281,7 +14340,7 @@
             "type": "integer"
           },
           "at": {
-            "description": "When it was turned on or last changed",
+            "description": "When it last changed",
             "format": "int64",
             "type": "integer"
           },
@@ -14291,15 +14350,42 @@
           }
         }
       },
+      "AllowlistServer": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "description": "The server",
+            "format": "int64",
+            "type": "integer"
+          },
+          "name": {
+            "description": "Its name",
+            "type": "string"
+          },
+          "on": {
+            "description": "It uses the allowlist (turned on on its page)",
+            "type": "boolean"
+          },
+          "until": {
+            "description": "While on its own trial: when it leaves by itself unless kept (0 = kept)",
+            "format": "int64",
+            "type": "integer"
+          },
+          "ready": {
+            "description": "Its agent can apply the allowlist (1.5.5 or later)",
+            "type": "boolean"
+          },
+          "own": {
+            "description": "Addresses of its own besides the shared list",
+            "type": "integer"
+          }
+        }
+      },
       "AllowlistInput": {
         "type": "object",
         "properties": {
-          "on": {
-            "description": "Turn it on (a 10-minute trial first, see POST /api/allowlist/keep) or keep it on; false turns it off",
-            "type": "boolean"
-          },
           "entries": {
-            "description": "The addresses every server lets in (name, addr, note)",
+            "description": "The addresses every server that uses the allowlist lets in (name, addr, note, pinned)",
             "items": {
               "$ref": "#/components/schemas/AllowEntry"
             },
@@ -14310,16 +14396,7 @@
             "type": "integer"
           },
           "confirm": {
-            "description": "Must be true: the supervisor saw what the allowlist does",
-            "type": "boolean"
-          }
-        }
-      },
-      "AllowlistKeep": {
-        "type": "object",
-        "properties": {
-          "confirm": {
-            "description": "Must be true: the supervisor checked they can still reach their servers",
+            "description": "Must be true: the supervisor saw what changes",
             "type": "boolean"
           }
         }
@@ -14328,11 +14405,15 @@
         "type": "object",
         "properties": {
           "ip": {
-            "description": "The new address: an IP address, or \"auto\" (the default) for the one this request comes from",
+            "description": "The address: an IP address, or \"auto\" (the default) for the one this request comes from",
+            "type": "string"
+          },
+          "name": {
+            "description": "The entry's name (POST only; in PUT it is in the path). Empty: an entry that already has the address is confirmed, otherwise a new one is named after it",
             "type": "string"
           },
           "server_id": {
-            "description": "The server whose own entry this is; 0 (the default) = the shared list",
+            "description": "A server's own list; 0 (the default) = the shared list",
             "format": "int64",
             "type": "integer"
           }
@@ -14350,16 +14431,24 @@
             "type": "string"
           },
           "changed": {
-            "description": "The address was different before",
+            "description": "The list changed: the entry is new, or its address is",
             "type": "boolean"
+          },
+          "added": {
+            "description": "The entry is new",
+            "type": "boolean"
+          },
+          "removed": {
+            "description": "The oldest entry removed to make room, as name (address); empty when none was",
+            "type": "string"
           }
         }
       },
       "ServerAllowlistInput": {
         "type": "object",
         "properties": {
-          "skip": {
-            "description": "Leave this server out",
+          "on": {
+            "description": "Turn the allowlist on for this server - a 10-minute trial first (POST /api/servers/{id}/allowlist/keep keeps it); false turns it off, its ports as they were",
             "type": "boolean"
           },
           "entries": {
@@ -14398,7 +14487,16 @@
                 "$ref": "#/components/schemas/ServerAllow"
               }
             ],
-            "description": "What this server adds to the allowlist (null: nothing)"
+            "description": "Whether this server uses the allowlist and what it adds (null: off, nothing added)"
+          }
+        }
+      },
+      "AllowlistKeep": {
+        "type": "object",
+        "properties": {
+          "confirm": {
+            "description": "Must be true: the supervisor checked they can still reach their servers",
+            "type": "boolean"
           }
         }
       },

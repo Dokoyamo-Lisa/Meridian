@@ -75,13 +75,14 @@ func (p *Panel) Handler() http.Handler {
 	// protective steps: a person confirms each in the browser - never a token or an assistant (protect.go)
 	handle("POST /api/risks/{id}/protect", p.sessionOnly(p.apiProtect))
 	handle("PUT /api/servers/{id}/guard", p.sessionOnly(p.apiPutGuard)) // the security mode (servguard.go)
-	// the IP allowlist (allowlist.go): turned on, changed and off from a browser only; a token with
-	// full access may only move a named entry to a new address (a cron job)
+	// the IP allowlist (allowlist.go): turned on per server, changed and off from a browser only; a token
+	// with full access may register an address (a cron job) - a full list drops its oldest one
 	handle("GET /api/allowlist", p.authed(p.apiGetAllowlist))
 	handle("PUT /api/allowlist", p.sessionOnly(p.apiPutAllowlist))
-	handle("POST /api/allowlist/keep", p.sessionOnly(p.apiKeepAllowlist))
+	handle("POST /api/allowlist/entries", p.authed(p.apiAddAllowEntry))
 	handle("PUT /api/allowlist/entries/{name}", p.authed(p.apiPutAllowSlot))
 	handle("PUT /api/servers/{id}/allowlist", p.sessionOnly(p.apiPutServerAllowlist))
+	handle("POST /api/servers/{id}/allowlist/keep", p.sessionOnly(p.apiKeepServerAllowlist))
 	handle("PUT /api/servers/{id}/setup", p.sessionOnly(p.apiPutSetup)) // the setup script (servsetup.go)
 	handle("POST /api/protections/{id}/undo", p.sessionOnly(p.apiUndoProtection))
 	handle("GET /api/protections", p.authed(p.apiProtections))

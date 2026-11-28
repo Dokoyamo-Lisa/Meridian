@@ -824,8 +824,8 @@ ALTER TABLE nodes ADD COLUMN out_ip TEXT NOT NULL DEFAULT '';
 ALTER TABLE nodes ADD COLUMN pass_backups TEXT NOT NULL DEFAULT '[]';
 ALTER TABLE nodes ADD COLUMN out_addr TEXT NOT NULL DEFAULT '';
 `,
-	// (1.5.4) what a server adds to the IP allowlist: its own entries, ports open to everyone, or being
-	// left out (JSON; '' = nothing) - the shared list is settings key 'allowlist'
+	// (1.5.5) whether a server uses the IP allowlist and what it adds: its own entries and ports open
+	// to everyone (JSON; '' = nothing) - the shared list is settings key 'allowlist'
 	`ALTER TABLE servers ADD COLUMN allowlist TEXT NOT NULL DEFAULT '';`,
 }
 

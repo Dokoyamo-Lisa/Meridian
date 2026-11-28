@@ -6,37 +6,42 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
 	"net/http"
 	"net/netip"
+	"net/url"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 
 	"meridian/internal/proto"
 )
 
-// The IP allowlist: new connections to the servers' own ports - SSH and whatever else runs on them
+// The IP allowlist: new connections to a server's own ports - SSH and whatever else runs on it
 // besides Rosélune - come only from the addresses listed, so to everyone else those ports look
-// closed. What Rosélune serves (protocols, WireGuard, forwards, relays, Let's Encrypt's check) stays
-// open to users everywhere, and each server can keep more ports open to everyone besides.
+// closed. It is turned on server by server (each server's page). It never touches the proxies
+// (protocols, WireGuard, forwards, relays), Let's Encrypt's check, the agents' link to the panel, or
+// the panel's own ports on the server it runs on.
 //
-//   - One list applies to every server (Settings › Security); each server adds entries of its own, can
-//     keep ports open, or can be left out (its page).
-//   - Turning it on, changing what it allows and turning it off need a signed-in browser and a
-//     confirmation - never an API token, an assistant or the bot - and the panel refuses a list
-//     that leaves out the address the supervisor is using.
-//   - Turning it on starts a 10-minute trial: the agents drop it by themselves when it ends, even
-//     without the panel, unless the supervisor keeps it (after checking they can still sign in).
-//   - Each entry has a name. An API token with full access may move a named entry to a new address -
-//     its caller's, for a cron job on a machine whose address changes - but never add, remove or turn
-//     anything on or off.
+//   - One shared list of addresses (Settings › Security) applies to every server that uses the
+//     allowlist; each adds entries of its own and can keep ports open to everyone.
+//   - Each server lets in at most the supervisor's limit (5 by default, up to 30). When a machine
+//     registers an address in a full list, the entry seen longest ago makes way - as po0's firewall
+//     does - unless it is pinned.
+//   - Turning it on for a server starts a 10-minute trial: the agent drops it by itself when it
+//     ends, even without the panel, unless the supervisor keeps it (after checking they can still
+//     sign in). The panel refuses lists that leave out the address the supervisor is using.
+//   - Turning it on and off, choosing addresses and the limit need a signed-in browser and a
+//     confirmation - never an API token, an assistant or the bot. An API token with full access may
+//     register an address (its caller's, for a cron job on a machine whose address changes), and
+//     nothing more.
 //
-// The agents (1.5.4 and later) apply it in their nftables table (agent/nft/allow.go). The panel's own
+// The agents (1.5.5 and later) apply it in their nftables table (agent/nft/allow.go). The panel's own
 // addresses are always allowed.
 
 const (
-	needAllow     = "the IP allowlist needs agent 1.5.4 or later on this server - upgrade its agent first (nobody is disconnected by that)"
-	allowTrial    = 10 * 60 // seconds a new allowlist runs before it ends by itself, unless kept
+	allowTrial    = 10 * 60 // seconds a server's allowlist runs before it ends by itself, unless kept
 	allowMaxList  = 30      // entries any one list takes (Allowlist.Max is the supervisor's own limit)
 	allowMinMax   = 5       // the smallest and the default limit of addresses per server
 	allowMaxPorts = 32      // ports a server keeps open to everyone, of each kind
@@ -51,21 +56,21 @@ type AllowEntry struct {
 	Note    string `json:"note" doc:"What it is, for you (up to 200 characters)"`
 	Updated int64  `json:"updated" doc:"When its address last changed (set by the panel)"`
 	By      string `json:"by" doc:"Who changed it: a username, or \"API token\" (set by the panel)"`
+	Pinned  bool   `json:"pinned" doc:"Never removed to make room when the list is full (your own addresses)"`
 }
 
-// Allowlist is the shared list and whether the allowlist is on (stored as settings key "allowlist").
+// Allowlist is the shared list and the limit (stored as settings key "allowlist").
 type Allowlist struct {
-	On      bool         `json:"on" doc:"The allowlist is on"`
-	Until   int64        `json:"until" doc:"While on trial: when it ends by itself unless kept (Unix seconds; 0 = kept)"`
-	Entries []AllowEntry `json:"entries" doc:"The addresses every server lets in"`
+	Entries []AllowEntry `json:"entries" doc:"The addresses every server that uses the allowlist lets in"`
 	Max     int          `json:"max" doc:"The most addresses a server lets in - the shared list and its own together, the panel's own not counted: 5 (the default) to 30"`
-	At      int64        `json:"at" doc:"When it was turned on or last changed"`
+	At      int64        `json:"at" doc:"When it last changed"`
 	By      string       `json:"by" doc:"Who did"`
 }
 
-// ServerAllow is what one server adds to the allowlist (servers.allowlist).
+// ServerAllow is whether one server uses the allowlist, and what it adds (servers.allowlist).
 type ServerAllow struct {
-	Skip    bool         `json:"skip" doc:"Leave this server out: its ports stay as they are"`
+	On      bool         `json:"on" doc:"This server uses the allowlist; false = its ports stay as they are"`
+	Until   int64        `json:"until" doc:"While this server is on trial: when it leaves the allowlist by itself unless kept (Unix seconds; 0 = kept)"`
 	Entries []AllowEntry `json:"entries" doc:"Addresses this server lets in besides the shared list"`
 	TCP     []int        `json:"tcp" doc:"TCP ports open to everyone on this server besides Rosélune's own (a website, the panel on its own server)"`
 	UDP     []int        `json:"udp" doc:"UDP ports open to everyone besides Rosélune's own"`
@@ -107,17 +112,18 @@ func (p *Panel) saveAllowlist(l Allowlist) error {
 	return err
 }
 
-// allowFor is the allowlist for a server's state: nil while it is off or its trial is over, for a
-// server left out, shared with this panel (its host is its owner's), or whose agent is too old.
+// allowFor is the allowlist for a server's state: nil while the server does not use it or its trial is
+// over, for a server shared with this panel (its host is its owner's), or one whose agent is too old.
 func (p *Panel) allowFor(ctx context.Context, srv *Server) *proto.HostAllow {
-	if srv.Guest || !srv.caps().HostAllow || (srv.Allowlist != nil && srv.Allowlist.Skip) {
+	sa := srv.Allowlist
+	if srv.Guest || !srv.caps().HostAllow || sa == nil || !sa.On || (sa.Until > 0 && now() >= sa.Until) {
 		return nil
 	}
 	l, err := p.loadAllowlist(ctx)
-	if err != nil || !l.On || (l.Until > 0 && now() >= l.Until) {
+	if err != nil {
 		return nil
 	}
-	out := &proto.HostAllow{Until: l.Until}
+	out := &proto.HostAllow{Until: sa.Until}
 	add := func(s string) {
 		if !slices.Contains(out.Addrs, s) && len(out.Addrs) < proto.HostAllowMax {
 			out.Addrs = append(out.Addrs, s)
@@ -132,14 +138,81 @@ func (p *Panel) allowFor(ctx context.Context, srv *Server) *proto.HostAllow {
 	for _, e := range l.Entries {
 		add(e.Addr)
 	}
-	if sa := srv.Allowlist; sa != nil {
-		for _, e := range sa.Entries {
-			add(e.Addr)
+	for _, e := range sa.Entries {
+		add(e.Addr)
+	}
+	out.TCP, out.UDP = slices.Clone(sa.TCP), slices.Clone(sa.UDP)
+	// the panel itself on this server: its ports stay open, so agents, users' links and the status
+	// page keep reaching it - the allowlist is for the server's own ports, never the panel's
+	if p.hostsPanel(ctx, srv) {
+		for _, port := range p.panelPorts() {
+			if !slices.Contains(out.TCP, port) {
+				out.TCP = append(out.TCP, port)
+			}
 		}
-		out.TCP, out.UDP = slices.Clone(sa.TCP), slices.Clone(sa.UDP)
 	}
 	if len(out.Addrs) == 0 {
 		return nil
+	}
+	return out
+}
+
+// localAddrs are the addresses of the panel's own machine (tests replace it).
+var localAddrs = func() []netip.Addr {
+	var out []netip.Addr
+	ifs, err := net.InterfaceAddrs()
+	if err != nil {
+		return nil
+	}
+	for _, ia := range ifs {
+		if pfx, err := netip.ParsePrefix(ia.String()); err == nil {
+			out = append(out, pfx.Addr().Unmap())
+		}
+	}
+	return out
+}
+
+// hostsPanel: the panel runs on this server - one of the panel machine's own addresses, or one its
+// public URL resolves to, is the server's (behind a CDN the URL resolves elsewhere; the machine's own
+// addresses still tell).
+func (p *Panel) hostsPanel(ctx context.Context, srv *Server) bool {
+	mine := map[netip.Addr]bool{}
+	for _, a := range localAddrs() {
+		if !a.IsLoopback() && !a.IsLinkLocalUnicast() && !a.IsUnspecified() {
+			mine[a.Unmap()] = true
+		}
+	}
+	pa := p.panelAddr(ctx, false)
+	for _, s := range append(append([]string{}, pa.IPv4...), pa.IPv6...) {
+		if a, err := netip.ParseAddr(s); err == nil {
+			mine[a.Unmap()] = true
+		}
+	}
+	ips := append([]string{srv.IPv4, srv.IPv6, srv.Address}, srv.Addrs...)
+	for priv, pub := range srv.AddrPublic {
+		ips = append(ips, priv, pub)
+	}
+	for _, s := range ips {
+		if a, err := netip.ParseAddr(strings.TrimSpace(s)); err == nil && mine[a.Unmap()] {
+			return true
+		}
+	}
+	return false
+}
+
+// panelPorts are the TCP ports the panel is reached on: 80 and 443, and the ports its public URL and
+// subscription URL name.
+func (p *Panel) panelPorts() []int {
+	out := []int{80, 443}
+	set := p.settings()
+	for _, raw := range []string{set.PublicURL, set.SubURL} {
+		u, err := url.Parse(strings.TrimSpace(raw))
+		if err != nil || u.Port() == "" {
+			continue
+		}
+		if n, err := strconv.Atoi(u.Port()); err == nil && n > 0 && n < 65536 && !slices.Contains(out, n) {
+			out = append(out, n)
+		}
 	}
 	return out
 }
@@ -196,7 +269,7 @@ func cleanAllowEntries(in, old []AllowEntry, by string) ([]AllowEntry, error) {
 		if err != nil {
 			return nil, errStatus(http.StatusBadRequest, name+": "+err.Error())
 		}
-		ne := AllowEntry{Name: name, Addr: addr, Note: cleanNote(e.Note, 200), Updated: now(), By: by}
+		ne := AllowEntry{Name: name, Addr: addr, Note: cleanNote(e.Note, 200), Updated: now(), By: by, Pinned: e.Pinned}
 		for _, o := range old {
 			if o.Name == name && o.Addr == addr {
 				ne.Updated, ne.By = o.Updated, o.By
@@ -208,7 +281,7 @@ func cleanAllowEntries(in, old []AllowEntry, by string) ([]AllowEntry, error) {
 }
 
 // allowFits refuses a shared list, or a limit, that would give a server more addresses than the
-// limit with its own entries - the shared list alone first, then each server that is not left out.
+// limit with its own entries - the shared list alone first, then each server that uses it.
 func (p *Panel) allowFits(ctx context.Context, a *Account, shared []AllowEntry, max int) error {
 	if len(shared) > max {
 		return errStatus(http.StatusBadRequest, fmt.Sprintf("the shared list has %d addresses and the limit is %d per server - remove some, or raise the limit (up to %d)", len(shared), max, allowMaxList))
@@ -218,7 +291,7 @@ func (p *Panel) allowFits(ctx context.Context, a *Account, shared []AllowEntry, 
 		return err
 	}
 	for _, s := range servers {
-		if s.Allowlist == nil || s.Allowlist.Skip {
+		if s.Allowlist == nil || !s.Allowlist.On {
 			continue
 		}
 		if n := len(shared) + len(s.Allowlist.Entries); n > max {
@@ -256,24 +329,42 @@ func (p *Panel) keepsYouIn(r *http.Request, entries []AllowEntry) error {
 
 // ---------------------------------------------------------------- API
 
+type allowServerRow struct {
+	ID    int64  `json:"id" doc:"The server"`
+	Name  string `json:"name" doc:"Its name"`
+	On    bool   `json:"on" doc:"It uses the allowlist (turned on on its page)"`
+	Until int64  `json:"until" doc:"While on its own trial: when it leaves by itself unless kept (0 = kept)"`
+	Ready bool   `json:"ready" doc:"Its agent can apply the allowlist (1.5.5 or later)"`
+	Own   int    `json:"own" doc:"Addresses of its own besides the shared list"`
+}
+
 type allowlistOutput struct {
-	Allowlist Allowlist `json:"allowlist" doc:"The shared allowlist and whether it is on"`
-	You       string    `json:"you" doc:"The address this request came from, as the panel sees it"`
-	Servers   int       `json:"servers" doc:"How many servers apply it while it is on (agent 1.5.4 or later, not left out, not shared with you)"`
-	Waiting   []string  `json:"waiting" doc:"Servers it does not reach because their agent is older than 1.5.4"`
+	Allowlist Allowlist        `json:"allowlist" doc:"The shared list and the limit"`
+	You       string           `json:"you" doc:"The address this request came from, as the panel sees it"`
+	Servers   int              `json:"servers" doc:"How many servers apply it now (turned on, agent 1.5.5 or later)"`
+	Waiting   []string         `json:"waiting" doc:"Servers it is turned on for whose agent is older than 1.5.5"`
+	List      []allowServerRow `json:"list" doc:"Every server it can be turned on for (servers shared with you are not)"`
 }
 
 func (p *Panel) allowlistOut(ctx context.Context, r *http.Request, a *Account, l Allowlist) (allowlistOutput, error) {
-	out := allowlistOutput{Allowlist: l, You: p.clientIP(r), Waiting: []string{}}
+	out := allowlistOutput{Allowlist: l, You: p.clientIP(r), Waiting: []string{}, List: []allowServerRow{}}
 	servers, err := p.serversOf(ctx, a.ID)
 	if err != nil {
 		return out, err
 	}
 	for _, s := range servers {
-		if s.Guest || (s.Allowlist != nil && s.Allowlist.Skip) {
+		if s.Guest {
 			continue
 		}
-		if s.caps().HostAllow {
+		row := allowServerRow{ID: s.ID, Name: s.Name, Ready: s.caps().HostAllow}
+		if sa := s.Allowlist; sa != nil {
+			row.On, row.Until, row.Own = sa.On, sa.Until, len(sa.Entries)
+		}
+		out.List = append(out.List, row)
+		if !row.On {
+			continue
+		}
+		if row.Ready {
 			out.Servers++
 		} else if s.FirstSeenAt > 0 { // an agent that never came is not waiting for an upgrade
 			out.Waiting = append(out.Waiting, s.Name)
@@ -297,21 +388,20 @@ func (p *Panel) apiGetAllowlist(w http.ResponseWriter, r *http.Request, a *Accou
 }
 
 type allowlistInput struct {
-	On      bool         `json:"on" doc:"Turn it on (a 10-minute trial first, see POST /api/allowlist/keep) or keep it on; false turns it off"`
-	Entries []AllowEntry `json:"entries" doc:"The addresses every server lets in (name, addr, note)"`
+	Entries []AllowEntry `json:"entries" doc:"The addresses every server that uses the allowlist lets in (name, addr, note, pinned)"`
 	Max     int          `json:"max" doc:"The most addresses a server lets in, the shared list and its own together: 5 to 30 (0 = keep the current limit, 5 at first)"`
-	Confirm bool         `json:"confirm" doc:"Must be true: the supervisor saw what the allowlist does"`
+	Confirm bool         `json:"confirm" doc:"Must be true: the supervisor saw what changes"`
 }
 
-// apiPutAllowlist turns the allowlist on, changes its shared list or turns it off - from a signed-in
-// browser only (routes.go: sessionOnly), after a confirmation.
+// apiPutAllowlist sets the shared list and the limit - from a signed-in browser only (routes.go:
+// sessionOnly), after a confirmation.
 func (p *Panel) apiPutAllowlist(w http.ResponseWriter, r *http.Request, a *Account) error {
 	var in allowlistInput
 	if err := readJSON(r, &in); err != nil {
 		return err
 	}
 	if !in.Confirm {
-		return errStatus(http.StatusBadRequest, "confirm the allowlist first (confirm: true)")
+		return errStatus(http.StatusBadRequest, "confirm the change first (confirm: true)")
 	}
 	p.allowMu.Lock()
 	defer p.allowMu.Unlock()
@@ -333,42 +423,34 @@ func (p *Panel) apiPutAllowlist(w http.ResponseWriter, r *http.Request, a *Accou
 	if err := p.allowFits(r.Context(), a, entries, max); err != nil {
 		return err
 	}
-	if in.On {
-		if len(entries) == 0 {
-			return errStatus(http.StatusBadRequest, "add at least one address before turning the allowlist on - the one you are using now, for a start")
+	// every server that uses it must still let in the address the supervisor is using
+	servers, err := p.serversOf(r.Context(), a.ID)
+	if err != nil {
+		return err
+	}
+	used := 0
+	for _, s := range servers {
+		if s.Allowlist == nil || !s.Allowlist.On {
+			continue
 		}
-		if err := p.keepsYouIn(r, entries); err != nil {
-			return err
+		used++
+		if err := p.keepsYouIn(r, append(slices.Clone(entries), s.Allowlist.Entries...)); err != nil {
+			return errStatus(http.StatusBadRequest, s.Name+": "+err.Error())
 		}
 	}
-	next := Allowlist{On: in.On, Entries: entries, Max: max, At: now(), By: a.Username}
-	switch {
-	case in.On && !l.On:
-		next.Until = now() + allowTrial // a new allowlist is a trial first
-	case in.On:
-		next.Until = l.Until
-	}
-	if next.Until > 0 && now() >= next.Until {
-		next.Until = now() + allowTrial
-	}
+	next := Allowlist{Entries: entries, Max: max, At: now(), By: a.Username}
 	if err := p.saveAllowlist(next); err != nil {
 		return err
 	}
-	var msg string
-	switch {
-	case in.On && !l.On:
-		msg = fmt.Sprintf("%s turned the IP allowlist on for a 10-minute trial: the servers' own ports (SSH and the like) let in only %s", a.Username, allowSummary(entries))
-	case in.On:
-		msg = fmt.Sprintf("%s changed the IP allowlist: %s", a.Username, allowSummary(entries))
-	case l.On:
-		msg = fmt.Sprintf("%s turned the IP allowlist off: the servers' own ports are open again", a.Username)
-	default:
-		msg = fmt.Sprintf("%s changed the IP allowlist (off): %s", a.Username, allowSummary(entries))
-	}
+	msg := fmt.Sprintf("%s changed the IP allowlist's shared list: %s", a.Username, allowSummary(entries))
 	if max != l.limit() {
 		msg += fmt.Sprintf(" - each server lets in at most %d addresses now (was %d)", max, l.limit())
 	}
-	p.event(a.ID, "warn", "allowlist", 0, 0, a.ID, msg, nil)
+	level := "info"
+	if used > 0 {
+		level = "warn"
+	}
+	p.event(a.ID, level, "allowlist", 0, 0, a.ID, msg, nil)
 	p.touchAll()
 	out, err := p.allowlistOut(r.Context(), r, a, next)
 	if err != nil {
@@ -382,42 +464,8 @@ type allowKeepInput struct {
 	Confirm bool `json:"confirm" doc:"Must be true: the supervisor checked they can still reach their servers"`
 }
 
-// apiKeepAllowlist ends the trial: the allowlist stays on until it is turned off (browser only).
-func (p *Panel) apiKeepAllowlist(w http.ResponseWriter, r *http.Request, a *Account) error {
-	var in allowKeepInput
-	if err := readJSON(r, &in); err != nil {
-		return err
-	}
-	if !in.Confirm {
-		return errStatus(http.StatusBadRequest, "confirm first that you can still reach your servers (confirm: true)")
-	}
-	p.allowMu.Lock()
-	defer p.allowMu.Unlock()
-	l, err := p.loadAllowlist(r.Context())
-	if err != nil {
-		return err
-	}
-	if !l.On || (l.Until > 0 && now() >= l.Until) {
-		return errStatus(http.StatusConflict, "the allowlist is off - turn it on again first")
-	}
-	if l.Until > 0 {
-		l.Until, l.At, l.By = 0, now(), a.Username
-		if err := p.saveAllowlist(l); err != nil {
-			return err
-		}
-		p.event(a.ID, "info", "allowlist", 0, 0, a.ID, a.Username+" kept the IP allowlist on after its trial", nil)
-		p.touchAll()
-	}
-	out, err := p.allowlistOut(r.Context(), r, a, l)
-	if err != nil {
-		return err
-	}
-	writeJSON(w, http.StatusOK, out)
-	return nil
-}
-
 type serverAllowInput struct {
-	Skip    bool         `json:"skip" doc:"Leave this server out"`
+	On      bool         `json:"on" doc:"Turn the allowlist on for this server - a 10-minute trial first (POST /api/servers/{id}/allowlist/keep keeps it); false turns it off, its ports as they were"`
 	Entries []AllowEntry `json:"entries" doc:"Addresses this server lets in besides the shared list (name, addr, note)"`
 	TCP     []int        `json:"tcp" doc:"TCP ports open to everyone besides Rosélune's own"`
 	UDP     []int        `json:"udp" doc:"UDP ports open to everyone besides Rosélune's own"`
@@ -425,10 +473,11 @@ type serverAllowInput struct {
 }
 
 type serverAllowOutput struct {
-	Allowlist *ServerAllow `json:"allowlist" doc:"What this server adds to the allowlist (null: nothing)"`
+	Allowlist *ServerAllow `json:"allowlist" doc:"Whether this server uses the allowlist and what it adds (null: off, nothing added)"`
 }
 
-// apiPutServerAllowlist sets what one server adds to the allowlist (browser only).
+// apiPutServerAllowlist turns the allowlist on or off for one server and sets what it adds (browser
+// only). Turning it on starts a trial for that server.
 func (p *Panel) apiPutServerAllowlist(w http.ResponseWriter, r *http.Request, a *Account) error {
 	id, err := pathID(r, "id")
 	if err != nil {
@@ -449,8 +498,9 @@ func (p *Panel) apiPutServerAllowlist(w http.ResponseWriter, r *http.Request, a 
 		return err
 	}
 	var old []AllowEntry
+	wasOn, until := false, int64(0)
 	if s.Allowlist != nil {
-		old = s.Allowlist.Entries
+		old, wasOn, until = s.Allowlist.Entries, s.Allowlist.On, s.Allowlist.Until
 	}
 	entries, err := cleanAllowEntries(in.Entries, old, a.Username)
 	if err != nil {
@@ -464,20 +514,34 @@ func (p *Panel) apiPutServerAllowlist(w http.ResponseWriter, r *http.Request, a 
 	if err != nil {
 		return err
 	}
-	var next *ServerAllow
-	raw := ""
-	if in.Skip || len(entries) > 0 || len(tcp) > 0 || len(udp) > 0 {
-		next = &ServerAllow{Skip: in.Skip, Entries: entries, TCP: tcp, UDP: udp}
-		b, _ := json.Marshal(next)
-		raw = string(b)
-	}
 	p.allowMu.Lock()
 	defer p.allowMu.Unlock()
 	shared, err := p.loadAllowlist(r.Context())
 	if err != nil {
 		return err
 	}
-	if n, max := len(shared.Entries)+len(entries), shared.limit(); !in.Skip && n > max {
+	if !in.On {
+		until = 0
+	} else if !wasOn || (until > 0 && now() >= until) {
+		until = now() + allowTrial // turned on now: a trial first
+	}
+	if in.On {
+		all := append(slices.Clone(shared.Entries), entries...)
+		if len(all) == 0 {
+			return errStatus(http.StatusBadRequest, "add at least one address first - here or in the shared list (Settings › Security) - the one you are using now, for a start")
+		}
+		if err := p.keepsYouIn(r, all); err != nil {
+			return err
+		}
+	}
+	var next *ServerAllow
+	raw := ""
+	if in.On || len(entries) > 0 || len(tcp) > 0 || len(udp) > 0 {
+		next = &ServerAllow{On: in.On, Until: until, Entries: entries, TCP: tcp, UDP: udp}
+		b, _ := json.Marshal(next)
+		raw = string(b)
+	}
+	if n, max := len(shared.Entries)+len(entries), shared.limit(); in.On && n > max {
 		return errStatus(http.StatusBadRequest, fmt.Sprintf("%s would let in %d addresses with the shared list's %d - the limit is %d per server: remove some, or raise the limit in Settings › Security (up to %d)",
 			s.Name, n, len(shared.Entries), max, allowMaxList))
 	}
@@ -486,8 +550,10 @@ func (p *Panel) apiPutServerAllowlist(w http.ResponseWriter, r *http.Request, a 
 	}
 	msg := fmt.Sprintf("%s changed what %s adds to the IP allowlist", a.Username, s.Name)
 	switch {
-	case in.Skip:
-		msg = fmt.Sprintf("%s left %s out of the IP allowlist: its ports stay as they are", a.Username, s.Name)
+	case in.On && !wasOn:
+		msg = fmt.Sprintf("%s turned the IP allowlist on for %s, for a 10-minute trial: its own ports (SSH and the like) let in only %s", a.Username, s.Name, allowSummary(append(slices.Clone(shared.Entries), entries...)))
+	case !in.On && wasOn:
+		msg = fmt.Sprintf("%s turned the IP allowlist off for %s: its own ports are open again", a.Username, s.Name)
 	case next != nil:
 		var parts []string
 		if len(entries) > 0 {
@@ -504,28 +570,126 @@ func (p *Panel) apiPutServerAllowlist(w http.ResponseWriter, r *http.Request, a 
 	return nil
 }
 
+// apiKeepServerAllowlist ends a server's own trial: it stays on the allowlist (browser only).
+func (p *Panel) apiKeepServerAllowlist(w http.ResponseWriter, r *http.Request, a *Account) error {
+	id, err := pathID(r, "id")
+	if err != nil {
+		return err
+	}
+	s, err := p.ownServer(r.Context(), a, id)
+	if err != nil {
+		return err
+	}
+	var in allowKeepInput
+	if err := readJSON(r, &in); err != nil {
+		return err
+	}
+	if !in.Confirm {
+		return errStatus(http.StatusBadRequest, "confirm first that you can still reach the server (confirm: true)")
+	}
+	p.allowMu.Lock()
+	defer p.allowMu.Unlock()
+	sa := s.Allowlist
+	if sa == nil || !sa.On || (sa.Until > 0 && now() >= sa.Until) {
+		return errStatus(http.StatusConflict, fmt.Sprintf("the allowlist is off on %s - turn it on again first", s.Name))
+	}
+	if sa.Until > 0 {
+		next := *sa
+		next.Until = 0
+		b, _ := json.Marshal(next)
+		if _, err := p.db.Exec1(`UPDATE servers SET allowlist = ? WHERE id = ?`, string(b), s.ID); err != nil {
+			return err
+		}
+		sa = &next
+		p.event(s.AccountID, "info", "allowlist", s.ID, 0, a.ID, fmt.Sprintf("%s kept the IP allowlist on for %s after its trial", a.Username, s.Name), nil)
+		p.touchServers(s.ID)
+	}
+	writeJSON(w, http.StatusOK, serverAllowOutput{Allowlist: sa})
+	return nil
+}
+
 type allowSlotInput struct {
-	IP       string `json:"ip" doc:"The new address: an IP address, or \"auto\" (the default) for the one this request comes from"`
-	ServerID int64  `json:"server_id" doc:"The server whose own entry this is; 0 (the default) = the shared list"`
+	IP       string `json:"ip" doc:"The address: an IP address, or \"auto\" (the default) for the one this request comes from"`
+	Name     string `json:"name" doc:"The entry's name (POST only; in PUT it is in the path). Empty: an entry that already has the address is confirmed, otherwise a new one is named after it"`
+	ServerID int64  `json:"server_id" doc:"A server's own list; 0 (the default) = the shared list"`
 }
 
 type allowSlotOutput struct {
 	Name    string `json:"name" doc:"The entry"`
 	Addr    string `json:"addr" doc:"Its address now"`
-	Changed bool   `json:"changed" doc:"The address was different before"`
+	Changed bool   `json:"changed" doc:"The list changed: the entry is new, or its address is"`
+	Added   bool   `json:"added" doc:"The entry is new"`
+	Removed string `json:"removed" doc:"The oldest entry removed to make room, as name (address); empty when none was"`
 }
 
-// apiPutAllowSlot moves one named entry to a new address - for a cron job on a machine whose address
-// changes, with an API token of full access. It never adds or removes entries, and never turns the
-// allowlist on or off.
-func (p *Panel) apiPutAllowSlot(w http.ResponseWriter, r *http.Request, a *Account) error {
-	name := strings.ToLower(r.PathValue("name"))
-	if !allowNameRE.MatchString(name) {
-		return errStatus(http.StatusBadRequest, "that is not an entry's name")
+// registerEntry puts an address in a list the way a machine that comes and goes needs, as po0's
+// firewall does: an entry with this name moves to it; an entry that already has it is confirmed (it
+// becomes the newest); otherwise a new entry is added, and when the list is full (room) the entry
+// confirmed longest ago that is not pinned makes way. It refuses when every entry is pinned.
+func registerEntry(list []AllowEntry, room int, name, addr, by string) (out []AllowEntry, e AllowEntry, added bool, removed *AllowEntry, err error) {
+	out = slices.Clone(list)
+	t := now()
+	if i := slices.IndexFunc(out, func(x AllowEntry) bool { return name != "" && x.Name == name }); i >= 0 {
+		out[i].Addr, out[i].Updated, out[i].By = addr, t, by
+		return out, out[i], false, nil, nil
 	}
+	if i := slices.IndexFunc(out, func(x AllowEntry) bool { return x.Addr == addr }); i >= 0 && name == "" {
+		out[i].Updated, out[i].By = t, by
+		return out, out[i], false, nil, nil
+	}
+	if name == "" {
+		base := "ip-" + strings.NewReplacer(".", "-", ":", "-").Replace(addr)
+		if len(base) > 32 {
+			base = base[:32]
+		}
+		name = strings.TrimRight(base, "-")
+		for n := 2; slices.ContainsFunc(out, func(x AllowEntry) bool { return x.Name == name }); n++ {
+			name = fmt.Sprintf("ip-%d", n)
+		}
+	}
+	for len(out) >= room && len(out) > 0 {
+		oldest := -1
+		for i, x := range out {
+			if !x.Pinned && (oldest < 0 || x.Updated < out[oldest].Updated) {
+				oldest = i
+			}
+		}
+		if oldest < 0 {
+			return nil, AllowEntry{}, false, nil, errStatus(http.StatusConflict, fmt.Sprintf("the list is full and all %d entries are pinned - unpin one, or raise the limit in Settings › Security", len(out)))
+		}
+		r := out[oldest]
+		removed = &r
+		out = slices.Delete(out, oldest, oldest+1)
+	}
+	if room <= 0 {
+		return nil, AllowEntry{}, false, nil, errStatus(http.StatusConflict, "the shared list already uses every address a server lets in - raise the limit in Settings › Security")
+	}
+	e = AllowEntry{Name: name, Addr: addr, Note: "added by " + by, Updated: t, By: by}
+	return append(out, e), e, true, removed, nil
+}
+
+// apiPutAllowSlot and apiAddAllowEntry register an address in the shared list or a server's own -
+// for a cron job on a machine whose address changes, with an API token of full access (or the
+// browser). A full list makes way by removing its oldest entry that is not pinned (registerEntry).
+// They never turn the allowlist on or off, nor choose servers.
+func (p *Panel) apiPutAllowSlot(w http.ResponseWriter, r *http.Request, a *Account) error {
+	return p.allowRegister(w, r, a, strings.ToLower(r.PathValue("name")), true)
+}
+
+func (p *Panel) apiAddAllowEntry(w http.ResponseWriter, r *http.Request, a *Account) error {
+	return p.allowRegister(w, r, a, "", false)
+}
+
+func (p *Panel) allowRegister(w http.ResponseWriter, r *http.Request, a *Account, name string, named bool) error {
 	var in allowSlotInput
 	if err := readJSON(r, &in); err != nil {
 		return err
+	}
+	if !named {
+		name = strings.ToLower(strings.TrimSpace(in.Name))
+	}
+	if (named || name != "") && !allowNameRE.MatchString(name) {
+		return errStatus(http.StatusBadRequest, "that is not a usable name - lower-case letters, digits, - and _ (up to 32)")
 	}
 	raw := strings.TrimSpace(in.IP)
 	if raw == "" || strings.EqualFold(raw, "auto") {
@@ -533,7 +697,7 @@ func (p *Panel) apiPutAllowSlot(w http.ResponseWriter, r *http.Request, a *Accou
 	}
 	ip, err := netip.ParseAddr(raw)
 	if err != nil || !publicAddr(ip) {
-		return errStatus(http.StatusBadRequest, fmt.Sprintf("%s is not a public IP address - an entry moves to the public address of the machine that connects", raw))
+		return errStatus(http.StatusBadRequest, fmt.Sprintf("%s is not a public IP address - an entry takes the public address of the machine that connects", raw))
 	}
 	addr := ip.Unmap().String()
 	by := a.Username
@@ -542,65 +706,111 @@ func (p *Panel) apiPutAllowSlot(w http.ResponseWriter, r *http.Request, a *Accou
 	}
 	p.allowMu.Lock()
 	defer p.allowMu.Unlock()
-	var old string
+	shared, err := p.loadAllowlist(r.Context())
+	if err != nil {
+		return err
+	}
+	var (
+		e       AllowEntry
+		added   bool
+		removed *AllowEntry
+		old     = map[string]string{}
+		where   = "the shared list"
+		sid     int64
+		account = a.ID
+	)
 	if in.ServerID == 0 {
-		l, err := p.loadAllowlist(r.Context())
-		if err != nil {
+		// room: what the chosen server with the most entries of its own leaves the shared list
+		own := 0
+		if servers, err := p.serversOf(r.Context(), a.ID); err == nil {
+			for _, s := range servers {
+				if s.Allowlist != nil && s.Allowlist.On && len(s.Allowlist.Entries) > own {
+					own = len(s.Allowlist.Entries)
+				}
+			}
+		}
+		for _, x := range shared.Entries {
+			old[x.Name] = x.Addr
+		}
+		var list []AllowEntry
+		if list, e, added, removed, err = registerEntry(shared.Entries, shared.limit()-own, name, addr, by); err != nil {
 			return err
 		}
-		i := slices.IndexFunc(l.Entries, func(e AllowEntry) bool { return e.Name == name })
-		if i < 0 {
-			return errStatus(http.StatusNotFound, fmt.Sprintf("the shared allowlist has no entry called %s - add it in Settings › Security first", name))
-		}
-		old = l.Entries[i].Addr
-		if old != addr {
-			l.Entries[i].Addr, l.Entries[i].Updated, l.Entries[i].By = addr, now(), by
-			if err := p.saveAllowlist(l); err != nil {
-				return err
-			}
-			p.event(a.ID, "info", "allowlist", 0, 0, a.ID, fmt.Sprintf("The IP allowlist's entry %s moved from %s to %s (%s)", name, old, addr, by), nil)
-			p.touchAll()
+		shared.Entries = list
+		if err := p.saveAllowlist(shared); err != nil {
+			return err
 		}
 	} else {
 		s, err := p.ownServer(r.Context(), a, in.ServerID)
 		if err != nil {
 			return err
 		}
-		if s.Allowlist == nil || !slices.ContainsFunc(s.Allowlist.Entries, func(e AllowEntry) bool { return e.Name == name }) {
-			return errStatus(http.StatusNotFound, fmt.Sprintf("%s has no allowlist entry called %s - add it on its page first", s.Name, name))
+		if err := ownerOnly(s, "its IP allowlist"); err != nil {
+			return err
 		}
-		sa := *s.Allowlist
-		sa.Entries = slices.Clone(sa.Entries)
-		i := slices.IndexFunc(sa.Entries, func(e AllowEntry) bool { return e.Name == name })
-		old = sa.Entries[i].Addr
-		if old != addr {
-			sa.Entries[i].Addr, sa.Entries[i].Updated, sa.Entries[i].By = addr, now(), by
-			b, _ := json.Marshal(sa)
-			if _, err := p.db.Exec1(`UPDATE servers SET allowlist = ? WHERE id = ?`, string(b), s.ID); err != nil {
-				return err
-			}
-			p.event(s.AccountID, "info", "allowlist", s.ID, 0, a.ID, fmt.Sprintf("The IP allowlist's entry %s on %s moved from %s to %s (%s)", name, s.Name, old, addr, by), nil)
-			p.touchServers(s.ID)
+		sa := ServerAllow{Entries: []AllowEntry{}, TCP: []int{}, UDP: []int{}}
+		if s.Allowlist != nil {
+			sa = *s.Allowlist
+		}
+		for _, x := range sa.Entries {
+			old[x.Name] = x.Addr
+		}
+		if sa.Entries, e, added, removed, err = registerEntry(sa.Entries, shared.limit()-len(shared.Entries), name, addr, by); err != nil {
+			return err
+		}
+		b, _ := json.Marshal(sa)
+		if _, err := p.db.Exec1(`UPDATE servers SET allowlist = ? WHERE id = ?`, string(b), s.ID); err != nil {
+			return err
+		}
+		where, sid, account = s.Name+"'s own list", s.ID, s.AccountID
+	}
+	changed := added || old[e.Name] != e.Addr
+	if changed {
+		msg := fmt.Sprintf("The IP allowlist's entry %s moved from %s to %s in %s (%s)", e.Name, old[e.Name], e.Addr, where, by)
+		if added {
+			msg = fmt.Sprintf("%s was added to %s of the IP allowlist as %s (%s)", e.Addr, where, e.Name, by)
+		}
+		if removed != nil {
+			msg += fmt.Sprintf(" - the list was full, so its oldest entry, %s (%s), was removed", removed.Name, removed.Addr)
+		}
+		p.event(account, "info", "allowlist", sid, 0, a.ID, msg, nil)
+		if sid == 0 {
+			p.touchAll()
+		} else {
+			p.touchServers(sid)
 		}
 	}
-	writeJSON(w, http.StatusOK, allowSlotOutput{Name: name, Addr: addr, Changed: old != addr})
+	out := allowSlotOutput{Name: e.Name, Addr: e.Addr, Changed: changed, Added: added}
+	if removed != nil {
+		out.Removed = removed.Name + " (" + removed.Addr + ")"
+	}
+	writeJSON(w, http.StatusOK, out)
 	return nil
 }
 
-// allowlistJob ends a trial that was not kept (the agents end it on their own too, at the same time).
+// allowlistJob turns the allowlist off on servers whose trial was not kept (the agents drop it on their
+// own too, at the same time).
 func (p *Panel) allowlistJob(ctx context.Context) {
 	p.allowMu.Lock()
 	defer p.allowMu.Unlock()
-	l, err := p.loadAllowlist(ctx)
-	if err != nil || !l.On || l.Until == 0 || now() < l.Until {
+	servers, err := p.serversOf(ctx, 0)
+	if err != nil {
 		return
 	}
-	l.On, l.Until, l.At, l.By = false, 0, now(), "trial ended"
-	if err := p.saveAllowlist(l); err != nil {
-		return
+	for _, s := range servers {
+		sa := s.Allowlist
+		if sa == nil || !sa.On || sa.Until == 0 || now() < sa.Until {
+			continue
+		}
+		next := *sa
+		next.On, next.Until = false, 0
+		b, _ := json.Marshal(next)
+		if _, err := p.db.Exec1(`UPDATE servers SET allowlist = ? WHERE id = ?`, string(b), s.ID); err != nil {
+			continue
+		}
+		p.event(s.AccountID, "warn", "allowlist", s.ID, 0, 0, fmt.Sprintf("The IP allowlist's 10-minute trial on %s ended without being kept: it is off there, its own ports open again", s.Name), nil)
+		p.touchServers(s.ID)
 	}
-	p.event(0, "warn", "allowlist", 0, 0, 0, "The IP allowlist's 10-minute trial ended without being kept: it is off, and the servers' own ports are open again", nil)
-	p.touchAll()
 }
 
 func allowPorts(in []int, what string) ([]int, error) {
