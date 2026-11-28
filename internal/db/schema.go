@@ -846,6 +846,22 @@ CREATE TABLE user_ips (
 );
 CREATE INDEX user_ips_seen ON user_ips(sub_id, seen_at);
 `,
+	// 35: carry the 1.5.4 global allowlist and its trial deadline to each eligible server.
+	`
+WITH legacy AS (
+  SELECT COALESCE(json_extract(value, '$.until'), 0) AS until
+  FROM settings
+  WHERE key = 'allowlist' AND json_type(value, '$.on') = 'true'
+)
+UPDATE servers
+SET allowlist = json_set(COALESCE(NULLIF(servers.allowlist, ''), '{}'),
+                         '$.on', json('true'), '$.until', legacy.until)
+FROM legacy
+WHERE servers.guest = 0
+  AND COALESCE(json_extract(NULLIF(servers.allowlist, ''), '$.skip'), 0) = 0
+  AND json_type(NULLIF(servers.allowlist, ''), '$.on') IS NULL
+  AND (legacy.until = 0 OR legacy.until > unixepoch());
+`,
 }
 
 // NextID is an SQL expression for the id of a new row of nodes or subs: above every id the table

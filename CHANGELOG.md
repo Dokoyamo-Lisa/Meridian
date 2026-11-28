@@ -6,6 +6,9 @@ An IP allowlist for your servers' own ports, turned on server by server. Upgrade
 (**Settings › Updates** - nobody is disconnected); agents follow by themselves, and a server applies
 the allowlist once its agent is 1.5.5.
 
+- **Upgrading from 1.5.4:** The panel carries the active shared allowlist over to each server it
+  covered and keeps any remaining trial time. Server exclusions, additional addresses and open ports
+  carry over as well.
 - **IP allowlist** (each server's page, and Settings › Security): on a server where you turn it on,
   SSH and every other port Rosélune does not serve let in only the addresses you list - to everyone
   else they look closed. Nothing else changes: users connect as before (protocols, WireGuard,
