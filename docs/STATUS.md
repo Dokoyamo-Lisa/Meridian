@@ -2,6 +2,29 @@
 
 Last updated 2026-11-25 (version 1.5.3).
 
+## Tested for the IP allowlist (unreleased)
+
+- **The agent's table**: rendered with the allowlist and loaded by nft 1.0 (`nft -c`, every ruleset of
+  `TestDumpRulesets`); real traffic between two network namespaces: an unlisted client is refused on
+  a host port (SSH) and still reaches a protocol's port and a port kept open, and a listed one gets
+  in - the change taking effect at once, both ways. Hostile entries, ports and interface names never
+  reach the ruleset (`TestAllowFrom`, `TestRenderAllow`); a trial past its end gives no allowlist.
+- **The panel**: the limit of addresses per server (5 by default, 5 to 30; the shared list and a
+  server's own together, a lower limit or a longer list refused while a server would go over, a server
+  left out not counted - `TestAllowlistLimit`); browser only and confirmed, never empty, refuses the supervisor's own public
+  address left out, the trial and keeping it, the job that ends a trial, a server's own entries,
+  ports and being left out, older agents and shared servers left without it, and tokens: read-only
+  refused, full access moves a named entry only (`TestAllowlist`, `TestAllowlistKeepsYouIn`). The
+  API checked again on a local panel built from the branch.
+- **The agent**: the state's allowlist reaches the table with the relay port for the relayed servers
+  only and Let's Encrypt's check port while a certificate is kept (`TestAllowlistSpec`); a trial
+  schedules its own end and keeping it cancels that (`TestAllowlistTrialTimer`).
+- **The UI on a local panel** (Settings › Security): adding an entry (its name lower-cased), saving,
+  the limit picker and "Add an address" turning off at the limit, the trial's confirmation, its
+  countdown and warning, and **Keep it on**.
+- **Not run**: an agent applying it on a real server (the VM), and the server page's section (it shows
+  only once an agent has connected).
+
 ## Tested for 1.5.3 (DrawBridge, Servers Explorer, Monitor sessions)
 
 - **The newest cores and apps**: every accepted protocol combination, on an IPv4 address, an IPv6

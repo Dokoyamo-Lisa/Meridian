@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+- **IP allowlist** (Settings › Security, and on each server's page): SSH and every other port of your
+  servers that Rosélune does not serve let in only the addresses you list - to everyone else they
+  look closed. Users are not affected: protocols, WireGuard, forwards and relays stay open everywhere.
+  Each server can add addresses of its own, keep ports open to everyone or be left out; each lets in
+  at most 5 addresses, or up to 30 as you choose. Turning it on
+  is a 10-minute trial that the servers end by themselves unless you keep it, and the panel refuses a
+  list without the address you are using. Turning it on, changing it and off need a signed-in browser.
+  For an address that changes, an API token with full access can move a named entry to its caller's
+  address (`PUT /api/allowlist/entries/{name}`, `deploy/allowlist-client.sh` for cron) - nothing
+  more. Needs agent 1.5.4.
+
 ## 1.5.3 - 2026-11-25
 
 DrawBridge - lines of servers with backup routes - new ways to find servers and users among many, and

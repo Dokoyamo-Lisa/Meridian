@@ -94,6 +94,8 @@ type Spec struct {
 	// those that kept guessing passwords, blocked on the supervisor's request (agent/protect)
 	SSHBlocked []string
 	SSHPorts   []int
+	// Allow is the IP allowlist for the host's own ports (allow.go); nil = none
+	Allow *AllowSpec
 }
 
 // GeoSpec limits who may reach the services, by address list: Allow = only these networks,
@@ -263,7 +265,7 @@ func (e *Engine) apply(spec Spec) error {
 func (e *Engine) applyOnce(spec Spec) error {
 	spec.Speed = speedOK(spec.Speed)
 	essential := len(spec.Forwards) > 0 || len(spec.WG) > 0 || len(spec.Blocked) > 0 || spec.Geo != nil || len(spec.hops) > 0 ||
-		len(spec.Speed) > 0 || len(spec.SSHBlocked) > 0
+		len(spec.Speed) > 0 || len(spec.SSHBlocked) > 0 || spec.Allow != nil
 	if !essential && !Available() {
 		return nil // the loopback guard alone is a hardening extra, not worth an error without nft
 	}
@@ -644,6 +646,13 @@ func (e *Engine) render(spec Spec) string {
 		}
 	}
 	w("  }")
+	if spec.Allow != nil { // the IP allowlist for the host's own ports (allow.go)
+		var ifaces []string
+		for _, g := range spec.WG {
+			ifaces = append(ifaces, g.Iface)
+		}
+		renderAllow(w, spec.Allow, ifaces)
+	}
 	soloOutChain(w, spec)
 	w("  chain output {")
 	w("    type filter hook output priority filter - 5; policy accept;")

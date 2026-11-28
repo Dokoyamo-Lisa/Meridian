@@ -64,7 +64,26 @@ type State struct {
 	// Setup is a script the supervisor wrote for this server, run once (per version) by the agent
 	// after the cores are in place, as root (Caps.Setup; 1.4 and later): nil = none.
 	Setup *SetupScript `json:"setup,omitempty"`
+	// Allow is the server's IP allowlist, which the supervisor turned on with a confirmed click
+	// (Caps.HostAllow; 1.5.4 and later): nil = off.
+	Allow *HostAllow `json:"allow,omitempty"`
 }
+
+// HostAllow keeps the server's own ports - SSH and whatever else runs on it besides Rosélune - closed
+// to every address but Addrs. What Rosélune serves (protocols, WireGuard, forwards, the relay port for
+// the servers it relays, Let's Encrypt's check while the server keeps certificates) stays open to
+// everyone, and so do TCP and UDP (the supervisor's own exceptions). Connections already open stay.
+type HostAllow struct {
+	Addrs []string `json:"addrs"`         // IP addresses and networks (CIDR) that may connect
+	TCP   []int    `json:"tcp,omitempty"` // ports open to everyone besides the services
+	UDP   []int    `json:"udp,omitempty"`
+	// Until: a trial - the agent drops the allowlist by itself at this Unix time unless the panel
+	// sends one without it first (0 = until the supervisor turns it off)
+	Until int64 `json:"until,omitempty"`
+}
+
+// HostAllowMax is the most addresses a HostAllow carries; agents use the first ones only.
+const HostAllowMax = 64
 
 // SetupScript is a script the agent runs on the server after the cores are prepared, to ready the
 // environment the panel needs (install a package, open a firewall, tune the kernel). It runs as
@@ -584,6 +603,8 @@ type Caps struct {
 	UpgradeSolo bool `json:"upgrade_solo,omitempty"`
 	// Rates: the agent measures speed now per user and per client address (Live.Rates, IPRates).
 	Rates bool `json:"rates,omitempty"`
+	// HostAllow: the agent keeps the server's own ports to the IP allowlist (State.Allow; 1.5.4).
+	HostAllow bool `json:"host_allow,omitempty"`
 }
 
 // The console's WebSocket: the agent dials ConsolePath + the session's id; every message starts with

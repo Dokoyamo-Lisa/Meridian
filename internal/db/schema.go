@@ -824,6 +824,9 @@ ALTER TABLE nodes ADD COLUMN out_ip TEXT NOT NULL DEFAULT '';
 ALTER TABLE nodes ADD COLUMN pass_backups TEXT NOT NULL DEFAULT '[]';
 ALTER TABLE nodes ADD COLUMN out_addr TEXT NOT NULL DEFAULT '';
 `,
+	// (1.5.4) what a server adds to the IP allowlist: its own entries, ports open to everyone, or being
+	// left out (JSON; '' = nothing) - the shared list is settings key 'allowlist'
+	`ALTER TABLE servers ADD COLUMN allowlist TEXT NOT NULL DEFAULT '';`,
 }
 
 // NextID is an SQL expression for the id of a new row of nodes or subs: above every id the table

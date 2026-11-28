@@ -211,6 +211,47 @@ export interface ShareStatus {
 }
 
 /** The security mode: what a server's agent does by itself once the supervisor turned it on. */
+/** One address or network the IP allowlist lets in. */
+export interface AllowEntry {
+  /** Lower-case letters, digits, - and _: an API token moves the entry by this name. */
+  name: string
+  /** An IP address or a network (CIDR). */
+  addr: string
+  note: string
+  updated?: number
+  by?: string
+}
+
+/** The shared IP allowlist (Settings › Security). */
+export interface Allowlist {
+  on: boolean
+  /** While on trial: when it ends by itself unless kept (0 = kept). */
+  until: number
+  entries: AllowEntry[]
+  /** The most addresses a server lets in, shared and its own together: 5 to 30. */
+  max: number
+  at: number
+  by: string
+}
+
+export interface AllowlistView {
+  allowlist: Allowlist
+  /** The address the panel sees this browser at. */
+  you: string
+  /** Servers that apply it. */
+  servers: number
+  /** Servers whose agent is too old for it. */
+  waiting: string[]
+}
+
+/** What one server adds to the IP allowlist. */
+export interface ServerAllow {
+  skip: boolean
+  entries: AllowEntry[]
+  tcp: number[]
+  udp: number[]
+}
+
 export interface GuardSettings {
   /** Block addresses that keep failing to sign in over SSH, for a while (as fail2ban does). */
   ssh_ban: boolean
@@ -362,11 +403,15 @@ export interface Server {
     upgrade_solo?: boolean
     /** Runs the security mode (1.4 and later). */
     guard?: boolean
+    /** Keeps the server's own ports to the IP allowlist (agent 1.5.4). */
+    host_allow?: boolean
     /** Runs the supervisor's setup script (1.4 and later). */
     setup?: boolean
   }
   /** The security mode, when the supervisor turned it on (null: off). */
   guard: GuardSettings | null
+  /** What this server adds to the IP allowlist (null: nothing). */
+  allowlist: ServerAllow | null
   /** What the security mode does now (while it is on). */
   guard_now?: GuardStatus
   /** The addresses a protocol can have to itself, and where devices reach each. */

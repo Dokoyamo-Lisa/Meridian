@@ -161,6 +161,9 @@ type Agent struct {
 	cfgMu     sync.Mutex
 	full      *proto.State
 	mergeErrs map[int][]string
+
+	// allowTimer applies the state again when the IP allowlist's trial ends (allowEnds; under mu)
+	allowTimer *time.Timer
 }
 
 // geoCache keeps the address list of the country rule, by hash, in memory and on disk (so the rule
@@ -565,6 +568,7 @@ func (a *Agent) apply(ctx context.Context, st *proto.State, fresh bool) {
 				spec.Geo = geoOf(geo)
 				err := a.nft.Apply(spec)
 				note("nftables", err)
+				a.allowEnds(full.Allow)
 				if err == nil {
 					a.setGeoActive(geo)
 				}
@@ -876,6 +880,19 @@ func (a *Agent) nftSpec(st *proto.State) nft.Spec {
 			spec.SSHPorts = s.Ports()
 		}
 	}
+	// the IP allowlist for the host's own ports: what Rosélune serves stays open, and so do the relay
+	// port for the servers relayed here and Let's Encrypt's check while certificates are kept here
+	if spec.Allow = nft.AllowFrom(st.Allow, time.Now().Unix()); spec.Allow != nil {
+		if st.Relay != nil {
+			spec.Allow.Relay, spec.Allow.RelayFrom = st.Relay.Port, st.Relay.Allow
+		}
+		if keepsCerts(st) {
+			spec.Allow.ACME = 80
+			if p := st.Agent.ACMEPort; p > 0 && p < 65536 {
+				spec.Allow.ACME = p
+			}
+		}
+	}
 	running, noNew := a.solo.Running(solo.Wanted(st.Solo))
 	refused := map[int64][]string{}
 	for _, r := range st.Refuse {
@@ -915,6 +932,45 @@ func (a *Agent) nftSpec(st *proto.State) nft.Spec {
 		spec.WG = append(spec.WG, g)
 	}
 	return spec
+}
+
+// keepsCerts: the state has a Let's Encrypt certificate for this server to obtain and renew.
+func keepsCerts(st *proto.State) bool {
+	if st.Xray != nil {
+		for _, in := range st.Xray.Inbounds {
+			if in.ACME != "" {
+				return true
+			}
+		}
+	}
+	for _, n := range st.Hysteria {
+		if n.ACME != "" {
+			return true
+		}
+	}
+	for _, n := range st.Solo {
+		if n.ACME != "" {
+			return true
+		}
+	}
+	return false
+}
+
+// allowEnds applies the state again when the allowlist's trial is over, so it ends on time on the
+// server itself - also while the panel cannot be reached.
+func (a *Agent) allowEnds(h *proto.HostAllow) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.allowTimer != nil {
+		a.allowTimer.Stop()
+		a.allowTimer = nil
+	}
+	if h == nil || h.Until == 0 {
+		return
+	}
+	if d := time.Until(time.Unix(h.Until, 0)); d > 0 {
+		a.allowTimer = time.AfterFunc(d+time.Second, a.reapply)
+	}
 }
 
 func runtimeOK() bool { return runtime.GOOS == "linux" }
@@ -1479,6 +1535,7 @@ func (a *Agent) report(ctx context.Context) {
 	caps.Setup = true       // runs the supervisor's setup script after the cores (setup.go)
 	caps.Rates = true       // measures speed now, per user and per client address (rates.go)
 	caps.UpgradeSolo = true // upgrades mieru, Snell and AnyTLS on request (solo/)
+	caps.HostAllow = true   // keeps the server's own ports to the IP allowlist (nft allow_in)
 	addrs := sys.LocalAddrs()
 	// the host's name servers changed: the users' servers' account may ask the new ones (nft solo_out)
 	if a.resolvers != nil && !slices.Equal(a.resolvers, sys.Resolvers()) {
