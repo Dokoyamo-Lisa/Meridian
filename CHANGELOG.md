@@ -20,6 +20,14 @@ the allowlist once its agent is 1.5.5.
   (up to 30, your choice). A machine can register its address from cron with an API token
   (`POST /api/allowlist/entries`, `deploy/allowlist-client.sh`); when the list is full, the entry seen
   longest ago is removed to make room - unless you pinned it.
+- **A specific address on a specific server** through the API: `POST /api/servers/{id}/allowlist/entries`
+  (and `PUT` / `DELETE .../entries/{name}`) with an API token of full access; a token cannot remove a
+  pinned entry.
+- **Users limit their own devices**: on their own page (**Connected now › Limit my devices**), each user
+  can choose how many devices may use their account at once - in case someone else got their link.
+  More than that are turned away (the first ones keep working) until one goes offline, for that user
+  alone: nobody else is affected, even behind the same address. It can be lower than the plan's limit,
+  never higher, and the user's page in the panel shows it.
 
 ## 1.5.3 - 2026-11-25
 

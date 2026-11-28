@@ -673,17 +673,117 @@ func registerEntry(list []AllowEntry, room int, name, addr, by string) (out []Al
 // browser). A full list makes way by removing its oldest entry that is not pinned (registerEntry).
 // They never turn the allowlist on or off, nor choose servers.
 func (p *Panel) apiPutAllowSlot(w http.ResponseWriter, r *http.Request, a *Account) error {
-	return p.allowRegister(w, r, a, strings.ToLower(r.PathValue("name")), true)
+	return p.allowRegister(w, r, a, strings.ToLower(r.PathValue("name")), true, 0)
 }
 
 func (p *Panel) apiAddAllowEntry(w http.ResponseWriter, r *http.Request, a *Account) error {
-	return p.allowRegister(w, r, a, "", false)
+	return p.allowRegister(w, r, a, "", false, 0)
 }
 
-func (p *Panel) allowRegister(w http.ResponseWriter, r *http.Request, a *Account, name string, named bool) error {
+// apiAddServerAllowEntry and apiPutServerAllowSlot do the same for one server's own list, named in
+// the path: a specific address on a specific server.
+func (p *Panel) apiAddServerAllowEntry(w http.ResponseWriter, r *http.Request, a *Account) error {
+	sid, err := pathID(r, "id")
+	if err != nil {
+		return err
+	}
+	return p.allowRegister(w, r, a, "", false, sid)
+}
+
+func (p *Panel) apiPutServerAllowSlot(w http.ResponseWriter, r *http.Request, a *Account) error {
+	sid, err := pathID(r, "id")
+	if err != nil {
+		return err
+	}
+	return p.allowRegister(w, r, a, strings.ToLower(r.PathValue("name")), true, sid)
+}
+
+type allowRemoveOutput struct {
+	Name    string `json:"name" doc:"The entry"`
+	Removed bool   `json:"removed" doc:"It was removed"`
+}
+
+// apiDelAllowEntry and apiDelServerAllowEntry remove one entry by name, from the shared list or a
+// server's own. An API token cannot remove a pinned entry (the supervisor's own addresses); a browser
+// can.
+func (p *Panel) apiDelAllowEntry(w http.ResponseWriter, r *http.Request, a *Account) error {
+	return p.allowRemove(w, r, a, 0)
+}
+
+func (p *Panel) apiDelServerAllowEntry(w http.ResponseWriter, r *http.Request, a *Account) error {
+	sid, err := pathID(r, "id")
+	if err != nil {
+		return err
+	}
+	return p.allowRemove(w, r, a, sid)
+}
+
+func (p *Panel) allowRemove(w http.ResponseWriter, r *http.Request, a *Account, sid int64) error {
+	name := strings.ToLower(r.PathValue("name"))
+	if !allowNameRE.MatchString(name) {
+		return errStatus(http.StatusBadRequest, "that is not an entry's name")
+	}
+	token := authOf(r).Token
+	take := func(list []AllowEntry, where string) ([]AllowEntry, *AllowEntry, error) {
+		i := slices.IndexFunc(list, func(e AllowEntry) bool { return e.Name == name })
+		if i < 0 {
+			return nil, nil, errStatus(http.StatusNotFound, fmt.Sprintf("%s has no allowlist entry called %s", where, name))
+		}
+		if list[i].Pinned && token {
+			return nil, nil, errStatus(http.StatusForbidden, fmt.Sprintf("%s is pinned - unpin or remove it in a signed-in browser", name))
+		}
+		e := list[i]
+		return slices.Delete(slices.Clone(list), i, i+1), &e, nil
+	}
+	p.allowMu.Lock()
+	defer p.allowMu.Unlock()
+	var gone *AllowEntry
+	if sid == 0 {
+		l, err := p.loadAllowlist(r.Context())
+		if err != nil {
+			return err
+		}
+		if l.Entries, gone, err = take(l.Entries, "the shared list"); err != nil {
+			return err
+		}
+		if err := p.saveAllowlist(l); err != nil {
+			return err
+		}
+		p.event(a.ID, "warn", "allowlist", 0, 0, a.ID, fmt.Sprintf("%s (%s) was removed from the IP allowlist's shared list", gone.Name, gone.Addr), nil)
+		p.touchAll()
+	} else {
+		s, err := p.ownServer(r.Context(), a, sid)
+		if err != nil {
+			return err
+		}
+		if err := ownerOnly(s, "its IP allowlist"); err != nil {
+			return err
+		}
+		if s.Allowlist == nil {
+			return errStatus(http.StatusNotFound, fmt.Sprintf("%s has no allowlist entry called %s", s.Name, name))
+		}
+		sa := *s.Allowlist
+		if sa.Entries, gone, err = take(sa.Entries, s.Name); err != nil {
+			return err
+		}
+		b, _ := json.Marshal(sa)
+		if _, err := p.db.Exec1(`UPDATE servers SET allowlist = ? WHERE id = ?`, string(b), s.ID); err != nil {
+			return err
+		}
+		p.event(s.AccountID, "warn", "allowlist", s.ID, 0, a.ID, fmt.Sprintf("%s (%s) was removed from %s's own IP allowlist", gone.Name, gone.Addr, s.Name), nil)
+		p.touchServers(s.ID)
+	}
+	writeJSON(w, http.StatusOK, allowRemoveOutput{Name: name, Removed: true})
+	return nil
+}
+
+func (p *Panel) allowRegister(w http.ResponseWriter, r *http.Request, a *Account, name string, named bool, pathServer int64) error {
 	var in allowSlotInput
 	if err := readJSON(r, &in); err != nil {
 		return err
+	}
+	if pathServer > 0 {
+		in.ServerID = pathServer
 	}
 	if !named {
 		name = strings.ToLower(strings.TrimSpace(in.Name))

@@ -192,7 +192,9 @@ panel's own addresses are always let in.
   assistant or the bot. An API token with full access can register an address and nothing more:
   `POST /api/allowlist/entries` with `{"ip":"auto"}` registers the caller's (one already listed is
   just confirmed; `"name"` keeps one entry per machine, `"server_id"` uses a server's own list).
-  `deploy/allowlist-client.sh` does it from cron:
+  For one server, `POST /api/servers/{id}/allowlist/entries` takes a specific address (`{"ip":
+  "203.0.113.7"}`) into that server's own list; `PUT` and `DELETE .../entries/{name}` move and remove
+  one (a token cannot remove a pinned entry). `deploy/allowlist-client.sh` does it from cron:
 
   ```
   */5 * * * * MERIDIAN_URL=https://panel.example.com MERIDIAN_ENTRY=laptop /usr/local/bin/allowlist-client.sh

@@ -46,7 +46,25 @@ func (d *deviceState) any() bool {
 }
 
 // enforced says whether a user's device limit turns devices away.
-func (s *Sub) enforced() bool { return s.DeviceMode == "refuse" && s.IPLimit > 0 && !s.Paused }
+func (s *Sub) enforced() bool { return s.deviceLimit() > 0 && !s.Paused }
+
+// deviceLimit is the limit that turns a user's devices away: the supervisor's in refuse mode, or the
+// one the user chose for themself on their own page (selfIPLimit), whichever is lower; 0 = none. A
+// user's own limit only ever affects that user - their devices are counted and turned away apart
+// from everyone else's, even behind the same address.
+func (s *Sub) deviceLimit() int {
+	lim := 0
+	if s.DeviceMode == "refuse" && s.IPLimit > 0 {
+		lim = s.IPLimit
+	}
+	if s.SelfIPLimit > 0 && (lim == 0 || s.SelfIPLimit < lim) {
+		lim = s.SelfIPLimit
+	}
+	return lim
+}
+
+// selfIPMax is the highest limit a user can choose for themself when the supervisor set none.
+const selfIPMax = 30
 
 // countDevices works out which devices of the account's users over an enforced device limit are
 // turned away, from who is connected now (online, per user) and who was within deviceGone. When that
@@ -86,7 +104,7 @@ func (p *Panel) countDevices(accountID int64, subs []*Sub, online map[int64][]on
 				delete(seen, ip)
 			}
 		}
-		if away := turnedAway(seen, s.IPLimit); len(away) > 0 {
+		if away := turnedAway(seen, s.deviceLimit()); len(away) > 0 {
 			next[s.ID] = away
 		}
 	}

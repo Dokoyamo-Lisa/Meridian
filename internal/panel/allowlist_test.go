@@ -306,3 +306,48 @@ func TestAllowlistPanelServer(t *testing.T) {
 		t.Errorf("the panel's own server keeps its ports closed: %+v", st.Allow)
 	}
 }
+
+// TestAllowlistServerRoutes: a specific address on a specific server, by API token: added to that
+// server's own list only, moved by name, and removed - except a pinned entry, which only a browser
+// removes.
+func TestAllowlistServerRoutes(t *testing.T) {
+	h := newHarness(t)
+	b := h.browser()
+	b.login("owner", "owner-password-1")
+	tokyo := id(b.must("POST", "/api/servers", map[string]any{"name": "Tokyo", "address": "203.0.113.10"}, 201)["server"].(map[string]any)["id"])
+	osaka := id(b.must("POST", "/api/servers", map[string]any{"name": "Osaka", "address": "203.0.113.11"}, 201)["server"].(map[string]any)["id"])
+	for _, sid := range []int64{tokyo, osaka} {
+		helloCaps(t, h, sid, "203.0.113.1", proto.Caps{Systemd: true, Nftables: true, HostAllow: true})
+	}
+	full := h.bearer(b.must("POST", "/api/tokens", map[string]any{"name": "api", "scope": "full"}, 201)["token"].(string))
+	path := fmt.Sprintf("/api/servers/%d/allowlist", tokyo)
+	b.must("PUT", path, map[string]any{"on": true, "entries": []any{map[string]any{"name": "me", "addr": "198.51.100.1", "pinned": true}}, "confirm": true}, 200)
+	b.must("PUT", fmt.Sprintf("/api/servers/%d/allowlist", osaka), map[string]any{"on": true, "entries": []any{map[string]any{"name": "me", "addr": "198.51.100.1"}}, "confirm": true}, 200)
+
+	code, body, _ := full.do("POST", path+"/entries", map[string]any{"ip": "203.0.113.77", "name": "office"})
+	if code != 200 || body["added"] != true {
+		t.Fatalf("adding an address to Tokyo: %d %v", code, body)
+	}
+	if st := stateOf(t, h, tokyo); !slices.Contains(st.Allow.Addrs, "203.0.113.77") {
+		t.Errorf("Tokyo: %+v", st.Allow)
+	}
+	if st := stateOf(t, h, osaka); slices.Contains(st.Allow.Addrs, "203.0.113.77") {
+		t.Errorf("Osaka got Tokyo's address: %+v", st.Allow)
+	}
+	if code, body, _ := full.do("PUT", path+"/entries/office", map[string]any{"ip": "203.0.113.78"}); code != 200 || body["changed"] != true {
+		t.Errorf("moving it: %d %v", code, body)
+	}
+	if code, _, _ := full.do("DELETE", path+"/entries/me", nil); code != 403 {
+		t.Errorf("a token removed a pinned entry: %d", code)
+	}
+	if code, _, _ := full.do("DELETE", path+"/entries/office", nil); code != 200 {
+		t.Errorf("removing it: %d", code)
+	}
+	if code, _, _ := full.do("DELETE", path+"/entries/office", nil); code != 404 {
+		t.Errorf("removing it twice: %d", code)
+	}
+	if st := stateOf(t, h, tokyo); slices.Contains(st.Allow.Addrs, "203.0.113.78") || !slices.Contains(st.Allow.Addrs, "198.51.100.1") {
+		t.Errorf("Tokyo after removing: %+v", st.Allow)
+	}
+	b.must("DELETE", path+"/entries/me", nil, 200) // a browser may
+}

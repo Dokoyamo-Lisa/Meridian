@@ -166,6 +166,12 @@ export interface PortalMe {
   next_reset: number
   expires_at: number
   ip_limit: number
+  /** The most devices the user lets use their account at once - their own choice (0 = none). */
+  self_ip_limit: number
+  /** The highest they may choose. */
+  self_ip_max: number
+  /** Devices turned away now because a device limit is reached. */
+  away: string[]
   devices: PortalDevice[]
   servers: PortalServer[]
   days: PortalDay[]

@@ -19,8 +19,15 @@ Last updated 2026-11-28 (version 1.5.5).
   refused when all are pinned, read-only tokens refused; the panel's own server keeping the panel's
   ports open (`TestAllowlist`, `TestAllowlistKeepsYouIn`, `TestAllowlistLimit`,
   `TestAllowlistRegister`, `TestAllowlistPanelServer`).
-- **Not run**: an agent applying it on a real server (the VM); the server page's section and the new
-  Settings layout in a browser (typechecked and built; the earlier layout was exercised).
+- **A specific address on a specific server** by token: added, moved and removed on that server only,
+  a pinned entry kept from a token (`TestAllowlistServerRoutes`).
+- **Users' own device limit**: chosen on their own page only (not the supervisor's session), within
+  the plan's limit (30 without one); the devices over it turned away by a routing rule for that user
+  alone - another user on the same address untouched - and let back when it is removed
+  (`TestUserOwnDeviceLimit`).
+- **Not run**: an agent applying it on a real server (the VM); the server page's section, the new
+  Settings layout and the users' page control in a browser (typechecked and built; the earlier
+  Settings layout was exercised).
 
 ## Tested for 1.5.3 (DrawBridge, Servers Explorer, Monitor sessions)
 

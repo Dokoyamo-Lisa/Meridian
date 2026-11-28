@@ -2006,9 +2006,61 @@ function renderMyDays(m: PortalMe) {
   requestAnimationFrame(draw)
 }
 
+// ownLimit: the user limits how many devices use their account at once - their choice, for their
+// account alone (POST /api/portal/ip-limit). Devices beyond it are turned away until one goes offline.
+function ownLimit(m: PortalMe): HTMLElement {
+  const max = Math.max(1, m.self_ip_max || 30)
+  const sel = h('select.input', { 'aria-label': 'The most devices that may use your account at once' }) as HTMLSelectElement
+  sel.append(h('option', { value: '0', text: 'No limit of my own' }))
+  for (let n = 1; n <= max; n++) sel.append(h('option', { value: String(n), text: n === 1 ? '1 device' : `${n} devices` }))
+  sel.value = String(m.self_ip_limit || 0)
+  const msg = h('small.muted')
+  const save = h('button.btn.sm', { type: 'button', disabled: true }, 'Save') as HTMLButtonElement
+  sel.addEventListener('change', () => {
+    save.disabled = sel.value === String(m.self_ip_limit || 0)
+    sel.dataset.dirty = save.disabled ? '' : '1' // the page's refresh leaves a choice not saved yet alone
+    setText(msg, '')
+  })
+  save.addEventListener('click', async () => {
+    save.disabled = true
+    try {
+      const r = await api<{ self_ip_limit: number }>('/api/portal/ip-limit', { limit: Number(sel.value) })
+      m.self_ip_limit = r.self_ip_limit
+      sel.dataset.dirty = ''
+      setText(msg, r.self_ip_limit ? `Saved: more than ${r.self_ip_limit === 1 ? '1 device' : `${r.self_ip_limit} devices`} at once are turned away within a few seconds.` : 'Saved: no limit of your own.')
+    } catch (e) {
+      setText(msg, e instanceof Error ? e.message : 'Something went wrong - try again')
+      save.disabled = false
+    }
+  })
+  return h(
+    'div.own-limit',
+    { style: { marginTop: '12px', paddingTop: '10px', borderTop: '1px solid var(--line, rgba(127,127,127,.2))' } },
+    h('div', { style: { display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' } }, h('b', 'Limit my devices'), sel, save),
+    h(
+      'small.muted',
+      { style: { display: 'block', marginTop: '4px' } },
+      'Your own choice, for your account alone: if more devices connect at once, the newest are turned away until one goes offline - in case someone else got your link. ',
+      m.ip_limit ? `Up to ${m.ip_limit}, your plan’s limit.` : '',
+    ),
+    msg,
+  )
+}
+
 function renderDevices(m: PortalMe) {
   const host = clear($('#meDevices'))
-  setText($('#meDevMeta'), m.ip_limit ? `${m.devices.length} of ${m.ip_limit} allowed` : `${m.devices.length}`)
+  const lim = [m.ip_limit, m.self_ip_limit].filter((n) => n > 0)
+  const allowed = lim.length ? Math.min(...lim) : 0
+  setText($('#meDevMeta'), allowed ? `${m.devices.length} of ${allowed} allowed` : `${m.devices.length}`)
+  const tail = host.parentElement
+  tail?.querySelectorAll('.away-list').forEach((el) => el.remove())
+  if (m.away?.length) tail?.append(h('div.away-list', h('small.warn', `Turned away now (over the limit): ${m.away.join(', ')}`)))
+  const kept = tail?.querySelector<HTMLElement>('.own-limit')
+  if (kept?.querySelector<HTMLSelectElement>('select')?.dataset.dirty === '1') tail?.append(kept)
+  else {
+    kept?.remove()
+    tail?.append(ownLimit(m))
+  }
   if (!m.devices.length) {
     host.append(h('div.empty', 'None connected right now'))
     return

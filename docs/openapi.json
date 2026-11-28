@@ -3643,6 +3643,54 @@
         "x-scope": "user"
       }
     },
+    "/api/portal/ip-limit": {
+      "post": {
+        "tags": [
+          "User page"
+        ],
+        "summary": "The user limits how many devices use their account at once",
+        "description": "Their own choice, for their account alone: beyond limit devices (addresses, on all servers together) are turned away - the first ones to connect keep working - until one goes offline, as a device limit in refuse mode does. It can be lower than the supervisor's limit (self_ip_max), never higher; 0 removes it. Nobody else's devices are affected, even behind the same address.",
+        "operationId": "postPortalIpLimit",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UserDeviceLimitInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserDeviceLimit"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "user": []
+          }
+        ],
+        "x-scope": "user"
+      }
+    },
     "/api/portal/logout": {
       "post": {
         "tags": [
@@ -5522,6 +5570,206 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/AllowlistEntryMoved"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Health"
+        ],
+        "summary": "Remove an entry from the IP allowlist's shared list",
+        "description": "Removes the entry with this name. An API token (full access) cannot remove a pinned entry - a signed-in browser can. The servers apply it within a second.",
+        "operationId": "deleteAllowlistEntriesName",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AllowlistEntryRemoved"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        }
+      }
+    },
+    "/api/servers/{id}/allowlist/entries": {
+      "post": {
+        "tags": [
+          "Health"
+        ],
+        "summary": "Allow an address on one server",
+        "description": "Registers an address in this server's own list, as POST /api/allowlist/entries does for the shared one: ip is a specific address, or \"auto\" (the default) for the one the request comes from; an address already there is confirmed, a new one added, and when the list is full its entry confirmed longest ago that is not pinned makes way. It takes effect while the allowlist is on for the server. API tokens with full access may do it.",
+        "operationId": "postServersIdAllowlistEntries",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AllowlistEntryMove"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AllowlistEntryMoved"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        }
+      }
+    },
+    "/api/servers/{id}/allowlist/entries/{name}": {
+      "put": {
+        "tags": [
+          "Health"
+        ],
+        "summary": "Move a named entry of one server's own allowlist",
+        "description": "The entry with this name in the server's own list moves to ip (\"auto\": the caller's), or is added when there is none - making room in a full list as POST does.",
+        "operationId": "putServersIdAllowlistEntriesName",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AllowlistEntryMove"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AllowlistEntryMoved"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Health"
+        ],
+        "summary": "Remove an entry from one server's own allowlist",
+        "description": "An API token (full access) cannot remove a pinned entry - a signed-in browser can.",
+        "operationId": "deleteServersIdAllowlistEntriesName",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AllowlistEntryRemoved"
                 }
               }
             },
@@ -8932,7 +9180,7 @@
                 "$ref": "#/components/schemas/ServerAllow"
               }
             ],
-            "description": "What this server adds to the IP allowlist - its own entries, ports open to everyone, or being left out (null: nothing) - see PUT /api/servers/{id}/allowlist"
+            "description": "Whether the IP allowlist is on for this server and what it adds - its own entries and ports open to everyone (null: off, nothing added) - see PUT /api/servers/{id}/allowlist"
           },
           "status": {
             "type": "string"
@@ -11143,6 +11391,10 @@
             ],
             "description": "Sites this user alone does not reach, on the protocols chosen"
           },
+          "self_ip_limit": {
+            "description": "The most devices (addresses) the user themself lets use their account at once, set on their own page; devices beyond it are turned away like a device limit in refuse mode, for this user alone (0 = none of their own)",
+            "type": "integer"
+          },
           "node_limits": {
             "description": "(One user) each limit per protocol with what was used of it this cycle",
             "items": {
@@ -12116,6 +12368,21 @@
           "ip_limit": {
             "type": "integer"
           },
+          "self_ip_limit": {
+            "description": "The most devices the user lets use their account at once, their own choice (0 = none)",
+            "type": "integer"
+          },
+          "self_ip_max": {
+            "description": "The highest they may choose: the supervisor's limit when there is one",
+            "type": "integer"
+          },
+          "away": {
+            "description": "Devices (addresses) turned away now because a device limit is reached",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "devices": {
             "description": "Connected right now: one per address, however many servers and protocols it uses",
             "items": {
@@ -12390,6 +12657,28 @@
           "stopped": {
             "description": "Used up: the protocol does not serve this user until the cycle starts over",
             "type": "boolean"
+          }
+        }
+      },
+      "UserDeviceLimitInput": {
+        "type": "object",
+        "properties": {
+          "limit": {
+            "description": "The most devices that may use the account at once, from 1 to self_ip_max; 0 removes the user's own limit",
+            "type": "integer"
+          }
+        }
+      },
+      "UserDeviceLimit": {
+        "type": "object",
+        "properties": {
+          "self_ip_limit": {
+            "description": "The user's own limit now (0 = none)",
+            "type": "integer"
+          },
+          "self_ip_max": {
+            "description": "The highest they may choose",
+            "type": "integer"
           }
         }
       },
@@ -14441,6 +14730,19 @@
           "removed": {
             "description": "The oldest entry removed to make room, as name (address); empty when none was",
             "type": "string"
+          }
+        }
+      },
+      "AllowlistEntryRemoved": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "description": "The entry",
+            "type": "string"
+          },
+          "removed": {
+            "description": "It was removed",
+            "type": "boolean"
           }
         }
       },

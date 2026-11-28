@@ -81,6 +81,10 @@ func (p *Panel) Handler() http.Handler {
 	handle("PUT /api/allowlist", p.sessionOnly(p.apiPutAllowlist))
 	handle("POST /api/allowlist/entries", p.authed(p.apiAddAllowEntry))
 	handle("PUT /api/allowlist/entries/{name}", p.authed(p.apiPutAllowSlot))
+	handle("DELETE /api/allowlist/entries/{name}", p.authed(p.apiDelAllowEntry))
+	handle("POST /api/servers/{id}/allowlist/entries", p.authed(p.apiAddServerAllowEntry))
+	handle("PUT /api/servers/{id}/allowlist/entries/{name}", p.authed(p.apiPutServerAllowSlot))
+	handle("DELETE /api/servers/{id}/allowlist/entries/{name}", p.authed(p.apiDelServerAllowEntry))
 	handle("PUT /api/servers/{id}/allowlist", p.sessionOnly(p.apiPutServerAllowlist))
 	handle("POST /api/servers/{id}/allowlist/keep", p.sessionOnly(p.apiKeepServerAllowlist))
 	handle("PUT /api/servers/{id}/setup", p.sessionOnly(p.apiPutSetup)) // the setup script (servsetup.go)
@@ -157,6 +161,7 @@ func (p *Panel) Handler() http.Handler {
 	// the users' own pages
 	handle("GET /api/portal/me", p.portal(p.apiPortalMe))
 	handle("POST /api/portal/password", p.portal(p.apiPortalPassword))
+	handle("POST /api/portal/ip-limit", p.portal(p.apiPortalIPLimit)) // the user's own device limit (portal.go)
 	handle("POST /api/portal/logout", p.handlePortalLogout)
 	handle("GET /api/portal/telegram", p.portal(p.apiPortalTelegram)) // linked Telegram accounts (tglink.go)
 	handle("POST /api/portal/telegram/code", p.portal(p.apiPortalTelegramCode))

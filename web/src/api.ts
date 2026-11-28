@@ -598,6 +598,8 @@ export interface User {
   speed_limit: number
   /** Devices over ip_limit: '' = an alert only, refuse = turned away. */
   device_mode: '' | 'refuse'
+  /** The most devices the user themself lets use their account at once, set on their own page (0 = none). */
+  self_ip_limit?: number
   /** The preset plan last applied; 0 = none. */
   plan_id: number
   /** Limits per protocol: protocol id -> bytes per cycle. */

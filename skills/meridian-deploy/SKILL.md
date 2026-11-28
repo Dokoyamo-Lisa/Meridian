@@ -277,8 +277,9 @@ The **IP allowlist** (agent 1.5.5) closes SSH and every other port Rosélune doe
 the listed addresses, on the servers where it is turned on - the protocols and the agents' link to
 the panel stay open. The human turns it on per server (its page), with a 10-minute trial they keep
 after checking SSH, in a signed-in browser - never you: do not suggest working around it. With a
-full-access token you may only register an address (`POST /api/allowlist/entries`, `{"ip":"auto"}`)
-when the human asks; in a full list that removes the oldest entry not pinned.
+full-access token you may only register an address when the human asks - `POST /api/allowlist/entries`
+(shared) or `POST /api/servers/{id}/allowlist/entries` (one server), `{"ip":"203.0.113.7"}` or
+`{"ip":"auto"}`; in a full list that removes the oldest entry not pinned.
 
 ## 6. More protocols (optional)
 
