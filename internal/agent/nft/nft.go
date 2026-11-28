@@ -96,6 +96,8 @@ type Spec struct {
 	SSHPorts   []int
 	// Allow is the IP allowlist for the host's own ports (allow.go); nil = none
 	Allow *AllowSpec
+	// Users: the services take new connections only from users' registered addresses (allow.go); nil = off
+	Users *UsersSpec
 }
 
 // GeoSpec limits who may reach the services, by address list: Allow = only these networks,
@@ -265,7 +267,7 @@ func (e *Engine) apply(spec Spec) error {
 func (e *Engine) applyOnce(spec Spec) error {
 	spec.Speed = speedOK(spec.Speed)
 	essential := len(spec.Forwards) > 0 || len(spec.WG) > 0 || len(spec.Blocked) > 0 || spec.Geo != nil || len(spec.hops) > 0 ||
-		len(spec.Speed) > 0 || len(spec.SSHBlocked) > 0 || spec.Allow != nil
+		len(spec.Speed) > 0 || len(spec.SSHBlocked) > 0 || spec.Allow != nil || spec.Users != nil
 	if !essential && !Available() {
 		return nil // the loopback guard alone is a hardening extra, not worth an error without nft
 	}
@@ -464,6 +466,14 @@ func (e *Engine) render(spec Spec) string {
 		w("  set sshblock6 { type ipv6_addr;%s }", elems(ssh6))
 		w("  set ssh_ports { type inet_service;%s }", elemsInt(sshPorts))
 	}
+	if spec.Users != nil {
+		renderUsersSets(w, spec.Users)
+		var ifaces []string
+		for _, g := range spec.WG {
+			ifaces = append(ifaces, g.Iface)
+		}
+		renderUsersChain(w, ifaces)
+	}
 	speed := speedOK(spec.Speed)
 	renderSpeed(w, speed, spec.XrayTCP, spec.XrayUDP)
 	if spec.Geo != nil {
@@ -500,6 +510,9 @@ func (e *Engine) render(spec Spec) string {
 	// A connection a service starts itself is checked on its way out, where it is refused before
 	// it exists.
 	w("    ct direction reply return")
+	if spec.Users != nil { // services for users' registered addresses only (allow.go)
+		w("    ct state new jump users_in")
+	}
 	if len(ssh4)+len(ssh6) > 0 { // addresses that kept guessing SSH passwords, blocked on request
 		w("    ip saddr @sshblock4 tcp dport @ssh_ports counter drop comment \"ssh-block\"")
 		w("    ip6 saddr @sshblock6 tcp dport @ssh_ports counter drop comment \"ssh-block\"")

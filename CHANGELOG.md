@@ -23,6 +23,16 @@ the allowlist once its agent is 1.5.5.
 - **A specific address on a specific server** through the API: `POST /api/servers/{id}/allowlist/entries`
   (and `PUT` / `DELETE .../entries/{name}`) with an API token of full access; a token cannot remove a
   pinned entry.
+- **Users register their own address, like po0** (a server's page › IP allowlist › *Users must register
+  their address*): on a server where you turn it on, its protocols, WireGuard and forwards let in only
+  the addresses your users registered - plus your allowlist and the panel's. Users register on their
+  own page (**Your addresses › Add my current address**) or let their app do it: a one-tap **Loon
+  plugin** and **Surge / Shadowrocket module** register the address by themselves whenever the network
+  changes (and every 30 minutes), reaching the panel DIRECT so it sees the user's own address - one
+  that is one of your servers' is refused. How many addresses each user may register is set per user
+  and plan (3 by default, up to 30); a new one replaces the one seen longest ago, at most one a minute
+  per user, and an IPv6 address counts as its /64. Each user's addresses are theirs alone. SSH, the
+  panel's link and other servers are not affected.
 - **Users limit their own devices**: on their own page (**Connected now › Limit my devices**), each user
   can choose how many devices may use their account at once - in case someone else got their link.
   More than that are turned away (the first ones keep working) until one goes offline, for that user

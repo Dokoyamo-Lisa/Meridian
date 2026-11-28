@@ -260,6 +260,8 @@ export interface AllowServerRow {
 export interface ServerAllow {
   /** This server uses the allowlist. */
   on: boolean
+  /** Its protocols let in only the addresses users registered. */
+  users?: boolean
   /** While on its own trial: when it leaves by itself unless kept (0 = kept). */
   until: number
   entries: AllowEntry[]
@@ -420,6 +422,8 @@ export interface Server {
     guard?: boolean
     /** Keeps the server's own ports to the IP allowlist (agent 1.5.5). */
     host_allow?: boolean
+    /** Lets only users' registered addresses reach its protocols (agent 1.5.5). */
+    user_allow?: boolean
     /** Runs the supervisor's setup script (1.4 and later). */
     setup?: boolean
   }
@@ -600,6 +604,8 @@ export interface User {
   device_mode: '' | 'refuse'
   /** The most devices the user themself lets use their account at once, set on their own page (0 = none). */
   self_ip_limit?: number
+  /** How many addresses the user may register for the servers that let in registered addresses only. */
+  reg_ips?: number
   /** The preset plan last applied; 0 = none. */
   plan_id: number
   /** Limits per protocol: protocol id -> bytes per cycle. */
@@ -616,6 +622,8 @@ export type CountMode = 'both' | 'down' | 'up' | 'max'
 
 /** A preset plan: what users on it get. */
 export interface Plan {
+  /** How many addresses its users may register. */
+  reg_ips?: number
   id: number
   name: string
   note: string

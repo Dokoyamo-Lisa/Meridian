@@ -140,3 +140,59 @@ func renderAllow(w func(string, ...any), a *AllowSpec, wgIfaces []string) {
 	w("    counter drop comment \"allowlist\"")
 	w("  }")
 }
+
+// UsersSpec: the services (svc_tcp / svc_udp: protocols, WireGuard, forwards) take new connections
+// only from these addresses - the users registered them (State.UserAllow). WireGuard clients' own
+// traffic through the server is not filtered.
+type UsersSpec struct {
+	Addrs []string
+}
+
+// UsersFrom turns the state's list into the table's (nil = off). Unlike the allowlist, an empty list
+// is applied: nobody registered, nobody gets in - what the supervisor turned on.
+func UsersFrom(u *proto.UserAllow) *UsersSpec {
+	if u == nil {
+		return nil
+	}
+	out := &UsersSpec{Addrs: []string{}}
+	for _, s := range u.Addrs {
+		if len(out.Addrs) == proto.UserAllowMax {
+			break
+		}
+		if n, ok := allowElem(s); ok {
+			out.Addrs = append(out.Addrs, n)
+		}
+	}
+	return out
+}
+
+// renderUsersSets writes the registered addresses' sets (render calls it while the table is open).
+func renderUsersSets(w func(string, ...any), u *UsersSpec) {
+	var v4, v6 []string
+	for _, s := range u.Addrs {
+		if strings.Contains(s, ":") {
+			v6 = append(v6, s)
+		} else {
+			v4 = append(v4, s)
+		}
+	}
+	w("  set users4 { type ipv4_addr; flags interval; auto-merge;%s }", bigElems(v4))
+	w("  set users6 { type ipv6_addr; flags interval; auto-merge;%s }", bigElems(v6))
+}
+
+// renderUsersChain writes the chain the guard chain (prerouting, before forwards' DNAT) jumps to: a new
+// connection to a service from an address no user registered is dropped. WireGuard clients' own
+// traffic through the server leaves it at once.
+func renderUsersChain(w func(string, ...any), wgIfaces []string) {
+	w("  chain users_in {")
+	for _, i := range wgIfaces {
+		if ifaceRE.MatchString(i) {
+			w("    iifname %q return", i)
+		}
+	}
+	w("    ip saddr != @users4 tcp dport @svc_tcp counter drop comment \"users\"")
+	w("    ip saddr != @users4 udp dport @svc_udp counter drop comment \"users\"")
+	w("    ip6 saddr != @users6 tcp dport @svc_tcp counter drop comment \"users\"")
+	w("    ip6 saddr != @users6 udp dport @svc_udp counter drop comment \"users\"")
+	w("  }")
+}

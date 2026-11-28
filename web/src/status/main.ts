@@ -52,7 +52,7 @@ import {
   WEEK,
 } from './fmt'
 import { C, FlowChart, Pt, Segment, TipRow, bsplit, dailyBars, dirtyAll, figure, hideTip, kick, motion, readColors, rsplit, segment, showTip, tween } from './chart'
-import type { Globe, GlobePlace, LivePayload, LoginResult, PortalMe, PortalServer, StatusPayload, StatusServer } from './types'
+import type { Globe, GlobePlace, LivePayload, LoginResult, PortalMe, PortalServer, StatusPayload, StatusServer, UserIPs } from './types'
 import { pluginCard, pluginData, pluginMe, pluginState, pluginView } from './plugins' // window.MeridianStatus for plugins
 import { Check, startCheck } from '../turnstile'
 import { startMcWorld } from '../mcworld'
@@ -1809,6 +1809,107 @@ function updateMe() {
   renderMyServers(m)
   renderMyDays(m)
   renderDevices(m)
+  void loadRegistered()
+}
+
+// ---------------------------------------------------------------- the user's registered addresses
+
+// loadRegistered shows the addresses the user registered, for the servers that let in registered
+// addresses only (po0's way) - with the one-tap installs of the Loon plugin and the Surge / Shadowrocket
+// module that register by themselves when the network changes. Hidden when none of their servers asks.
+let regBusy = false
+async function loadRegistered() {
+  if (regBusy) return
+  let v: UserIPs
+  try {
+    v = await api<UserIPs>('/api/portal/ips')
+  } catch {
+    return
+  }
+  const panel = $('#meRegPanel')
+  if (!v.servers.length && !v.ips.length) {
+    panel.classList.add('hidden')
+    return
+  }
+  panel.classList.remove('hidden')
+  setText($('#meRegMeta'), `${v.ips.length} of ${v.limit}`)
+  const host = clear($('#meReg'))
+  const msg = h('small.muted', { style: { display: 'block', marginTop: '6px' } })
+  const act = async (path: string, body: unknown, ok: (r: { addr?: string; added?: boolean; removed?: string }) => string) => {
+    regBusy = true
+    try {
+      const r = await api<{ addr?: string; added?: boolean; removed?: string }>(path, body)
+      regBusy = false
+      await loadRegistered()
+      setText($('#meReg small.reg-msg') || msg, ok(r))
+    } catch (e) {
+      regBusy = false
+      setText(msg, e instanceof Error ? e.message : 'Something went wrong - try again')
+    }
+  }
+  msg.classList.add('reg-msg')
+  host.append(
+    h(
+      'p.muted',
+      { style: { marginTop: '0' } },
+      `${v.servers.join(', ')} ${v.servers.length === 1 ? 'lets' : 'let'} in only the addresses you register here. Register the network you are on - or let your app do it by itself when the network changes. Up to ${v.limit}: a new one replaces the one seen longest ago.`,
+    ),
+  )
+  const has = v.ips.some((r) => r.addr === v.you || (r.addr.includes('/') && v.you.includes(':') && v.you.startsWith(r.addr.split('::')[0])))
+  host.append(
+    h(
+      'div',
+      { style: { display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' } },
+      h(
+        'button.btn',
+        { type: 'button', disabled: has, onclick: () => act('/api/portal/ips', {}, (r) => (r.added ? `${r.addr} registered${r.removed ? ` - ${r.removed} made way` : ''}` : `${r.addr} is registered`)) },
+        icon('plus', 'sm'),
+        has ? 'This address is registered' : 'Add my current address',
+      ),
+      h('small.muted', `You are on ${v.you}`),
+    ),
+  )
+  const list = h('div.mini-list', { style: { marginTop: '10px' } })
+  if (!v.ips.length) list.append(h('div.empty', 'None registered yet'))
+  for (const r of v.ips) {
+    list.append(
+      h(
+        'div.mini-row',
+        h('div', h('b.mono', r.addr), h('small', `${r.via === 'app' ? 'by your app' : r.via === 'panel' ? 'by the panel' : 'from this page'} · seen ${ago(r.seen)}`)),
+        h('button.btn.sm', { type: 'button', 'aria-label': `Remove ${r.addr}`, onclick: () => act('/api/portal/ips/remove', { addr: r.addr }, () => `${r.addr} removed`) }, icon('close', 'sm'), 'Remove'),
+      ),
+    )
+  }
+  host.append(list)
+  // the apps: one tap installs the plugin or module; it reaches the panel DIRECT, never through a proxy
+  host.append(
+    h('h4', { style: { margin: '14px 0 6px' } }, 'Let your app do it'),
+    h(
+      'div',
+      { style: { display: 'flex', gap: '8px', flexWrap: 'wrap' } },
+      h('a.btn.sm', { href: safeHref('loon://import?plugin=' + encodeURIComponent(v.loon)) }, 'Add to Loon'),
+      h('a.btn.sm', { href: safeHref('surge:///install-module?url=' + encodeURIComponent(v.surge)) }, 'Add to Surge'),
+      h('a.btn.sm', { href: safeHref('shadowrocket://install?module=' + encodeURIComponent(v.surge)) }, 'Add to Shadowrocket'),
+      h('button.btn.sm', { type: 'button', onclick: () => copyText(v.loon, 'Loon plugin link copied') }, icon('copy', 'sm'), 'Copy the Loon plugin link'),
+    ),
+    h(
+      'small.muted',
+      { style: { display: 'block', marginTop: '6px' } },
+      'It registers your address whenever your network changes, and every 30 minutes - straight to this site, not through a server. The link holds your personal key: keep it to yourself. ',
+    ),
+    h(
+      'button.btn.sm',
+      {
+        type: 'button',
+        style: { marginTop: '6px' },
+        onclick: () => {
+          if (confirm('Make a new key? Apps with the old one stop registering until you add the plugin or module again.')) void act('/api/portal/ips/key', {}, () => 'New key made - add the plugin or module again')
+        },
+      },
+      'New key',
+    ),
+    msg,
+  )
 }
 
 function renderLink(m: PortalMe) {

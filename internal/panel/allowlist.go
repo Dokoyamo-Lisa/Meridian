@@ -70,6 +70,7 @@ type Allowlist struct {
 // ServerAllow is whether one server uses the allowlist, and what it adds (servers.allowlist).
 type ServerAllow struct {
 	On      bool         `json:"on" doc:"This server uses the allowlist; false = its ports stay as they are"`
+	Users   bool         `json:"users" doc:"Its protocols, WireGuard and forwards let in only the addresses users registered (with the allowlist's and the panel's) - po0's way; users register from their page or their proxy app"`
 	Until   int64        `json:"until" doc:"While this server is on trial: when it leaves the allowlist by itself unless kept (Unix seconds; 0 = kept)"`
 	Entries []AllowEntry `json:"entries" doc:"Addresses this server lets in besides the shared list"`
 	TCP     []int        `json:"tcp" doc:"TCP ports open to everyone on this server besides Rosélune's own (a website, the panel on its own server)"`
@@ -465,6 +466,7 @@ type allowKeepInput struct {
 }
 
 type serverAllowInput struct {
+	Users   bool         `json:"users" doc:"Let only addresses users registered reach its protocols, WireGuard and forwards (users who registered none are cut off there)"`
 	On      bool         `json:"on" doc:"Turn the allowlist on for this server - a 10-minute trial first (POST /api/servers/{id}/allowlist/keep keeps it); false turns it off, its ports as they were"`
 	Entries []AllowEntry `json:"entries" doc:"Addresses this server lets in besides the shared list (name, addr, note)"`
 	TCP     []int        `json:"tcp" doc:"TCP ports open to everyone besides Rosélune's own"`
@@ -536,8 +538,8 @@ func (p *Panel) apiPutServerAllowlist(w http.ResponseWriter, r *http.Request, a 
 	}
 	var next *ServerAllow
 	raw := ""
-	if in.On || len(entries) > 0 || len(tcp) > 0 || len(udp) > 0 {
-		next = &ServerAllow{On: in.On, Until: until, Entries: entries, TCP: tcp, UDP: udp}
+	if in.On || in.Users || len(entries) > 0 || len(tcp) > 0 || len(udp) > 0 {
+		next = &ServerAllow{On: in.On, Users: in.Users, Until: until, Entries: entries, TCP: tcp, UDP: udp}
 		b, _ := json.Marshal(next)
 		raw = string(b)
 	}
@@ -547,6 +549,14 @@ func (p *Panel) apiPutServerAllowlist(w http.ResponseWriter, r *http.Request, a 
 	}
 	if _, err := p.db.Exec1(`UPDATE servers SET allowlist = ? WHERE id = ?`, raw, s.ID); err != nil {
 		return err
+	}
+	wasUsers := s.Allowlist != nil && s.Allowlist.Users
+	if in.Users != wasUsers {
+		um := fmt.Sprintf("%s let only addresses users registered reach the protocols of %s", a.Username, s.Name)
+		if !in.Users {
+			um = fmt.Sprintf("%s let every address reach the protocols of %s again", a.Username, s.Name)
+		}
+		p.event(s.AccountID, "warn", "user_allow", s.ID, 0, a.ID, um, nil)
 	}
 	msg := fmt.Sprintf("%s changed what %s adds to the IP allowlist", a.Username, s.Name)
 	switch {

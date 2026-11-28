@@ -893,6 +893,7 @@ func (a *Agent) nftSpec(st *proto.State) nft.Spec {
 			}
 		}
 	}
+	spec.Users = nft.UsersFrom(st.UserAllow) // services for registered users' addresses only (po0's way)
 	running, noNew := a.solo.Running(solo.Wanted(st.Solo))
 	refused := map[int64][]string{}
 	for _, r := range st.Refuse {
@@ -1536,6 +1537,7 @@ func (a *Agent) report(ctx context.Context) {
 	caps.Rates = true       // measures speed now, per user and per client address (rates.go)
 	caps.UpgradeSolo = true // upgrades mieru, Snell and AnyTLS on request (solo/)
 	caps.HostAllow = true   // keeps the server's own ports to the IP allowlist (nft allow_in)
+	caps.UserAllow = true   // lets only users' registered addresses reach its services (nft users)
 	addrs := sys.LocalAddrs()
 	// the host's name servers changed: the users' servers' account may ask the new ones (nft solo_out)
 	if a.resolvers != nil && !slices.Equal(a.resolvers, sys.Resolvers()) {

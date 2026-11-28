@@ -31,6 +31,8 @@ export interface Limits {
   /** Limits per protocol, as rows of the form. */
   nodeQuotas: NodeQuotaRow[]
   nodeMode: '' | 'stop'
+  /** How many addresses the user may register (servers that let in registered addresses only). */
+  regIPs: string
 }
 
 export interface NodeQuotaRow {
@@ -63,6 +65,7 @@ interface HasLimits {
   speed_limit?: number
   node_quotas?: Record<string, number> | null
   node_quota_mode?: '' | 'stop'
+  reg_ips?: number
 }
 
 /** The form's view of stored limits; a new one resets monthly on day 1. */
@@ -82,6 +85,7 @@ export function limitsOf(v?: HasLimits): Limits {
     speedUnit: gbps ? 'gbps' : 'mbps',
     nodeQuotas: Object.entries(v?.node_quotas || {}).map(([k, b]) => rowOf(Number(k), b)),
     nodeMode: v?.node_quota_mode || '',
+    regIPs: String(v?.reg_ips || 3),
   }
 }
 
@@ -106,6 +110,7 @@ export function limitsBody(l: Limits, storedQuota = 0) {
     speed_limit: Math.round(l.speedUnit === 'gbps' ? speed * 1000 : speed),
     node_quotas: Object.fromEntries(l.nodeQuotas.filter((r) => r.node && rowBytes(r) > 0).map((r) => [String(r.node), rowBytes(r)])),
     node_quota_mode: l.nodeMode,
+    reg_ips: Math.min(30, Math.max(1, Number(l.regIPs) || 3)),
   }
 }
 
@@ -182,6 +187,12 @@ export function LimitFields(props: { v: Limits; set: (v: Limits) => void; startH
           />
         </Field>
       )}
+      <Field
+        label="Addresses the user may register"
+        hint="For servers where users must register their address (the server's page › IP allowlist): from their page, or by themselves with the Loon plugin or Surge / Shadowrocket module. 1 to 30; when all are taken, the one seen longest ago makes way."
+      >
+        <input class="input" style="width:84px" inputMode="numeric" value={v.regIPs} onInput={(e) => up({ regIPs: num(e.currentTarget.value) })} />
+      </Field>
       {props.servers && <NodeQuotaFields v={v} set={props.set} servers={props.servers} />}
     </>
   )

@@ -146,6 +146,17 @@ export interface AppClient {
   link: string
 }
 
+/** The addresses a user registered for the servers that let in registered addresses only. */
+export interface UserIPs {
+  ips: { addr: string; created: number; seen: number; via: string }[]
+  limit: number
+  servers: string[]
+  key: string
+  loon: string
+  surge: string
+  you: string
+}
+
 export interface PortalMe {
   site_title: string
   timezone: string

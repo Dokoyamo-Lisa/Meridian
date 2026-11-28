@@ -286,11 +286,12 @@ function parsePorts(s: string): number[] | null {
 /** Whether one server uses the allowlist, and what it adds (its page). */
 export function ServerAllowlistPanel(props: { server: Server; n: string; onChanged: () => void }) {
   const s = props.server
-  const cur: ServerAllow = s.allowlist || { on: false, until: 0, entries: [], tcp: [], udp: [] }
+  const cur: ServerAllow = s.allowlist || { on: false, users: false, until: 0, entries: [], tcp: [], udp: [] }
   const [entries, setEntries] = useState<AllowEntry[]>(cur.entries)
   const [tcp, setTcp] = useState(portsText(cur.tcp))
   const [udp, setUdp] = useState(portsText(cur.udp))
   const [on, setOn] = useState(cur.on)
+  const [users, setUsers] = useState(!!cur.users)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
   const key = JSON.stringify(s.allowlist)
@@ -299,6 +300,7 @@ export function ServerAllowlistPanel(props: { server: Server; n: string; onChang
     setTcp(portsText(cur.tcp))
     setUdp(portsText(cur.udp))
     setOn(cur.on)
+    setUsers(!!cur.users)
     setErr('')
   }
   useEffect(reset, [key])
@@ -310,7 +312,8 @@ export function ServerAllowlistPanel(props: { server: Server; n: string; onChang
   const tcpList = parsePorts(tcp)
   const udpList = parsePorts(udp)
   const changed =
-    on !== cur.on || !sameEntries(entries, cur.entries) || portsText(tcpList || []) !== portsText(cur.tcp) || portsText(udpList || []) !== portsText(cur.udp) || !tcpList || !udpList
+    on !== cur.on ||
+    users !== !!cur.users || !sameEntries(entries, cur.entries) || portsText(tcpList || []) !== portsText(cur.tcp) || portsText(udpList || []) !== portsText(cur.udp) || !tcpList || !udpList
 
   const save = async () => {
     if (!tcpList || !udpList) {
@@ -318,6 +321,41 @@ export function ServerAllowlistPanel(props: { server: Server; n: string; onChang
       return
     }
     const starts = on && !cur.on
+    if (users !== !!cur.users) {
+      const fine = await ask({
+        title: users ? `Let only registered addresses reach ${s.name}’s protocols?` : `Let every address reach ${s.name}’s protocols again?`,
+        body: users ? (
+          <>
+            <p style="margin-top:0">
+              From now on {s.name}’s protocols, WireGuard and forwards take new connections only from addresses your users registered - on their own page, or by
+              themselves with the Loon plugin or the Surge / Shadowrocket module - plus your allowlist and the panel’s addresses.
+            </p>
+            <p class="muted" style="margin-bottom:0">
+              <b>Users who registered no address are cut off on {s.name}</b> until they do. Connections already open stay. SSH and the panel’s link are not affected.
+            </p>
+          </>
+        ) : (
+          <p style="margin-top:0">Anyone with a link can connect to {s.name} again; the addresses users registered are kept for next time.</p>
+        ),
+        confirm: users ? 'Registered addresses only' : 'Let everyone in',
+        danger: users,
+      })
+      if (!fine) return
+      if (on === cur.on && sameEntries(entries, cur.entries) && portsText(tcpList) === portsText(cur.tcp) && portsText(udpList) === portsText(cur.udp)) {
+        setBusy(true)
+        setErr('')
+        try {
+          await put(`/api/servers/${s.id}/allowlist`, { on, users, entries: entries.filter((e) => e.name || e.addr), tcp: tcpList, udp: udpList, confirm: true })
+          toast('Saved')
+          props.onChanged()
+        } catch (e) {
+          setErr(errText(e))
+        } finally {
+          setBusy(false)
+        }
+        return
+      }
+    }
     const ok = await ask({
       title: on ? `Use the IP allowlist on ${s.name}?` : cur.on ? `Stop using the IP allowlist on ${s.name}?` : `Save the IP allowlist of ${s.name}?`,
       body: !on ? (
@@ -343,7 +381,7 @@ export function ServerAllowlistPanel(props: { server: Server; n: string; onChang
     setBusy(true)
     setErr('')
     try {
-      await put(`/api/servers/${s.id}/allowlist`, { on, entries: entries.filter((e) => e.name || e.addr), tcp: tcpList, udp: udpList, confirm: true })
+      await put(`/api/servers/${s.id}/allowlist`, { on, users, entries: entries.filter((e) => e.name || e.addr), tcp: tcpList, udp: udpList, confirm: true })
       toast('Saved')
       props.onChanged()
     } catch (e) {
@@ -410,10 +448,17 @@ export function ServerAllowlistPanel(props: { server: Server; n: string; onChang
       )}
       {err && <ErrorBox error={err} />}
       <Check
+        checked={users}
+        onChange={setUsers}
+        disabled={busy || (!s.caps?.user_allow && !cur.users)}
+        label="Users must register their address (protocols)"
+        hint="Its protocols, WireGuard and forwards let in only addresses users registered - from their page, or by themselves with the Loon plugin or the Surge / Shadowrocket module - like po0. How many each user may register is set per user and plan. Needs agent 1.5.5."
+      />
+      <Check
         checked={on}
         onChange={setOn}
         disabled={busy}
-        label="Use the IP allowlist on this server"
+        label="Use the IP allowlist on this server (SSH and other own ports)"
         hint="Off, its ports stay as they are, open to every address, whatever the allowlist says."
       />
       {on && (

@@ -586,6 +586,8 @@ type Sub struct {
 	NodeQuotaMode string     `json:"node_quota_mode" doc:"When a protocol's limit is used up: '' = an alert only; stop = that protocol stops serving the user until the cycle starts over"`
 	OutAt         int64      `json:"out_at" doc:"When the user's data ran out (Unix seconds); 0 = it has not"`
 	SiteBlock     SiteBlock  `json:"site_block" doc:"Sites this user alone does not reach, on the protocols chosen"`
+	RegIPs        int        `json:"reg_ips" doc:"How many addresses the user may register for the servers that let in registered addresses only (1-30, 3 by default): when all are taken, the one seen longest ago makes way"`
+	RegKey        string     `json:"-"`
 	SelfIPLimit   int        `json:"self_ip_limit" doc:"The most devices (addresses) the user themself lets use their account at once, set on their own page; devices beyond it are turned away like a device limit in refuse mode, for this user alone (0 = none of their own)"`
 }
 
@@ -654,7 +656,7 @@ func usersOf(subs []*Sub, n *Node) []*Sub {
 const subCols = `id, account_id, name, note, token, uuid, secret, paused, paused_at, quota, reset_day, expires_at,
 ip_limit, scope, cycle_up, cycle_down, cycle_start, total_up, total_down, last_online_at, last_fetch_at,
 last_fetch_ip, last_fetch_ua, created_at, updated_at, login, password_hash, last_login_at, last_login_ip,
-count_mode, starts_at, reset_every, speed_limit, device_mode, plan_id, node_quotas, node_quota_mode, out_at, site_block, self_ip_limit`
+count_mode, starts_at, reset_every, speed_limit, device_mode, plan_id, node_quotas, node_quota_mode, out_at, site_block, self_ip_limit, reg_ips, reg_key`
 
 func scanSub(r interface{ Scan(...any) error }) (*Sub, error) {
 	s := &Sub{}
@@ -663,7 +665,7 @@ func scanSub(r interface{ Scan(...any) error }) (*Sub, error) {
 		&s.Quota, &s.ResetDay, &s.ExpiresAt, &s.IPLimit, &scope, &s.CycleUp, &s.CycleDown,
 		&s.CycleStart, &s.TotalUp, &s.TotalDown, &s.LastOnlineAt, &s.LastFetchAt, &s.LastFetchIP, &s.LastFetchUA,
 		&s.CreatedAt, &s.UpdatedAt, &s.Login, &s.PasswordHash, &s.LastLoginAt, &s.LastLoginIP,
-		&s.CountMode, &s.StartsAt, &s.ResetEvery, &s.SpeedLimit, &s.DeviceMode, &s.PlanID, &nq, &s.NodeQuotaMode, &s.OutAt, &block, &s.SelfIPLimit)
+		&s.CountMode, &s.StartsAt, &s.ResetEvery, &s.SpeedLimit, &s.DeviceMode, &s.PlanID, &nq, &s.NodeQuotaMode, &s.OutAt, &block, &s.SelfIPLimit, &s.RegIPs, &s.RegKey)
 	if err != nil {
 		return nil, err
 	}

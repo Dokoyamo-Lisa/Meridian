@@ -830,6 +830,22 @@ ALTER TABLE nodes ADD COLUMN out_addr TEXT NOT NULL DEFAULT '';
 	// (1.5.5) the most devices a user lets use their account at once, chosen by the user on their own
 	// page (0 = none of their own) - enforced like a device limit in refuse mode, for that user alone
 	`ALTER TABLE subs ADD COLUMN self_ip_limit INTEGER NOT NULL DEFAULT 0;`,
+	// (1.5.5) users register their own addresses (userips.go): how many each may, their personal key for
+	// their proxy apps, the plans' default, and the addresses (an IPv6 one as its /64)
+	`
+ALTER TABLE subs ADD COLUMN reg_ips INTEGER NOT NULL DEFAULT 3;
+ALTER TABLE subs ADD COLUMN reg_key TEXT NOT NULL DEFAULT '';
+ALTER TABLE plans ADD COLUMN reg_ips INTEGER NOT NULL DEFAULT 3;
+CREATE TABLE user_ips (
+  sub_id     INTEGER NOT NULL,
+  addr       TEXT    NOT NULL,
+  created_at INTEGER NOT NULL,
+  seen_at    INTEGER NOT NULL,
+  via        TEXT    NOT NULL DEFAULT '',
+  PRIMARY KEY (sub_id, addr)
+);
+CREATE INDEX user_ips_seen ON user_ips(sub_id, seen_at);
+`,
 }
 
 // NextID is an SQL expression for the id of a new row of nodes or subs: above every id the table

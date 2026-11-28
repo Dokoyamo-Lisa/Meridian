@@ -135,6 +135,7 @@ func TestDumpRulesets(t *testing.T) {
 		SSHPorts:   []int{22},
 		Allow: &AllowSpec{Addrs: []string{"203.0.113.10", "198.51.100.0/24", "2001:db8:1::/48"}, TCP: []int{8443}, UDP: []int{9000},
 			Relay: 20443, RelayFrom: []string{"192.0.2.44", "2001:db8::44"}, ACME: 80},
+		Users: &UsersSpec{Addrs: []string{"198.51.100.7", "2001:db8:1:2::/64"}},
 	}
 	for name, spec := range map[string]Spec{
 		"report-only": {LocalOnly: []int{50000, 50001}}, // a server without protocols

@@ -3691,6 +3691,165 @@
         "x-scope": "user"
       }
     },
+    "/api/portal/ips": {
+      "get": {
+        "tags": [
+          "User page"
+        ],
+        "summary": "The addresses the user registered",
+        "description": "For the servers that let in registered addresses only (po0's way): the user's addresses, the newest first, how many they may register, which of their servers need it, their personal key and the links of the Loon plugin and the Surge / Shadowrocket module that register the address by themselves when the network changes.",
+        "operationId": "getPortalIps",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserAddresses"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "user": []
+          }
+        ],
+        "x-scope": "user"
+      },
+      "post": {
+        "tags": [
+          "User page"
+        ],
+        "summary": "The user registers the address they are on",
+        "description": "The address the request comes from (an IPv6 one as its /64). Already registered: confirmed. New: added - one a minute per user - and when all are taken, the one seen longest ago makes way. Refused when it is one of the servers' (the request came through a proxy).",
+        "operationId": "postPortalIps",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AddressRegistered"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "user": []
+          }
+        ],
+        "x-scope": "user"
+      }
+    },
+    "/api/portal/ips/remove": {
+      "post": {
+        "tags": [
+          "User page"
+        ],
+        "summary": "The user removes one of their addresses",
+        "operationId": "postPortalIpsRemove",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddressRemove"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkResult"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "user": []
+          }
+        ],
+        "x-scope": "user"
+      }
+    },
+    "/api/portal/ips/key": {
+      "post": {
+        "tags": [
+          "User page"
+        ],
+        "summary": "A new personal key",
+        "description": "The apps with the old key (plugin, module) stop registering; add the plugin again from the new link.",
+        "operationId": "postPortalIpsKey",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserAddresses"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "user": []
+          }
+        ],
+        "x-scope": "user"
+      }
+    },
     "/api/portal/logout": {
       "post": {
         "tags": [
@@ -5788,6 +5947,148 @@
         }
       }
     },
+    "/api/users/{id}/registered": {
+      "get": {
+        "tags": [
+          "Users"
+        ],
+        "summary": "The addresses a user registered",
+        "operationId": "getUsersIdRegistered",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserAddressList"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Users"
+        ],
+        "summary": "Register an address for a user",
+        "description": "For the servers that let in registered addresses only. As the user's own registration: the oldest makes way when all reg_ips are taken; one new address a minute per user.",
+        "operationId": "postUsersIdRegistered",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UserAddressInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AddressRegistered"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        }
+      }
+    },
+    "/api/users/{id}/registered/remove": {
+      "post": {
+        "tags": [
+          "Users"
+        ],
+        "summary": "Remove an address a user registered",
+        "operationId": "postUsersIdRegisteredRemove",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddressRemove"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkResult"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        }
+      }
+    },
     "/api/servers/{id}/allowlist": {
       "put": {
         "tags": [
@@ -7828,6 +8129,102 @@
         }
       }
     },
+    "/u/{key}/register": {
+      "post": {
+        "tags": [
+          "Subscription links"
+        ],
+        "summary": "A proxy app registers the address it calls from",
+        "description": "With the user's personal key in the path - what the Loon plugin and the Surge / Shadowrocket module call, DIRECT, when the network changes. Registers as POST /api/portal/ips does (one new address a minute per user; the oldest makes way) and answers with a short line for the app's notification.",
+        "operationId": "postUKeyRegister",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [],
+        "x-scope": "public"
+      }
+    },
+    "/u/{key}/{file}": {
+      "get": {
+        "tags": [
+          "Subscription links"
+        ],
+        "summary": "The Loon plugin, the Surge / Shadowrocket module and their script",
+        "description": "file is loon.plugin, surge.sgmodule or register.js. The plugin and module send the panel's host DIRECT and run the script when the network changes and every 30 minutes.",
+        "operationId": "getUKeyFile",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "file",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [],
+        "x-scope": "public"
+      }
+    },
     "/s/{token}": {
       "get": {
         "tags": [
@@ -9390,6 +9787,10 @@
             "description": "This server uses the allowlist; false = its ports stay as they are",
             "type": "boolean"
           },
+          "users": {
+            "description": "Its protocols, WireGuard and forwards let in only the addresses users registered (with the allowlist's and the panel's) - po0's way; users register from their page or their proxy app",
+            "type": "boolean"
+          },
           "until": {
             "description": "While this server is on trial: when it leaves the allowlist by itself unless kept (Unix seconds; 0 = kept)",
             "format": "int64",
@@ -9848,6 +10249,9 @@
             "type": "boolean"
           },
           "host_allow": {
+            "type": "boolean"
+          },
+          "user_allow": {
             "type": "boolean"
           }
         }
@@ -11391,6 +11795,10 @@
             ],
             "description": "Sites this user alone does not reach, on the protocols chosen"
           },
+          "reg_ips": {
+            "description": "How many addresses the user may register for the servers that let in registered addresses only (1-30, 3 by default): when all are taken, the one seen longest ago makes way",
+            "type": "integer"
+          },
           "self_ip_limit": {
             "description": "The most devices (addresses) the user themself lets use their account at once, set on their own page; devices beyond it are turned away like a device limit in refuse mode, for this user alone (0 = none of their own)",
             "type": "integer"
@@ -11836,6 +12244,10 @@
           "node_quota_mode": {
             "description": "alert (default: an alert only when one is used up) or stop (that protocol stops serving the user until the cycle starts over; their other protocols keep working)",
             "type": "string"
+          },
+          "reg_ips": {
+            "description": "How many addresses the user may register for the servers that let in registered addresses only: 1 to 30 (3 by default); lowering it removes the ones seen longest ago",
+            "type": "integer"
           }
         }
       },
@@ -12091,6 +12503,10 @@
           "node_quota_mode": {
             "description": "'' = an alert only when one is used up; stop = that protocol stops serving the user until the cycle starts over",
             "type": "string"
+          },
+          "reg_ips": {
+            "description": "How many addresses its users may register for the servers that let in registered addresses only (1-30)",
+            "type": "integer"
           }
         }
       },
@@ -12165,6 +12581,10 @@
             "type": "string"
           },
           "sort": {
+            "type": "integer"
+          },
+          "reg_ips": {
+            "description": "How many addresses its users may register: 1 to 30 (3 by default)",
             "type": "integer"
           },
           "update_users": {
@@ -12679,6 +13099,98 @@
           "self_ip_max": {
             "description": "The highest they may choose",
             "type": "integer"
+          }
+        }
+      },
+      "UserAddresses": {
+        "type": "object",
+        "properties": {
+          "ips": {
+            "description": "The user's registered addresses, the newest first",
+            "items": {
+              "$ref": "#/components/schemas/RegisteredIP"
+            },
+            "type": "array"
+          },
+          "limit": {
+            "description": "How many they may register",
+            "type": "integer"
+          },
+          "servers": {
+            "description": "The servers they use that let in registered addresses only",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "key": {
+            "description": "The user's personal key, for their proxy apps",
+            "type": "string"
+          },
+          "loon": {
+            "description": "The Loon plugin's link: it registers the address by itself when the network changes",
+            "type": "string"
+          },
+          "surge": {
+            "description": "The Surge and Shadowrocket module's link",
+            "type": "string"
+          },
+          "you": {
+            "description": "The address this request came from",
+            "type": "string"
+          }
+        }
+      },
+      "RegisteredIP": {
+        "type": "object",
+        "properties": {
+          "addr": {
+            "description": "An IPv4 address, or the /64 of an IPv6 one",
+            "type": "string"
+          },
+          "created": {
+            "description": "When it was registered",
+            "format": "int64",
+            "type": "integer"
+          },
+          "seen": {
+            "description": "When it was last registered or confirmed: the oldest makes way when all are taken",
+            "format": "int64",
+            "type": "integer"
+          },
+          "via": {
+            "description": "page (the user's page), app (a proxy app with the personal key) or panel (the supervisor)",
+            "type": "string"
+          }
+        }
+      },
+      "AddressRegistered": {
+        "type": "object",
+        "properties": {
+          "addr": {
+            "description": "The address registered: an IPv4 address, or the /64 of an IPv6 one",
+            "type": "string"
+          },
+          "added": {
+            "description": "It is new; false = it was registered already and is confirmed",
+            "type": "boolean"
+          },
+          "removed": {
+            "description": "The address that made way, seen longest ago (empty when none did)",
+            "type": "string"
+          },
+          "limit": {
+            "description": "How many addresses this user may register",
+            "type": "integer"
+          }
+        }
+      },
+      "AddressRemove": {
+        "type": "object",
+        "properties": {
+          "addr": {
+            "description": "The address to remove, as listed",
+            "type": "string"
           }
         }
       },
@@ -14746,9 +15258,38 @@
           }
         }
       },
+      "UserAddressList": {
+        "type": "object",
+        "properties": {
+          "ips": {
+            "description": "The user's registered addresses, the newest first",
+            "items": {
+              "$ref": "#/components/schemas/RegisteredIP"
+            },
+            "type": "array"
+          },
+          "limit": {
+            "description": "How many they may register (reg_ips)",
+            "type": "integer"
+          }
+        }
+      },
+      "UserAddressInput": {
+        "type": "object",
+        "properties": {
+          "ip": {
+            "description": "An address to register for the user",
+            "type": "string"
+          }
+        }
+      },
       "ServerAllowlistInput": {
         "type": "object",
         "properties": {
+          "users": {
+            "description": "Let only addresses users registered reach its protocols, WireGuard and forwards (users who registered none are cut off there)",
+            "type": "boolean"
+          },
           "on": {
             "description": "Turn the allowlist on for this server - a 10-minute trial first (POST /api/servers/{id}/allowlist/keep keeps it); false turns it off, its ports as they were",
             "type": "boolean"

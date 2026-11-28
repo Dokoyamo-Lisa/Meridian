@@ -202,6 +202,29 @@ panel's own addresses are always let in.
 
   with `MERIDIAN_TOKEN` in `~/.config/meridian-allowlist.conf` (`chmod 600`).
 
+### Users register their own address (po0's way)
+
+On a server where you tick **Users must register their address** (its page › IP allowlist), the
+protocols, WireGuard and forwards take new connections only from addresses your users registered,
+plus your allowlist and the panel's addresses. Connections already open stay; SSH, the agent's link
+to the panel and other servers are not affected - and users who registered nothing are cut off
+there until they do, so tell them first.
+
+- **On their own page** (**Your addresses**): *Add my current address*, their list, *Remove*.
+- **By their app, by itself**: *Add to Loon* (a plugin), *Add to Surge* / *Add to Shadowrocket* (a
+  module). It runs when the network changes and every 30 minutes, sends the panel's host DIRECT and
+  calls `POST /u/{key}/register` with the user's personal key - so the panel sees the user's own
+  address, never a server's (an address of one of your servers is refused). *New key* stops the old
+  plugin.
+- **How many**: `reg_ips` per user and per plan, 3 by default, 1 to 30. A new address replaces the
+  one seen longest ago; confirming one already there just marks it seen. One new address a minute
+  per user. An IPv6 address counts as its /64 (phones change theirs within it).
+- **The supervisor**: `GET` / `POST /api/users/{id}/registered`, `POST .../registered/remove`.
+
+If the panel's name has an IPv6 address but the servers' links are IPv4, a phone on both may register
+its IPv6 network and still connect over IPv4: give users an IPv4-only name for the panel, or links
+over IPv6 too.
+
 Docker containers' published ports pass the kernel's forwarding, not the host's input, so the
 allowlist does not cover them; publish them on `127.0.0.1` or behind the host's web server. A cloud
 provider's firewall still applies on top.
