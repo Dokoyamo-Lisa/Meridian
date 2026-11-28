@@ -314,7 +314,7 @@ type Server struct {
 	XrayCode        string            `json:"xray_code" doc:"Your own Xray configuration (JSON, comments allowed), merged on top of what the panel generates: outbounds (added, or replacing one with the same tag), routing.rules (before the panel's), inbounds by tag (merged into that protocol, or added as your own) and other sections (dns, ...). Only the syntax is checked; Xray decides the rest"`
 	PanelRelay      int64             `json:"panel_relay" doc:"The server whose agent this server's agent reaches the panel through (a relay, for a server with a poor route to the panel); 0 = directly"`
 	RelayPort       int               `json:"relay_port" doc:"The TCP port this server listens on for the servers it relays to the panel (0 = none picked yet); a firewall in front of it must let that port in"`
-	DDNS            bool              `json:"ddns" doc:"Its IP address changes (dynamic DNS): address is then its domain name, which every link to it uses - users' links and other servers' proxy passes and traffic rules - and the panel checks that the name points at the addresses the agent reports"`
+	DDNS            bool              `json:"ddns" doc:"Its address is a name of its own that the panel follows (set by the panel when the name resolves to the addresses the agent reports, not a CDN): the panel checks it again after every change and says when it points elsewhere. A server set by IP address, or none, follows its agent's report by itself"`
 	DDNSCloudflare  bool              `json:"ddns_cloudflare" doc:"With ddns: the panel keeps the name's A and AAAA records in Cloudflare pointing at the addresses the agent reports (DNS only, a short TTL), and removes the name's A or AAAA record when the server has no address of that kind. Other names are never touched. Needs the Cloudflare token (Settings)"`
 	Guest           bool              `json:"guest" doc:"Another panel shares this server with you: your protocols, users and forwards run there, but its console, the agent's and the cores' upgrades, its country rule and relaying stay with its owner's panel (sharing.go)"`
 	AddrPublic      map[string]string `json:"addr_public" doc:"For each private address in addrs, the public address its traffic leaves with - a cloud's elastic or floating IP in front of it - as the agent found by asking from that address (1.4 and later). A protocol bound to such an address is reached at its public one"`
@@ -322,7 +322,7 @@ type Server struct {
 	SetupScript     string            `json:"setup_script" doc:"A script the agent runs on the server after the cores are in place, to ready the environment (as root; 1.4). Set it with PUT /api/servers/{id}/setup"`
 	SetupShell      string            `json:"setup_shell" doc:"The setup script's interpreter: /bin/sh (default) or /bin/bash"`
 	SetupVersion    int64             `json:"setup_version" doc:"Changes each time the script is saved; the agent runs each version once"`
-	Allowlist       *ServerAllow      `json:"allowlist" doc:"What this server adds to the IP allowlist - its own entries, ports open to everyone, or being left out (null: nothing) - see PUT /api/servers/{id}/allowlist"`
+	Allowlist       *ServerAllow      `json:"allowlist" doc:"Whether the IP allowlist is on for this server and what it adds - its own entries and ports open to everyone (null: off, nothing added) - see PUT /api/servers/{id}/allowlist"`
 
 	ports    portMap // PublicPorts, parsed
 	addrList string  // Addrs as stored
@@ -586,6 +586,9 @@ type Sub struct {
 	NodeQuotaMode string     `json:"node_quota_mode" doc:"When a protocol's limit is used up: '' = an alert only; stop = that protocol stops serving the user until the cycle starts over"`
 	OutAt         int64      `json:"out_at" doc:"When the user's data ran out (Unix seconds); 0 = it has not"`
 	SiteBlock     SiteBlock  `json:"site_block" doc:"Sites this user alone does not reach, on the protocols chosen"`
+	RegIPs        int        `json:"reg_ips" doc:"How many addresses the user may register for the servers that let in registered addresses only (1-30, 3 by default): when all are taken, the one seen longest ago makes way"`
+	RegKey        string     `json:"-"`
+	SelfIPLimit   int        `json:"self_ip_limit" doc:"The most devices (addresses) the user themself lets use their account at once, set on their own page; devices beyond it are turned away like a device limit in refuse mode, for this user alone (0 = none of their own)"`
 }
 
 // start is when the user's period started: starts_at, or their creation.
@@ -653,7 +656,7 @@ func usersOf(subs []*Sub, n *Node) []*Sub {
 const subCols = `id, account_id, name, note, token, uuid, secret, paused, paused_at, quota, reset_day, expires_at,
 ip_limit, scope, cycle_up, cycle_down, cycle_start, total_up, total_down, last_online_at, last_fetch_at,
 last_fetch_ip, last_fetch_ua, created_at, updated_at, login, password_hash, last_login_at, last_login_ip,
-count_mode, starts_at, reset_every, speed_limit, device_mode, plan_id, node_quotas, node_quota_mode, out_at, site_block`
+count_mode, starts_at, reset_every, speed_limit, device_mode, plan_id, node_quotas, node_quota_mode, out_at, site_block, self_ip_limit, reg_ips, reg_key`
 
 func scanSub(r interface{ Scan(...any) error }) (*Sub, error) {
 	s := &Sub{}
@@ -662,7 +665,7 @@ func scanSub(r interface{ Scan(...any) error }) (*Sub, error) {
 		&s.Quota, &s.ResetDay, &s.ExpiresAt, &s.IPLimit, &scope, &s.CycleUp, &s.CycleDown,
 		&s.CycleStart, &s.TotalUp, &s.TotalDown, &s.LastOnlineAt, &s.LastFetchAt, &s.LastFetchIP, &s.LastFetchUA,
 		&s.CreatedAt, &s.UpdatedAt, &s.Login, &s.PasswordHash, &s.LastLoginAt, &s.LastLoginIP,
-		&s.CountMode, &s.StartsAt, &s.ResetEvery, &s.SpeedLimit, &s.DeviceMode, &s.PlanID, &nq, &s.NodeQuotaMode, &s.OutAt, &block)
+		&s.CountMode, &s.StartsAt, &s.ResetEvery, &s.SpeedLimit, &s.DeviceMode, &s.PlanID, &nq, &s.NodeQuotaMode, &s.OutAt, &block, &s.SelfIPLimit, &s.RegIPs, &s.RegKey)
 	if err != nil {
 		return nil, err
 	}

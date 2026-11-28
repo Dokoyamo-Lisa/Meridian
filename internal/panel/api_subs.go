@@ -330,10 +330,14 @@ type subInput struct {
 	NodeQuotas    *map[string]int64 `json:"node_quotas" doc:"Limits per protocol: protocol id -> bytes per cycle, counted like the quota (0 takes one away); the whole set is replaced"`
 	SiteBlock     *SiteBlock        `json:"site_block" doc:"Editing: sites this user alone does not reach, each with its subdomains, and the protocols that holds on (Xray protocols, mieru, AnyTLS). Empty sites = none"`
 	NodeQuotaMode *string           `json:"node_quota_mode" doc:"alert (default: an alert only when one is used up) or stop (that protocol stops serving the user until the cycle starts over; their other protocols keep working)"`
+	RegIPs        *int              `json:"reg_ips" doc:"How many addresses the user may register for the servers that let in registered addresses only: 1 to 30 (3 by default); lowering it removes the ones seen longest ago"`
 }
 
 func (in *subInput) validate() error {
 	if err := checkLimits(in.Quota, in.ResetDay, in.ResetEvery, in.IPLimit, in.SpeedLimit); err != nil {
+		return err
+	}
+	if err := checkRegIPs(in.RegIPs); err != nil {
 		return err
 	}
 	if in.CountMode != nil {
@@ -669,6 +673,11 @@ func (p *Panel) apiCreateSub(w http.ResponseWriter, r *http.Request, a *Account)
 			}
 			id, _ := res.LastInsertId()
 			ids = append(ids, id)
+			if in.RegIPs != nil {
+				if _, err := tx.Exec(`UPDATE subs SET reg_ips = ? WHERE id = ?`, *in.RegIPs, id); err != nil {
+					return err
+				}
+			}
 		}
 		return nil
 	})
@@ -838,6 +847,16 @@ func (p *Panel) apiUpdateSub(w http.ResponseWriter, r *http.Request, a *Account)
 			s.SpeedLimit, s.DeviceMode, s.CycleStart, s.NodeQuotas.String(), s.NodeQuotaMode, s.SiteBlock.String(), s.ID); err != nil {
 			return err
 		}
+		if in.RegIPs != nil && *in.RegIPs != s.RegIPs { // fewer: the ones seen longest ago go
+			if _, err := tx.Exec(`UPDATE subs SET reg_ips = ? WHERE id = ?`, *in.RegIPs, s.ID); err != nil {
+				return err
+			}
+			if err := trimUserIPs(tx, s.ID, *in.RegIPs); err != nil {
+				return err
+			}
+			s.RegIPs = *in.RegIPs
+			touch = true
+		}
 		if signOut { // a new name or password signs the user out everywhere
 			_, err := tx.Exec(`DELETE FROM user_sessions WHERE sub_id = ?`, s.ID)
 			return err
@@ -993,6 +1012,7 @@ func (p *Panel) apiDeleteSub(w http.ResponseWriter, r *http.Request, a *Account)
 	if _, err := p.db.Exec1(`DELETE FROM subs WHERE id = ?`, id); err != nil {
 		return err
 	}
+	_, _ = p.db.Exec1(`DELETE FROM user_ips WHERE sub_id = ?`, id) // their registered addresses (userips.go)
 	p.event(s.AccountID, "warn", "user_deleted", 0, 0, a.ID, fmt.Sprintf("User %s deleted", s.Name), nil)
 	p.touchAccount(s.AccountID)
 	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})

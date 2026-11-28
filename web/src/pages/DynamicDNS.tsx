@@ -7,40 +7,35 @@ import { Check, ErrorBox, Field, Loading, ask, errText, toast, useAsync } from '
 // server forms, what the panel found about a name, the panel's own IPv6 address, and the Cloudflare
 // token in Settings.
 
-/** The dynamic DNS fields of the add and edit server forms. */
-export function DynamicDNSFields(props: {
-  ddns: boolean
-  setDdns: (v: boolean) => void
-  cloudflare: boolean
-  setCloudflare: (v: boolean) => void
-}) {
+/** isName: the address is a domain name (not an IP address, not empty). */
+export const isName = (a: string) => /[a-z]/i.test(a) && !a.includes(':') && a.includes('.')
+
+/**
+ * The address fields' note on the add and edit server forms: every server's address follows what its
+ * agent reports - nothing to turn on - and a name of its own can be kept in Cloudflare by the panel.
+ */
+export function DynamicDNSFields(props: { address: string; cloudflare: boolean; setCloudflare: (v: boolean) => void }) {
   const cf = useAsync(() => get<CloudflareView>('/api/settings/cloudflare'), [])
   const tokenSet = !!cf.data?.token_set
+  const name = isName(props.address.trim())
   return (
     <>
-      <Check
-        checked={props.ddns}
-        onChange={(v) => {
-          props.setDdns(v)
-          if (!v) props.setCloudflare(false)
-        }}
-        label="Its IP address changes (dynamic DNS)"
-        hint="A home connection or a provider that hands out new addresses: give its dynamic DNS name as the address above (e.g. home.example.com). Users' links and other servers' proxy passes and traffic rules then use the name, and the panel checks that it points at the server."
-      />
-      {props.ddns && (
-        <div style="margin-left:26px">
-          <Check
-            checked={props.cloudflare}
-            onChange={props.setCloudflare}
-            disabled={!tokenSet && !props.cloudflare}
-            label="Keep the name pointing at this server with Cloudflare"
-            hint={
-              tokenSet
-                ? "The panel sets the name's A and AAAA records whenever the server's addresses change (DNS only, never proxied). Leave it off if your router or another updater already does this."
-                : 'Needs a Cloudflare API token first: Settings › Dynamic DNS. Leave it off if your router or another updater keeps the name up to date.'
-            }
-          />
-        </div>
+      <p class="faint" style="font-size:12px;margin:-4px 0 8px">
+        A new IP address is followed by itself: when the agent reports one, users’ links, other servers’ proxy passes and traffic rules and forwards to it use it at
+        once{name ? ' - and the panel checks that the name points at it' : ''}.
+      </p>
+      {name && (
+        <Check
+          checked={props.cloudflare}
+          onChange={props.setCloudflare}
+          disabled={!tokenSet && !props.cloudflare}
+          label="Keep the name pointing at this server with Cloudflare"
+          hint={
+            tokenSet
+              ? "The panel sets the name's A and AAAA records whenever the server's addresses change (DNS only, never proxied). Leave it off if your router or another updater already does this."
+              : 'Needs a Cloudflare API token first: Settings › Dynamic DNS. Leave it off if your router or another updater keeps the name up to date.'
+          }
+        />
       )}
     </>
   )
@@ -66,7 +61,7 @@ export function confirmCloudflare(name: string): Promise<boolean> {
 /** What the panel found about a dynamic DNS name, on the server page. */
 export function DynamicDNSCard(props: { server: Server }) {
   const d: DynamicDNS | undefined = props.server.dns
-  if (!props.server.ddns || !d) return null
+  if (!d) return null
   const problems = d.problems || []
   const cf = d.cloudflare
   return (

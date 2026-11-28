@@ -586,6 +586,7 @@ func (p *Panel) compileServer(ctx context.Context, id int64) (*proto.State, erro
 		}
 	}
 	st.Ping = p.pingTargetsFor(ctx, srv)                         // the addresses it measures the way to (pingmon.go)
+	st.UserAllow = p.userAllowFor(ctx, srv, subs)                // registered users' addresses only, when turned on (userips.go)
 	st.Allow = p.allowFor(ctx, srv)                              // the IP allowlist, when the supervisor turned it on (allowlist.go)
 	st.Guard = p.guardFor(ctx, srv)                              // the security mode, when the supervisor turned it on (servguard.go)
 	if srv.SetupScript != "" && srv.caps().Setup && !srv.Guest { // the supervisor's setup script (servsetup.go)

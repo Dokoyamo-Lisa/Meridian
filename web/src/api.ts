@@ -220,13 +220,12 @@ export interface AllowEntry {
   note: string
   updated?: number
   by?: string
+  /** Never removed to make room when the list is full. */
+  pinned?: boolean
 }
 
 /** The shared IP allowlist (Settings › Security). */
 export interface Allowlist {
-  on: boolean
-  /** While on trial: when it ends by itself unless kept (0 = kept). */
-  until: number
   entries: AllowEntry[]
   /** The most addresses a server lets in, shared and its own together: 5 to 30. */
   max: number
@@ -240,13 +239,31 @@ export interface AllowlistView {
   you: string
   /** Servers that apply it. */
   servers: number
-  /** Servers whose agent is too old for it. */
+  /** Chosen servers whose agent is too old for it. */
   waiting: string[]
+  /** Every server it can be chosen for. */
+  list: AllowServerRow[]
+}
+
+export interface AllowServerRow {
+  id: number
+  name: string
+  on: boolean
+  until: number
+  /** Its agent can apply it (1.5.5 or later). */
+  ready: boolean
+  /** Addresses of its own. */
+  own: number
 }
 
 /** What one server adds to the IP allowlist. */
 export interface ServerAllow {
-  skip: boolean
+  /** This server uses the allowlist. */
+  on: boolean
+  /** Its protocols let in only the addresses users registered. */
+  users?: boolean
+  /** While on its own trial: when it leaves by itself unless kept (0 = kept). */
+  until: number
   entries: AllowEntry[]
   tcp: number[]
   udp: number[]
@@ -403,8 +420,10 @@ export interface Server {
     upgrade_solo?: boolean
     /** Runs the security mode (1.4 and later). */
     guard?: boolean
-    /** Keeps the server's own ports to the IP allowlist (agent 1.5.4). */
+    /** Keeps the server's own ports to the IP allowlist (agent 1.5.5). */
     host_allow?: boolean
+    /** Lets only users' registered addresses reach its protocols (agent 1.5.5). */
+    user_allow?: boolean
     /** Runs the supervisor's setup script (1.4 and later). */
     setup?: boolean
   }
@@ -583,6 +602,10 @@ export interface User {
   speed_limit: number
   /** Devices over ip_limit: '' = an alert only, refuse = turned away. */
   device_mode: '' | 'refuse'
+  /** The most devices the user themself lets use their account at once, set on their own page (0 = none). */
+  self_ip_limit?: number
+  /** How many addresses the user may register for the servers that let in registered addresses only. */
+  reg_ips?: number
   /** The preset plan last applied; 0 = none. */
   plan_id: number
   /** Limits per protocol: protocol id -> bytes per cycle. */
@@ -599,6 +622,8 @@ export type CountMode = 'both' | 'down' | 'up' | 'max'
 
 /** A preset plan: what users on it get. */
 export interface Plan {
+  /** How many addresses its users may register. */
+  reg_ips?: number
   id: number
   name: string
   note: string

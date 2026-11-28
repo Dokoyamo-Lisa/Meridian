@@ -65,9 +65,22 @@ type State struct {
 	// after the cores are in place, as root (Caps.Setup; 1.4 and later): nil = none.
 	Setup *SetupScript `json:"setup,omitempty"`
 	// Allow is the server's IP allowlist, which the supervisor turned on with a confirmed click
-	// (Caps.HostAllow; 1.5.4 and later): nil = off.
+	// (Caps.HostAllow; 1.5.5 and later): nil = off.
 	Allow *HostAllow `json:"allow,omitempty"`
+	// UserAllow: the server's protocols, WireGuard and forwards take new connections only from the
+	// addresses its users registered (and the allowlist's and the panel's) - po0's way, turned on by the
+	// supervisor for this server (Caps.UserAllow; 1.5.5): nil = off.
+	UserAllow *UserAllow `json:"user_allow,omitempty"`
 }
+
+// UserAllow lists the addresses and networks (an IPv6 user registers their /64) that may open
+// connections to the server's services while it lets in registered users only.
+type UserAllow struct {
+	Addrs []string `json:"addrs"`
+}
+
+// UserAllowMax is the most addresses a UserAllow carries; agents use the first ones only.
+const UserAllowMax = 20000
 
 // HostAllow keeps the server's own ports - SSH and whatever else runs on it besides Rosélune - closed
 // to every address but Addrs. What Rosélune serves (protocols, WireGuard, forwards, the relay port for
@@ -603,8 +616,10 @@ type Caps struct {
 	UpgradeSolo bool `json:"upgrade_solo,omitempty"`
 	// Rates: the agent measures speed now per user and per client address (Live.Rates, IPRates).
 	Rates bool `json:"rates,omitempty"`
-	// HostAllow: the agent keeps the server's own ports to the IP allowlist (State.Allow; 1.5.4).
+	// HostAllow: the agent keeps the server's own ports to the IP allowlist (State.Allow; 1.5.5).
 	HostAllow bool `json:"host_allow,omitempty"`
+	// UserAllow: the agent lets only users' registered addresses reach its services (State.UserAllow; 1.5.5).
+	UserAllow bool `json:"user_allow,omitempty"`
 }
 
 // The console's WebSocket: the agent dials ConsolePath + the session's id; every message starts with

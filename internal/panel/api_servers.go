@@ -462,8 +462,8 @@ type serverInput struct {
 	IPVersion    *string         `json:"ip_version" doc:"'' = IPv4 and IPv6 (the default), ipv4 = IPv4 only, ipv6 = IPv6 only: how protocols reach sites, which address links use, and whether WireGuard may route IPv6. Xray takes it live; Hysteria2 protocols restart once"`
 	PublicPorts  *string         `json:"public_ports" doc:"Only for servers whose provider decides their ports (NAT servers, LXC and Incus containers): the ports it forwards, e.g. '20000-20019'; PUBLIC:LOCAL where the number on the server differs ('40001-40010:10001-10010'); /tcp or /udp where only one is forwarded. Protocols and forwards then use only these ports and links carry the public numbers. Empty = every port"`
 	PanelRelay   *int64          `json:"panel_relay" doc:"Reach the panel through another server (its id) - for a server that keeps losing the panel; 0 = directly. The relay must be another of your servers whose agent can relay (caps.relay) and that reaches the panel directly itself; a server that relays others cannot be relayed. Nothing changes for users: the agent switches within a minute, and goes directly by itself while the relay cannot be reached"`
-	DDNS         *bool           `json:"ddns" doc:"Its IP address changes (dynamic DNS): address must then be its domain name (e.g. home.example.com), which every link to it uses. The panel checks that the name points at the addresses the agent reports"`
-	Cloudflare   *bool           `json:"ddns_cloudflare" doc:"With ddns: the panel keeps the name's A and AAAA records in Cloudflare pointing at the server (DNS only, a short TTL) and removes the name's A or AAAA record when the server has no address of that kind; no other name is touched. Needs the Cloudflare token (PUT /api/settings/cloudflare)"`
+	DDNS         *bool           `json:"ddns" doc:"Not needed any more (1.5.5): every server's address follows what its agent reports, and the panel finds out by itself that a name is the server's own; sent, it changes nothing"`
+	Cloudflare   *bool           `json:"ddns_cloudflare" doc:"With the server's own name as its address: the panel keeps the name's A and AAAA records in Cloudflare pointing at the server (DNS only, a short TTL) and removes the name's A or AAAA record when the server has no address of that kind; no other name is touched. Needs the Cloudflare token (PUT /api/settings/cloudflare)"`
 }
 
 func (p *Panel) apiCreateServer(w http.ResponseWriter, r *http.Request, a *Account) error {
@@ -546,7 +546,7 @@ func (p *Panel) apiCreateServer(w http.ResponseWriter, r *http.Request, a *Accou
 	p.event(owner, "info", "server_added", id, 0, a.ID, fmt.Sprintf("Server %s added", name), nil)
 	p.touchServers(id)
 	p.touchRoutes(r.Context(), owner) // exits of the traffic rules it gets learn its identity there
-	if ddns {
+	if ddns || publicName(addr) {
 		p.dynSaved(r.Context(), nil, id, a.ID)
 	}
 	s, err := p.serverByID(r.Context(), id)
@@ -736,8 +736,8 @@ func (p *Panel) apiUpdateServer(w http.ResponseWriter, r *http.Request, a *Accou
 			p.relayServerChanged(r.Context(), id, a.ID) // and agents relayed through it (relay.go)
 		}
 		p.status.forget() // its name, location or visibility on the status page may have changed
-		if s.DDNS || in.DDNS != nil {
-			p.dynSaved(r.Context(), s, id, a.ID)
+		if publicName(s.Address) || in.Address != nil || in.Cloudflare != nil {
+			p.dynSaved(r.Context(), s, id, a.ID) // a name: resolved at once, the panel finds out whether it is the server's
 		}
 	}
 	if in.PanelRelay != nil {

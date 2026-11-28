@@ -65,8 +65,9 @@ func TestAddressChangesFollowed(t *testing.T) {
 	}
 }
 
-// TestDynamicDNSName: a server whose IP address changes needs a name as its address; the panel says
-// when the name points elsewhere or does not resolve, and only for such servers.
+// TestDynamicDNSName: nobody marks a server dynamic. A server set by IP follows its agent's new
+// address; a name is followed once it resolves to the server (never one in front of a CDN), and the
+// panel then says when it lags behind the server's address or does not resolve.
 func TestDynamicDNSName(t *testing.T) {
 	h := newHarness(t)
 	b := h.browser()
@@ -83,34 +84,57 @@ func TestDynamicDNSName(t *testing.T) {
 		return nil, &net.DNSError{Err: "no such host", Name: host, IsNotFound: true}
 	}
 	t.Cleanup(func() { lookupIP = old })
-
-	if code, _, raw := b.do("POST", "/api/servers", map[string]any{"name": "Home", "address": "203.0.113.9", "ddns": true}); code != 400 ||
-		!strings.Contains(string(raw), "name") {
-		t.Errorf("an IP as a dynamic DNS address: %d %s", code, raw)
+	set := func(name string, ips ...string) {
+		mu.Lock()
+		defer mu.Unlock()
+		var a []netip.Addr
+		for _, ip := range ips {
+			a = append(a, netip.MustParseAddr(ip))
+		}
+		answer[name] = a
 	}
-	if code, _, raw := b.do("POST", "/api/servers", map[string]any{"name": "Home", "address": "home.example.com", "ddns": true, "ddns_cloudflare": true}); code != 400 ||
+
+	// set by IP: the address follows the agent, with nothing to turn on
+	byIP := id(b.must("POST", "/api/servers", map[string]any{"name": "Office", "address": "203.0.113.5", "ddns": true}, 201)["server"].(map[string]any)["id"])
+	hello(t, h, byIP, "203.0.113.5", "")
+	hello(t, h, byIP, "203.0.113.6", "")
+	if v := serverJSON(b, byIP); v["address"] != "203.0.113.6" {
+		t.Errorf("an address set by IP did not follow the agent: %v", v["address"])
+	}
+	if code, _, raw := b.do("POST", "/api/servers", map[string]any{"name": "Home", "address": "home.example.com", "ddns_cloudflare": true}); code != 400 ||
 		!strings.Contains(string(raw), "Cloudflare") {
 		t.Errorf("Cloudflare without a token: %d %s", code, raw)
 	}
-	mu.Lock()
-	answer["home.example.com"] = []netip.Addr{netip.MustParseAddr("198.51.100.7")}
-	mu.Unlock()
-	sid := id(b.must("POST", "/api/servers", map[string]any{"name": "Home", "address": "home.example.com", "ddns": true}, 201)["server"].(map[string]any)["id"])
+
+	// a name: not followed while it points elsewhere; followed once it points at the server
+	set("home.example.com", "198.51.100.7")
+	sid := id(b.must("POST", "/api/servers", map[string]any{"name": "Home", "address": "home.example.com"}, 201)["server"].(map[string]any)["id"])
 	hello(t, h, sid, "203.0.113.9", "")
 	srv, _ := h.p.serverByID(context.Background(), sid)
 	h.p.checkDNS(context.Background(), srv)
+	if v := serverJSON(b, sid); v["dns"] != nil || v["ddns"] != false {
+		t.Fatalf("a name pointing elsewhere was taken for the server's own: %v %v", v["ddns"], v["dns"])
+	}
+	set("home.example.com", "203.0.113.9")
+	h.p.checkDNS(context.Background(), srv)
 	v := serverJSON(b, sid)
-	dns, _ := v["dns"].(map[string]any)
-	if dns == nil || !strings.Contains(fmt.Sprint(dns["problems"]), "198.51.100.7") || !strings.Contains(fmt.Sprint(dns["problems"]), "203.0.113.9") {
-		t.Fatalf("a name pointing elsewhere is not reported: %v", v["dns"])
+	if v["ddns"] != true {
+		t.Fatalf("a name pointing at the server is not followed: %v", v["ddns"])
+	}
+	if dns := v["dns"].(map[string]any); dns["problems"] != nil {
+		t.Errorf("a name that points at the server has problems: %v", dns["problems"])
 	}
 
-	mu.Lock()
-	answer["home.example.com"] = []netip.Addr{netip.MustParseAddr("203.0.113.9")}
-	mu.Unlock()
+	// the server moves; the name lags behind
+	hello(t, h, sid, "203.0.113.10", "")
+	srv, _ = h.p.serverByID(context.Background(), sid)
 	h.p.checkDNS(context.Background(), srv)
-	if dns := serverJSON(b, sid)["dns"].(map[string]any); dns["problems"] != nil {
-		t.Errorf("a name that points at the server still has problems: %v", dns["problems"])
+	dns, _ := serverJSON(b, sid)["dns"].(map[string]any)
+	if dns == nil || !strings.Contains(fmt.Sprint(dns["problems"]), "203.0.113.9") || !strings.Contains(fmt.Sprint(dns["problems"]), "203.0.113.10") {
+		t.Fatalf("a name pointing at the old address is not reported: %v", dns)
+	}
+	if v := serverJSON(b, sid); v["address"] != "home.example.com" {
+		t.Errorf("a name was replaced by an address: %v", v["address"])
 	}
 
 	mu.Lock()
@@ -121,10 +145,14 @@ func TestDynamicDNSName(t *testing.T) {
 		t.Errorf("a name that does not resolve: %v", dns["problems"])
 	}
 
-	// a server whose address is a name but not dynamic (a CDN name, say) is never checked
-	other := id(b.must("POST", "/api/servers", map[string]any{"name": "CDN", "address": "cdn.example.com"}, 201)["server"].(map[string]any)["id"])
-	if v := serverJSON(b, other); v["dns"] != nil {
-		t.Errorf("a name that is not dynamic DNS got a check: %v", v["dns"])
+	// a name in front of a CDN is never followed
+	set("cdn.example.com", "104.16.1.1", "203.0.113.20")
+	cdn := id(b.must("POST", "/api/servers", map[string]any{"name": "CDN", "address": "cdn.example.com"}, 201)["server"].(map[string]any)["id"])
+	hello(t, h, cdn, "203.0.113.20", "")
+	cs, _ := h.p.serverByID(context.Background(), cdn)
+	h.p.checkDNS(context.Background(), cs)
+	if v := serverJSON(b, cdn); v["dns"] != nil || v["ddns"] != false {
+		t.Errorf("a CDN name is followed: %v", v["dns"])
 	}
 }
 
@@ -251,7 +279,7 @@ func TestCloudflareDynamicDNS(t *testing.T) {
 		t.Fatal("the token came back")
 	}
 
-	sid := id(b.must("POST", "/api/servers", map[string]any{"name": "Home", "address": "home.example.com", "ddns": true, "ddns_cloudflare": true}, 201)["server"].(map[string]any)["id"])
+	sid := id(b.must("POST", "/api/servers", map[string]any{"name": "Home", "address": "home.example.com", "ddns_cloudflare": true}, 201)["server"].(map[string]any)["id"])
 	sync := func() {
 		t.Helper()
 		srv, err := h.p.serverByID(context.Background(), sid)

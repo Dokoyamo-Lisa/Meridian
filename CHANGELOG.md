@@ -1,17 +1,52 @@
 # Changelog
 
-## Unreleased
+## 1.5.5 - 2026-11-28
 
-- **IP allowlist** (Settings › Security, and on each server's page): SSH and every other port of your
-  servers that Rosélune does not serve let in only the addresses you list - to everyone else they
-  look closed. Users are not affected: protocols, WireGuard, forwards and relays stay open everywhere.
-  Each server can add addresses of its own, keep ports open to everyone or be left out; each lets in
-  at most 5 addresses, or up to 30 as you choose. Turning it on
-  is a 10-minute trial that the servers end by themselves unless you keep it, and the panel refuses a
-  list without the address you are using. Turning it on, changing it and off need a signed-in browser.
-  For an address that changes, an API token with full access can move a named entry to its caller's
-  address (`PUT /api/allowlist/entries/{name}`, `deploy/allowlist-client.sh` for cron) - nothing
-  more. Needs agent 1.5.4.
+An IP allowlist for your servers' own ports, turned on server by server. Upgrade the panel
+(**Settings › Updates** - nobody is disconnected); agents follow by themselves, and a server applies
+the allowlist once its agent is 1.5.5.
+
+- **Upgrading from 1.5.4:** The panel carries the active shared allowlist over to each server it
+  covered and keeps any remaining trial time. Server exclusions, additional addresses and open ports
+  carry over as well.
+- **IP allowlist** (each server's page, and Settings › Security): on a server where you turn it on,
+  SSH and every other port Rosélune does not serve let in only the addresses you list - to everyone
+  else they look closed. Nothing else changes: users connect as before (protocols, WireGuard,
+  forwards and relays stay open everywhere), the agent keeps its link to the panel, and on the
+  panel's own server the panel's ports stay open. One shared list applies to every such server; each
+  adds addresses of its own and can keep ports open to everyone.
+- **A trial first**: turning it on for a server starts 10 minutes that the server ends by itself -
+  even without the panel - unless you press **Keep it on** after checking SSH. The panel refuses a list
+  without the address you are using, and turning it on, the lists and the limit need a signed-in
+  browser.
+- **The oldest makes way, like po0's firewall**: each server lets in at most 5 addresses by default
+  (up to 30, your choice). A machine can register its address from cron with an API token
+  (`POST /api/allowlist/entries`, `deploy/allowlist-client.sh`); when the list is full, the entry seen
+  longest ago is removed to make room - unless you pinned it.
+- **A specific address on a specific server** through the API: `POST /api/servers/{id}/allowlist/entries`
+  (and `PUT` / `DELETE .../entries/{name}`) with an API token of full access; a token cannot remove a
+  pinned entry.
+- **Users register their own address, like po0** (a server's page › IP allowlist › *Users must register
+  their address*): on a server where you turn it on, its protocols, WireGuard and forwards let in only
+  the addresses your users registered - plus your allowlist and the panel's. Users register on their
+  own page (**Your addresses › Add my current address**) or let their app do it: a one-tap **Loon
+  plugin** and **Surge / Shadowrocket module** register the address by themselves whenever the network
+  changes (and every 30 minutes), reaching the panel DIRECT so it sees the user's own address - one
+  that is one of your servers' is refused. How many addresses each user may register is set per user
+  and plan (3 by default, up to 30); a new one replaces the one seen longest ago, at most one a minute
+  per user, and an IPv6 address counts as its /64. Each user's addresses are theirs alone. SSH, the
+  panel's link and other servers are not affected.
+- **Dynamic IP addresses follow by themselves.** Nothing to tick any more: when a server's agent
+  reports a new IP address, a server set by IP (or with no address) moves to it, and users' links,
+  other servers' proxy passes and traffic rules and forwards to it use it at once. A name as the
+  address is followed once it resolves to the server (never a CDN's): the panel checks it after every
+  change and says when it lags behind. Keeping the name in Cloudflare stays your choice. The API's
+  `ddns` is set by the panel now; sent, it changes nothing.
+- **Users limit their own devices**: on their own page (**Connected now › Limit my devices**), each user
+  can choose how many devices may use their account at once - in case someone else got their link.
+  More than that are turned away (the first ones keep working) until one goes offline, for that user
+  alone: nobody else is affected, even behind the same address. It can be lower than the plan's limit,
+  never higher, and the user's page in the panel shows it.
 
 ## 1.5.3 - 2026-11-25
 

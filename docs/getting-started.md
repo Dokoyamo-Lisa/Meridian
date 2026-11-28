@@ -97,10 +97,11 @@ cannot tell devices apart there.
 
 ### Servers whose IP address changes, and servers with IPv6 only
 
-A server on a home connection, or one whose provider hands out new addresses, is reached by a
-dynamic DNS name: write the name as its address and tick **Its IP address changes (dynamic DNS)**.
-Every link to it then uses the name; the panel checks that the name points at the server and, with a
-Cloudflare token in **Settings › Dynamic DNS**, can keep it up to date itself. A server with IPv6
+Nothing to tick for a server on a home connection, or one whose provider hands out new addresses:
+its address follows what its agent reports, and links, proxy passes, rules and forwards follow it at
+once. Give it a name as its address if you prefer one: the panel finds out that the name is the
+server's, checks it after every change and, with a Cloudflare token in **Settings › Dynamic DNS**,
+can keep it up to date itself. A server with IPv6
 only needs a panel address with IPv6 (an AAAA record) - the dialog says so when it has none. Details:
 [IPv6-only servers and dynamic DNS](ipv6-and-dynamic-dns.md).
 

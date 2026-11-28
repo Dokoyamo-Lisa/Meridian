@@ -259,7 +259,8 @@ export function UserPage(props: { id: number }) {
         <div class="callout warn">
           <Icon name="ban" size="sm" />
           <div>
-            {plural(sub.turned_away.length, 'device')} over the limit of {sub.ip_limit} turned away now: <span class="mono">{sub.turned_away.join(', ')}</span>. They get in once one of the others has been
+            {plural(sub.turned_away.length, 'device')} over the limit of{' '}
+            {sub.self_ip_limit && (!(sub.device_mode === 'refuse' && sub.ip_limit > 0) || sub.self_ip_limit < sub.ip_limit) ? `${sub.self_ip_limit} (the user’s own choice)` : sub.ip_limit} turned away now: <span class="mono">{sub.turned_away.join(', ')}</span>. They get in once one of the others has been
             offline for two minutes.
           </div>
         </div>
@@ -282,6 +283,7 @@ export function UserPage(props: { id: number }) {
           </div>
           <div class="l">
             IPs online now{sub.ip_limit > 0 && sub.device_mode === 'refuse' ? ' · extra devices turned away' : ''}
+            {sub.self_ip_limit ? ` · their own limit: ${sub.self_ip_limit}` : ''}
             {sub.speed_limit > 0 ? ` · ${sub.speed_limit >= 1000 && sub.speed_limit % 1000 === 0 ? sub.speed_limit / 1000 + ' Gbps' : sub.speed_limit + ' Mbps'} max` : ''}
           </div>
           <div class="s">{plural(sub.ips_24h, 'different IP')} in 24 h</div>

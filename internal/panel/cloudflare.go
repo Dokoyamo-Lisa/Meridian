@@ -326,7 +326,7 @@ func nonEmpty(list ...string) []string {
 func (p *Panel) cfApply(ctx context.Context, s *Server) ([]string, error) {
 	name := s.Address
 	switch {
-	case !s.DDNS || !s.DDNSCloudflare || !publicName(name):
+	case !s.DDNSCloudflare || !publicName(name):
 		return nil, cfWait("not kept in Cloudflare")
 	case s.FirstSeenAt == 0:
 		return nil, cfWait("waiting for the server's agent to report its addresses")
@@ -453,7 +453,7 @@ func (p *Panel) cloudflareViewOf(ctx context.Context, acct int64) cloudflareView
 	v := cloudflareView{TokenSet: p.cfToken() != "", Servers: []string{}}
 	if servers, err := p.serversOf(ctx, acct); err == nil {
 		for _, s := range servers {
-			if s.DDNS && s.DDNSCloudflare {
+			if s.DDNSCloudflare {
 				v.Servers = append(v.Servers, fmt.Sprintf("%s (%s)", s.Name, s.Address))
 			}
 		}
@@ -487,7 +487,7 @@ func (p *Panel) apiPutCloudflare(w http.ResponseWriter, r *http.Request, a *Acco
 		p.event(a.ID, "info", "settings", 0, 0, a.ID, "A Cloudflare API token was saved for dynamic DNS", nil)
 		if servers, err := p.serversOf(r.Context(), 0); err == nil {
 			for _, s := range servers {
-				if s.DDNS && s.DDNSCloudflare {
+				if s.DDNSCloudflare {
 					p.dyn.syncSoon(s.ID)
 				}
 			}
@@ -523,7 +523,7 @@ func (p *Panel) apiTestCloudflare(w http.ResponseWriter, r *http.Request, a *Acc
 		names = append(names, h)
 	} else if servers, err := p.serversOf(r.Context(), scopeAccount(r, a)); err == nil {
 		for _, s := range servers {
-			if s.DDNS && s.DDNSCloudflare && !slices.Contains(names, s.Address) {
+			if s.DDNSCloudflare && !slices.Contains(names, s.Address) {
 				names = append(names, s.Address)
 			}
 		}

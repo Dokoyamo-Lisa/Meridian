@@ -48,8 +48,11 @@ func (p *Panel) currentAddrs(ctx context.Context, s *Server) []string {
 
 // addrMoves compares the public addresses a hello reports with the known ones: for each kind that
 // changed, appeared or is gone, an event (ip_changed for IPv4, ipv6_changed for IPv6) and, for a new
-// address in place of an old one, the forwards elsewhere that went to the old one follow. They run
-// in the report's transaction.
+// address in place of an old one, the server's own address follows when it was set to the old one -
+// nobody marks a server as one whose address changes: every server's address follows its agent - and
+// so do the forwards elsewhere that went to the old one. They run in the report's transaction; the
+// panel then compiles every server of the account again (addressMoved): users' links, proxy passes,
+// traffic rules and forwards to it use the new address at once.
 func addrMoves(srv *Server, h *proto.Hello) []func(*sql.Tx) {
 	var out []func(*sql.Tx)
 	move := func(kind, label, was, to string) {
@@ -66,6 +69,7 @@ func addrMoves(srv *Server, h *proto.Hello) []func(*sql.Tx) {
 		out = append(out, func(tx *sql.Tx) {
 			eventTx(tx, srv.AccountID, level, kind, srv.ID, 0, msg)
 			if was != "" && to != "" {
+				followAddress(tx, srv, was, to)
 				followForwards(tx, srv, was, to)
 			}
 		})
@@ -73,6 +77,21 @@ func addrMoves(srv *Server, h *proto.Hello) []func(*sql.Tx) {
 	move("ip_changed", "IPv4", srv.IPv4, h.IPv4)
 	move("ipv6_changed", "IPv6", srv.IPv6, h.IPv6)
 	return out
+}
+
+// followAddress moves a server's address set to its old public address (by hand, or by the panel
+// before) to the new one, so its links follow.
+func followAddress(tx *sql.Tx, srv *Server, was, to string) {
+	a, err := netip.ParseAddr(srv.Address)
+	if err != nil || a.Unmap().String() != was {
+		return
+	}
+	if _, err := tx.Exec(`UPDATE servers SET address = ? WHERE id = ? AND address = ?`, to, srv.ID, srv.Address); err != nil {
+		slog.Warn("address of a moved server", "err", err)
+		return
+	}
+	eventTx(tx, srv.AccountID, "info", "address_followed", srv.ID, 0,
+		fmt.Sprintf("%s's address is now %s, as its agent reports - users' links, proxy passes and forwards to it follow", srv.Name, to))
 }
 
 // followForwards points the account's forwards that went to server srv's old address was at its new

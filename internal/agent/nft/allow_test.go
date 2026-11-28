@@ -87,3 +87,40 @@ func TestRenderAllow(t *testing.T) {
 		t.Error("allow_in rendered without an allowlist")
 	}
 }
+
+func TestRenderUsers(t *testing.T) {
+	if UsersFrom(nil) != nil {
+		t.Fatal("no list in the state must give none")
+	}
+	// an empty list is applied: nobody registered, nobody gets in
+	if u := UsersFrom(&proto.UserAllow{}); u == nil || len(u.Addrs) != 0 {
+		t.Fatalf("an empty list: %+v", u)
+	}
+	spec := Spec{
+		TCPPorts: []int{443},
+		UDPPorts: []int{443},
+		WG:       []WGNat{{NodeID: 1, Iface: "uwg1", Subnet4: "10.66.0.0/20"}, {NodeID: 2, Iface: `bad" ; drop`}},
+		Users:    UsersFrom(&proto.UserAllow{Addrs: []string{"198.51.100.7", "2001:db8:1:2::/64", "x; flush ruleset"}}),
+	}
+	out := New().render(spec)
+	if strings.Contains(out, "flush") || strings.Contains(out, "bad") {
+		t.Fatalf("hostile input reached the ruleset:\n%s", out)
+	}
+	for _, want := range []string{
+		"set users4 { type ipv4_addr; flags interval; auto-merge;",
+		"198.51.100.7",
+		"2001:db8:1:2::/64",
+		"ct state new jump users_in",
+		`iifname "uwg1" return`,
+		`ip saddr != @users4 tcp dport @svc_tcp counter drop comment "users"`,
+		`ip6 saddr != @users6 udp dport @svc_udp counter drop comment "users"`,
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("missing %q in:\n%s", want, out)
+		}
+	}
+	spec.Users = nil
+	if strings.Contains(New().render(spec), "users_in") {
+		t.Error("users_in rendered while off")
+	}
+}

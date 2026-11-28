@@ -42,17 +42,18 @@ type Plan struct {
 	// limits per protocol, given to its users (nodequota.go)
 	NodeQuotas    NodeQuotas `json:"node_quotas" doc:"Limits per protocol: protocol id -> bytes per cycle"`
 	NodeQuotaMode string     `json:"node_quota_mode" doc:"'' = an alert only when one is used up; stop = that protocol stops serving the user until the cycle starts over"`
+	RegIPs        int        `json:"reg_ips" doc:"How many addresses its users may register for the servers that let in registered addresses only (1-30)"`
 }
 
 const planCols = `id, account_id, name, note, quota, count_mode, duration, duration_unit, reset_day, reset_every, ip_limit,
-device_mode, speed_limit, scope, price, currency, sort, created_at, updated_at, node_quotas, node_quota_mode`
+device_mode, speed_limit, scope, price, currency, sort, created_at, updated_at, node_quotas, node_quota_mode, reg_ips`
 
 func scanPlan(r interface{ Scan(...any) error }) (*Plan, error) {
 	pl := &Plan{}
 	var scope, nq string
 	if err := r.Scan(&pl.ID, &pl.AccountID, &pl.Name, &pl.Note, &pl.Quota, &pl.CountMode, &pl.Duration, &pl.DurationUnit,
 		&pl.ResetDay, &pl.ResetEvery, &pl.IPLimit, &pl.DeviceMode, &pl.SpeedLimit, &scope, &pl.Price, &pl.Currency, &pl.Sort,
-		&pl.CreatedAt, &pl.UpdatedAt, &nq, &pl.NodeQuotaMode); err != nil {
+		&pl.CreatedAt, &pl.UpdatedAt, &nq, &pl.NodeQuotaMode, &pl.RegIPs); err != nil {
 		return nil, err
 	}
 	pl.NodeQuotas = parseNodeQuotas(nq)
@@ -151,6 +152,7 @@ func (pl *Plan) fill(in *subInput, start int64) {
 	seti(&in.ResetDay, pl.ResetDay)
 	seti(&in.ResetEvery, pl.ResetEvery)
 	seti(&in.IPLimit, pl.IPLimit)
+	seti(&in.RegIPs, pl.RegIPs)
 	sets(&in.DeviceMode, pl.DeviceMode)
 	seti(&in.SpeedLimit, pl.SpeedLimit)
 	set(&in.StartsAt, start)
@@ -267,6 +269,7 @@ type planInput struct {
 	Price         *float64          `json:"price" doc:"For your records"`
 	Currency      *string           `json:"currency"`
 	Sort          *int              `json:"sort"`
+	RegIPs        *int              `json:"reg_ips" doc:"How many addresses its users may register: 1 to 30 (3 by default)"`
 	UpdateUsers   bool              `json:"update_users" doc:"On change: users on this plan take its new quota, count mode, reset, limits and access too (their start and end dates stay)"`
 	NodeQuotas    *map[string]int64 `json:"node_quotas" doc:"Limits per protocol: protocol id -> bytes per cycle (0 takes one away); the whole set is replaced"`
 	NodeQuotaMode *string           `json:"node_quota_mode" doc:"alert (default: an alert only when one is used up) or stop (that protocol stops serving the user until the cycle starts over)"`
@@ -303,6 +306,12 @@ func (p *Panel) planFrom(ctx context.Context, a *Account, in *planInput, pl *Pla
 	}
 	if err := checkLimits(in.Quota, in.ResetDay, in.ResetEvery, in.IPLimit, in.SpeedLimit); err != nil {
 		return err
+	}
+	if err := checkRegIPs(in.RegIPs); err != nil {
+		return err
+	}
+	if in.RegIPs != nil {
+		pl.RegIPs = *in.RegIPs
 	}
 	if in.Quota != nil {
 		pl.Quota = *in.Quota
@@ -402,16 +411,16 @@ func (p *Panel) apiCreatePlan(w http.ResponseWriter, r *http.Request, a *Account
 	if n >= 200 {
 		return errStatus(http.StatusBadRequest, "there are 200 plans already - remove some first")
 	}
-	pl := &Plan{AccountID: a.ID, CountMode: "both", DurationUnit: "day"}
+	pl := &Plan{AccountID: a.ID, CountMode: "both", DurationUnit: "day", RegIPs: regIPsDefault}
 	if err := p.planFrom(r.Context(), a, &in, pl); err != nil {
 		return err
 	}
 	t := now()
 	res, err := p.db.Exec1(`INSERT INTO plans (account_id, name, note, quota, count_mode, duration, duration_unit, reset_day,
-		reset_every, ip_limit, device_mode, speed_limit, scope, price, currency, sort, created_at, updated_at, node_quotas, node_quota_mode)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, a.ID, pl.Name, pl.Note, pl.Quota, pl.CountMode,
+		reset_every, ip_limit, device_mode, speed_limit, scope, price, currency, sort, created_at, updated_at, node_quotas, node_quota_mode, reg_ips)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, a.ID, pl.Name, pl.Note, pl.Quota, pl.CountMode,
 		pl.Duration, pl.DurationUnit, pl.ResetDay, pl.ResetEvery, pl.IPLimit, pl.DeviceMode, pl.SpeedLimit, pl.Scope.String(),
-		pl.Price, pl.Currency, pl.Sort, t, t, pl.NodeQuotas.String(), pl.NodeQuotaMode)
+		pl.Price, pl.Currency, pl.Sort, t, t, pl.NodeQuotas.String(), pl.NodeQuotaMode, pl.RegIPs)
 	if err != nil {
 		return err
 	}
@@ -446,18 +455,18 @@ func (p *Panel) apiUpdatePlan(w http.ResponseWriter, r *http.Request, a *Account
 	err = p.db.Write(r.Context(), func(tx *sql.Tx) error {
 		if _, err := tx.Exec(`UPDATE plans SET name = ?, note = ?, quota = ?, count_mode = ?, duration = ?, duration_unit = ?,
 			reset_day = ?, reset_every = ?, ip_limit = ?, device_mode = ?, speed_limit = ?, scope = ?, price = ?, currency = ?,
-			sort = ?, updated_at = ?, node_quotas = ?, node_quota_mode = ? WHERE id = ?`, pl.Name, pl.Note, pl.Quota, pl.CountMode, pl.Duration, pl.DurationUnit,
+			sort = ?, updated_at = ?, node_quotas = ?, node_quota_mode = ?, reg_ips = ? WHERE id = ?`, pl.Name, pl.Note, pl.Quota, pl.CountMode, pl.Duration, pl.DurationUnit,
 			pl.ResetDay, pl.ResetEvery, pl.IPLimit, pl.DeviceMode, pl.SpeedLimit, pl.Scope.String(), pl.Price, pl.Currency,
-			pl.Sort, pl.UpdatedAt, pl.NodeQuotas.String(), pl.NodeQuotaMode, pl.ID); err != nil {
+			pl.Sort, pl.UpdatedAt, pl.NodeQuotas.String(), pl.NodeQuotaMode, pl.RegIPs, pl.ID); err != nil {
 			return err
 		}
 		if !in.UpdateUsers {
 			return nil
 		}
 		res, err := tx.Exec(`UPDATE subs SET quota = ?, count_mode = ?, reset_day = ?, reset_every = ?, ip_limit = ?,
-			device_mode = ?, speed_limit = ?, scope = ?, updated_at = ?, node_quotas = ?, node_quota_mode = ? WHERE plan_id = ? AND account_id = ?`,
+			device_mode = ?, speed_limit = ?, scope = ?, updated_at = ?, node_quotas = ?, node_quota_mode = ?, reg_ips = ? WHERE plan_id = ? AND account_id = ?`,
 			pl.Quota, pl.CountMode, pl.ResetDay, pl.ResetEvery, pl.IPLimit, pl.DeviceMode, pl.SpeedLimit, pl.Scope.String(),
-			pl.UpdatedAt, pl.NodeQuotas.String(), pl.NodeQuotaMode, pl.ID, a.ID)
+			pl.UpdatedAt, pl.NodeQuotas.String(), pl.NodeQuotaMode, pl.RegIPs, pl.ID, a.ID)
 		if err != nil {
 			return err
 		}
@@ -534,7 +543,7 @@ func (p *Panel) apiApplyPlan(w http.ResponseWriter, r *http.Request, a *Account)
 	reset := in.ResetUsage == nil || *in.ResetUsage
 	s.Quota, s.CountMode, s.ResetDay, s.ResetEvery = pl.Quota, pl.CountMode, pl.ResetDay, pl.ResetEvery
 	s.IPLimit, s.DeviceMode, s.SpeedLimit, s.Scope, s.PlanID = pl.IPLimit, pl.DeviceMode, pl.SpeedLimit, pl.Scope, pl.ID
-	s.NodeQuotas, s.NodeQuotaMode = pl.NodeQuotas, pl.NodeQuotaMode
+	s.NodeQuotas, s.NodeQuotaMode, s.RegIPs = pl.NodeQuotas, pl.NodeQuotaMode, pl.RegIPs
 	s.StartsAt, s.ExpiresAt, s.UpdatedAt = start, pl.ends(start), t
 	cycle := periodStart(s, p.localNow())
 	if cycle == 0 {
@@ -543,8 +552,11 @@ func (p *Panel) apiApplyPlan(w http.ResponseWriter, r *http.Request, a *Account)
 	err = p.db.Write(r.Context(), func(tx *sql.Tx) error {
 		if _, err := tx.Exec(`UPDATE subs SET quota = ?, count_mode = ?, reset_day = ?, reset_every = ?, ip_limit = ?,
 			device_mode = ?, speed_limit = ?, scope = ?, plan_id = ?, starts_at = ?, expires_at = ?, cycle_start = ?, updated_at = ?,
-			node_quotas = ?, node_quota_mode = ? WHERE id = ?`, s.Quota, s.CountMode, s.ResetDay, s.ResetEvery, s.IPLimit, s.DeviceMode, s.SpeedLimit, s.Scope.String(),
-			s.PlanID, s.StartsAt, s.ExpiresAt, cycle, s.UpdatedAt, s.NodeQuotas.String(), s.NodeQuotaMode, s.ID); err != nil {
+			node_quotas = ?, node_quota_mode = ?, reg_ips = ? WHERE id = ?`, s.Quota, s.CountMode, s.ResetDay, s.ResetEvery, s.IPLimit, s.DeviceMode, s.SpeedLimit, s.Scope.String(),
+			s.PlanID, s.StartsAt, s.ExpiresAt, cycle, s.UpdatedAt, s.NodeQuotas.String(), s.NodeQuotaMode, s.regLimit(), s.ID); err != nil {
+			return err
+		}
+		if err := trimUserIPs(tx, s.ID, s.regLimit()); err != nil {
 			return err
 		}
 		if !reset {

@@ -146,6 +146,17 @@ export interface AppClient {
   link: string
 }
 
+/** The addresses a user registered for the servers that let in registered addresses only. */
+export interface UserIPs {
+  ips: { addr: string; created: number; seen: number; via: string }[]
+  limit: number
+  servers: string[]
+  key: string
+  loon: string
+  surge: string
+  you: string
+}
+
 export interface PortalMe {
   site_title: string
   timezone: string
@@ -166,6 +177,12 @@ export interface PortalMe {
   next_reset: number
   expires_at: number
   ip_limit: number
+  /** The most devices the user lets use their account at once - their own choice (0 = none). */
+  self_ip_limit: number
+  /** The highest they may choose. */
+  self_ip_max: number
+  /** Devices turned away now because a device limit is reached. */
+  away: string[]
   devices: PortalDevice[]
   servers: PortalServer[]
   days: PortalDay[]

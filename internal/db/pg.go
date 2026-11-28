@@ -113,7 +113,23 @@ func (d *DB) migratePostgres() error {
 const pgBase = 23
 
 // pgMigrations are migrations written for PostgreSQL by hand, where translating SQLite's does not do.
-var pgMigrations = map[int][]string{}
+var pgMigrations = map[int][]string{
+	35: {`
+WITH legacy AS (
+  SELECT COALESCE((meridian_json(value) ->> 'until')::bigint, 0) AS until
+  FROM settings
+  WHERE key = 'allowlist' AND meridian_json(value) -> 'on' = 'true'::jsonb
+)
+UPDATE servers
+SET allowlist = (COALESCE(meridian_json(servers.allowlist), '{}'::jsonb)
+                 || jsonb_build_object('on', true, 'until', legacy.until))::text
+FROM legacy
+WHERE servers.guest = 0
+  AND COALESCE(meridian_json(servers.allowlist) -> 'skip', 'false'::jsonb) = 'false'::jsonb
+  AND meridian_json(servers.allowlist) -> 'on' IS NULL
+  AND (legacy.until = 0 OR legacy.until > EXTRACT(EPOCH FROM CURRENT_TIMESTAMP))
+`},
+}
 
 // pgMigration is migration i (0-based) for PostgreSQL: written by hand, or translated - adding
 // columns, tables and indexes, and plain data changes.

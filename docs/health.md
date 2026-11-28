@@ -167,34 +167,63 @@ again where its own settings allow them. Everything else still waits for a perso
 
 ## The IP allowlist
 
-Only the addresses you list can open connections to the servers' own ports - SSH and whatever else
-runs on them besides Rosélune - so to everyone else those ports look closed (agent 1.5.4; **Settings ›
-Security › IP allowlist**). What Rosélune serves stays open to everyone: protocols, WireGuard,
-forwards, the relay port for the servers relayed there, and Let's Encrypt's check while the server
-keeps a certificate. Connections already open stay open, and the panel's own addresses are always
-let in.
+On a server where you turn it on, only the addresses you list can open connections to its own
+ports - SSH and whatever else runs there besides Rosélune - so to everyone else those ports look
+closed (agent 1.5.5). It touches nothing else: what Rosélune serves stays open to everyone
+(protocols, WireGuard, forwards, the relay port for the servers relayed there, Let's Encrypt's check
+while a certificate is kept), the agent's link to the panel goes on as before, and on the server
+the panel itself runs on, the panel's ports stay open. Connections already open stay open, and the
+panel's own addresses are always let in.
 
-- **One list for every server**, and on each server's page: entries of its own, ports kept open to
-  everyone (a website, or the panel's port when it runs on that server), or **Leave this server out**.
+- **Turned on server by server**: the server's page › **IP allowlist** › *Use the IP allowlist on
+  this server*. There it also takes addresses of its own and ports kept open to everyone (a
+  website). **Settings › Security › IP allowlist** has the shared list every such server lets in,
+  the limit, and which servers use it.
+- **A 10-minute trial.** Turning it on for a server starts a trial: open a new SSH connection; if
+  you get in, press **Keep it on**. If you do not, the server turns it off by itself at the end -
+  even without the panel. The panel refuses a list that leaves out the public address you are
+  using, and the server's console works whatever happens: it goes through the agent.
 - **A limit you choose**: each server lets in at most 5 addresses by default - the shared list and
-  its own entries together, the panel's own not counted. Raise it up to 30 next to the list; the
-  panel refuses a list, an entry or a lower limit that would give any server more.
-- **Turning it on is a 10-minute trial.** Open a new SSH connection; if you get in, press **Keep it
-  on**. If you do not, the servers turn it off by themselves at the end - even without the panel.
-  The panel refuses a list that leaves out the public address you are using, and the server's
-  console works whatever happens, because it goes through the agent.
-- **Browser only.** Turning it on, changing it and turning it off need a signed-in browser and a
-  confirmation - never a token, an assistant or the bot.
-- **Addresses that change.** Each entry has a name. An API token with full access can move a named
-  entry to the address it calls from - `PUT /api/allowlist/entries/{name}` with `{"ip":"auto"}`
-  (`"server_id"` for a server's own entry) - but never add or remove one, or turn the allowlist off.
-  `deploy/allowlist-client.sh` does it from cron:
+  its own entries together, the panel's own not counted - up to 30.
+- **Like po0's firewall, the oldest makes way.** When an address is registered in a full list, the
+  entry confirmed longest ago is removed to make room - unless it is **pinned**. Pin your own
+  addresses; when every entry is pinned, a new one is refused.
+- **Browser only** for turning it on and off, the lists and the limit - never a token, an
+  assistant or the bot. An API token with full access can register an address and nothing more:
+  `POST /api/allowlist/entries` with `{"ip":"auto"}` registers the caller's (one already listed is
+  just confirmed; `"name"` keeps one entry per machine, `"server_id"` uses a server's own list).
+  For one server, `POST /api/servers/{id}/allowlist/entries` takes a specific address (`{"ip":
+  "203.0.113.7"}`) into that server's own list; `PUT` and `DELETE .../entries/{name}` move and remove
+  one (a token cannot remove a pinned entry). `deploy/allowlist-client.sh` does it from cron:
 
   ```
-  */5 * * * * MERIDIAN_URL=https://panel.example.com MERIDIAN_ENTRY=home /usr/local/bin/allowlist-client.sh
+  */5 * * * * MERIDIAN_URL=https://panel.example.com MERIDIAN_ENTRY=laptop /usr/local/bin/allowlist-client.sh
   ```
 
   with `MERIDIAN_TOKEN` in `~/.config/meridian-allowlist.conf` (`chmod 600`).
+
+### Users register their own address (po0's way)
+
+On a server where you tick **Users must register their address** (its page › IP allowlist), the
+protocols, WireGuard and forwards take new connections only from addresses your users registered,
+plus your allowlist and the panel's addresses. Connections already open stay; SSH, the agent's link
+to the panel and other servers are not affected - and users who registered nothing are cut off
+there until they do, so tell them first.
+
+- **On their own page** (**Your addresses**): *Add my current address*, their list, *Remove*.
+- **By their app, by itself**: *Add to Loon* (a plugin), *Add to Surge* / *Add to Shadowrocket* (a
+  module). It runs when the network changes and every 30 minutes, sends the panel's host DIRECT and
+  calls `POST /u/{key}/register` with the user's personal key - so the panel sees the user's own
+  address, never a server's (an address of one of your servers is refused). *New key* stops the old
+  plugin.
+- **How many**: `reg_ips` per user and per plan, 3 by default, 1 to 30. A new address replaces the
+  one seen longest ago; confirming one already there just marks it seen. One new address a minute
+  per user. An IPv6 address counts as its /64 (phones change theirs within it).
+- **The supervisor**: `GET` / `POST /api/users/{id}/registered`, `POST .../registered/remove`.
+
+If the panel's name has an IPv6 address but the servers' links are IPv4, a phone on both may register
+its IPv6 network and still connect over IPv4: give users an IPv4-only name for the panel, or links
+over IPv6 too.
 
 Docker containers' published ports pass the kernel's forwarding, not the host's input, so the
 allowlist does not cover them; publish them on `127.0.0.1` or behind the host's web server. A cloud

@@ -221,6 +221,9 @@ type portalMe struct {
 	NextReset  int64            `json:"next_reset" doc:"Unix seconds; 0 = never"`
 	ExpiresAt  int64            `json:"expires_at"`
 	IPLimit    int              `json:"ip_limit"`
+	SelfLimit  int              `json:"self_ip_limit" doc:"The most devices the user lets use their account at once, their own choice (0 = none)"`
+	SelfMax    int              `json:"self_ip_max" doc:"The highest they may choose: the supervisor's limit when there is one"`
+	Away       []string         `json:"away" doc:"Devices (addresses) turned away now because a device limit is reached"`
 	Devices    []portalDevice   `json:"devices" doc:"Connected right now: one per address, however many servers and protocols it uses"`
 	Servers    []portalServer   `json:"servers"`
 	Days       []portalDay      `json:"days" doc:"The last 30 days"`
@@ -253,7 +256,13 @@ func (p *Panel) apiPortalMe(w http.ResponseWriter, r *http.Request, s *Sub) erro
 	me := portalMe{SiteTitle: set.SiteTitle, Timezone: p.loc().String(), ID: s.ID, Name: s.Name, Username: s.Login, Status: userStatus(s),
 		Link: p.subBase(r) + "/s/" + s.Token, Quota: s.Quota, Used: usage{s.CycleUp, s.CycleDown}, Counted: s.Used(), CountMode: nz(s.CountMode, "both"),
 		CycleStart: s.CycleStart, ExpiresAt: s.ExpiresAt, IPLimit: s.IPLimit, Total: usage{s.TotalUp, s.TotalDown},
+		SelfLimit: s.SelfIPLimit, SelfMax: s.selfMax(), Away: []string{},
 		Devices: []portalDevice{}, Servers: []portalServer{}, Days: []portalDay{}, WireGuard: []portalWG{}}
+	if s.enforced() {
+		if away := p.devices.awayOf(s.ID); away != nil {
+			me.Away = away
+		}
+	}
 	if !s.Paused {
 		if eps, err := p.endpointsFor(ctx, s); err == nil {
 			for _, e := range eps {
@@ -447,6 +456,51 @@ func (p *Panel) apiPortalMe(w http.ResponseWriter, r *http.Request, s *Sub) erro
 			Left: l.Left, Stopped: l.Stopped})
 	}
 	writeJSON(w, http.StatusOK, me)
+	return nil
+}
+
+// selfMax is the highest device limit a user can choose for themself: the supervisor's limit when
+// there is one (in either mode), otherwise selfIPMax.
+func (s *Sub) selfMax() int {
+	if s.IPLimit > 0 {
+		return s.IPLimit
+	}
+	return selfIPMax
+}
+
+type portalIPLimitInput struct {
+	Limit int `json:"limit" doc:"The most devices that may use the account at once, from 1 to self_ip_max; 0 removes the user's own limit"`
+}
+
+type portalIPLimitOutput struct {
+	SelfLimit int `json:"self_ip_limit" doc:"The user's own limit now (0 = none)"`
+	SelfMax   int `json:"self_ip_max" doc:"The highest they may choose"`
+}
+
+// apiPortalIPLimit lets a user limit how many devices use their account at once - their own choice,
+// for their account alone: more devices than that are turned away (the first ones to connect keep
+// working) until one goes offline, as a device limit in refuse mode does. It can be lower than the
+// supervisor's limit, never higher; nobody else's devices are affected.
+func (p *Panel) apiPortalIPLimit(w http.ResponseWriter, r *http.Request, s *Sub) error {
+	var in portalIPLimitInput
+	if err := readJSON(r, &in); err != nil {
+		return err
+	}
+	if in.Limit < 0 || in.Limit > s.selfMax() {
+		return errStatus(http.StatusBadRequest, fmt.Sprintf("choose from 1 to %d devices, or 0 for no limit of your own", s.selfMax()))
+	}
+	if _, err := p.db.Exec1(`UPDATE subs SET self_ip_limit = ?, updated_at = ? WHERE id = ?`, in.Limit, now(), s.ID); err != nil {
+		return err
+	}
+	if in.Limit != s.SelfIPLimit {
+		msg := fmt.Sprintf("%s limited their own account to %d device(s) at once", s.Name, in.Limit)
+		if in.Limit == 0 {
+			msg = fmt.Sprintf("%s removed their own device limit", s.Name)
+		}
+		p.event(s.AccountID, "info", "self_ip_limit", 0, s.ID, 0, msg, nil)
+		p.touchAccount(s.AccountID) // the next count turns devices away, or lets them back
+	}
+	writeJSON(w, http.StatusOK, portalIPLimitOutput{SelfLimit: in.Limit, SelfMax: s.selfMax()})
 	return nil
 }
 
