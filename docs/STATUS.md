@@ -33,6 +33,10 @@ Last updated 2026-11-28 (version 1.5.5).
   lower reg_ips keeping the newest (`TestUsersRegisterAddresses`); the agent's `users_in` chain
   (`TestRenderUsers`, `nft -c`) and real traffic between namespaces: a protocol port refused to an
   unregistered address and to another user's, open to a registered one, SSH untouched.
+- **Dynamic addresses without a switch**: a server set by IP moves to the IP its agent reports;
+  a name is followed once it resolves to the server, then reported when it lags behind or does not
+  resolve; a Cloudflare name is never followed; Cloudflare keeping works as before
+  (`TestDynamicDNSName`, `TestCloudflareDynamicDNS`).
 - **Not run**: the Loon plugin, Surge and Shadowrocket modules in the apps themselves (their syntax
   follows the apps' documented formats: network-changed scripts, DIRECT rules; the one-tap install
   links were not tried on a phone); an agent applying it on a real server (the VM); the server page's section, the new

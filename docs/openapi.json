@@ -9532,7 +9532,7 @@
             "type": "integer"
           },
           "ddns": {
-            "description": "Its IP address changes (dynamic DNS): address is then its domain name, which every link to it uses - users' links and other servers' proxy passes and traffic rules - and the panel checks that the name points at the addresses the agent reports",
+            "description": "Its address is a name of its own that the panel follows (set by the panel when the name resolves to the addresses the agent reports, not a CDN): the panel checks it again after every change and says when it points elsewhere. A server set by IP address, or none, follows its agent's report by itself",
             "type": "boolean"
           },
           "ddns_cloudflare": {
@@ -10569,11 +10569,11 @@
             "type": "integer"
           },
           "ddns": {
-            "description": "Its IP address changes (dynamic DNS): address must then be its domain name (e.g. home.example.com), which every link to it uses. The panel checks that the name points at the addresses the agent reports",
+            "description": "Not needed any more (1.5.5): every server's address follows what its agent reports, and the panel finds out by itself that a name is the server's own; sent, it changes nothing",
             "type": "boolean"
           },
           "ddns_cloudflare": {
-            "description": "With ddns: the panel keeps the name's A and AAAA records in Cloudflare pointing at the server (DNS only, a short TTL) and removes the name's A or AAAA record when the server has no address of that kind; no other name is touched. Needs the Cloudflare token (PUT /api/settings/cloudflare)",
+            "description": "With the server's own name as its address: the panel keeps the name's A and AAAA records in Cloudflare pointing at the server (DNS only, a short TTL) and removes the name's A or AAAA record when the server has no address of that kind; no other name is touched. Needs the Cloudflare token (PUT /api/settings/cloudflare)",
             "type": "boolean"
           }
         }

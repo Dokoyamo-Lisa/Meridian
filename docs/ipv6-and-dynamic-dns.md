@@ -23,14 +23,16 @@ server whose IP changes should be reached by name.
 
 ## A server whose IP address changes
 
-1. Give it a dynamic DNS name: your router, your provider or an updater program keeps a name such as
-   `home.example.com` pointing at it - or let the panel do it with Cloudflare (below).
-2. When adding the server (or with **Edit** on its page), write the name as its **address** and tick
-   **Its IP address changes (dynamic DNS)**.
+There is nothing to turn on (1.5.5): every server's address follows what its agent reports.
 
-From then on every link to the server uses the name: users' links, other servers' proxy passes and
-traffic rules. The panel resolves the name when you save and every 5 minutes, and compares it with
-the addresses the agent reports. The server's page (and the overview's list of what needs attention)
+- **No address, or an IP address**: when the agent reports a new IP, the server's address moves to
+  it, and users' links, other servers' proxy passes and traffic rules, and forwards to it are built
+  again at once - the timeline says so. Users' apps pick the new address at their next subscription
+  update.
+- **A name** (`home.example.com`, kept by your router, your provider, an updater - or the panel with
+  Cloudflare, below): links use the name. Once the name resolves to the addresses the agent reports,
+  the panel follows it by itself: it resolves the name on save, every 5 minutes and a minute after
+  every address change, and compares it with the agent's report. The server's page (and the overview's list of what needs attention)
 says when they differ, for example:
 
 > home.example.com points at 198.51.100.7 but the server's address is now 203.0.113.9 - links go to
@@ -39,8 +41,8 @@ says when they differ, for example:
 or when the name does not resolve at all. A name that does not answer for a moment is not reported -
 only an answer that says something is wrong.
 
-Only servers marked this way are checked: a server whose address is a CDN's name never gets a false
-warning.
+Only names found to point at their server are followed: a name in front of a CDN (Cloudflare's
+proxy, say) or another machine never gets a false warning.
 
 ### Let the panel keep the name up to date with Cloudflare
 

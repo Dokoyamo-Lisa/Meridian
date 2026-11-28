@@ -6,7 +6,7 @@ import { navigate, setQuery, useLocation } from '../router'
 import { useLivePace, useSession } from '../session'
 import { Check, Empty, ErrorBox, Field, Loading, Meter, Modal, PageHead, Search, Seg, ask, errText, toast, toastError, useAsync, usePoll } from '../ui'
 import { upgradedText } from './agentUpgrades'
-import { DynamicDNSFields, PanelIPv6Note, confirmCloudflare } from './DynamicDNS'
+import { DynamicDNSFields, isName, PanelIPv6Note, confirmCloudflare } from './DynamicDNS'
 import { openConsole } from './Console'
 import { restartEverywhere } from './restartAll'
 import { coreNames, missingCores } from './ServerPrep'
@@ -694,7 +694,6 @@ function AddServer(props: { onClose: () => void }) {
   const [address, setAddress] = useState('')
   const [nat, setNat] = useState(false)
   const [ports, setPorts] = useState('')
-  const [ddns, setDdns] = useState(false)
   const [cf, setCf] = useState(false)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
@@ -713,8 +712,7 @@ function AddServer(props: { onClose: () => void }) {
               name: name.trim(),
               address: address.trim(),
               public_ports: nat ? ports.trim() : '',
-              ddns,
-              ddns_cloudflare: ddns && cf,
+              ddns_cloudflare: cf && isName(address.trim()),
             },
       )
       navigate(shared ? `/servers/${r.server.id}` : `/servers/${r.server.id}?setup=1`)
@@ -769,16 +767,15 @@ function AddServer(props: { onClose: () => void }) {
           <input
             class="input mono"
             value={address}
-            placeholder={ddns ? 'home.example.com' : 'optional'}
+            placeholder="optional"
             onInput={(e) => setAddress(e.currentTarget.value)}
             autoComplete="off"
             spellcheck={false}
-            required={ddns}
           />
         </Field>
         {!shared && (
           <>
-            <DynamicDNSFields ddns={ddns} setDdns={setDdns} cloudflare={cf} setCloudflare={setCf} />
+            <DynamicDNSFields address={address} cloudflare={cf} setCloudflare={setCf} />
             <Check checked={nat} onChange={setNat} label="Its provider decides the ports" hint="NAT servers, LXC and Incus containers: only the ports the provider forwards reach the server." />
             {nat && (
               <Field label="Ports from the provider" hint={portsHint}>

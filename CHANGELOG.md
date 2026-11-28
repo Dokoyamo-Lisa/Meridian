@@ -33,6 +33,12 @@ the allowlist once its agent is 1.5.5.
   and plan (3 by default, up to 30); a new one replaces the one seen longest ago, at most one a minute
   per user, and an IPv6 address counts as its /64. Each user's addresses are theirs alone. SSH, the
   panel's link and other servers are not affected.
+- **Dynamic IP addresses follow by themselves.** Nothing to tick any more: when a server's agent
+  reports a new IP address, a server set by IP (or with no address) moves to it, and users' links,
+  other servers' proxy passes and traffic rules and forwards to it use it at once. A name as the
+  address is followed once it resolves to the server (never a CDN's): the panel checks it after every
+  change and says when it lags behind. Keeping the name in Cloudflare stays your choice. The API's
+  `ddns` is set by the panel now; sent, it changes nothing.
 - **Users limit their own devices**: on their own page (**Connected now › Limit my devices**), each user
   can choose how many devices may use their account at once - in case someone else got their link.
   More than that are turned away (the first ones keep working) until one goes offline, for that user

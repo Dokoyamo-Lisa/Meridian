@@ -176,13 +176,22 @@ func resolveName(ctx context.Context, name string) (addrs []netip.Addr, why stri
 	return addrs, "", false
 }
 
-// checkDNS resolves a dynamic DNS server's name now and keeps the result. A lookup that got no
-// answer keeps the last result for that name.
+// checkDNS resolves a server's name now and keeps the result. A lookup that got no answer keeps the
+// last result for that name. Nobody marks a server as dynamic: a name that resolves to the addresses
+// its agent reports - not in front of a CDN - is its own, and from then on it is followed (ddns) and
+// what goes wrong with it is said.
 func (p *Panel) checkDNS(ctx context.Context, s *Server) {
-	if !s.DDNS || s.Address == "" {
+	if !publicName(s.Address) {
 		return
 	}
 	addrs, why, temporary := resolveName(ctx, s.Address)
+	if !s.DDNS && !temporary && why == "" && ownName(s, addrs) {
+		if _, err := p.db.ExecContext(ctx, `UPDATE servers SET ddns = 1 WHERE id = ? AND address = ?`, s.ID, s.Address); err == nil {
+			s.DDNS = true
+			p.event(s.AccountID, "info", "ddns_found", s.ID, 0, 0, fmt.Sprintf(
+				"%s points at %s: the panel follows the name from now on, and says when it lags behind the server's address", s.Address, s.Name), nil)
+		}
+	}
 	p.dyn.mu.Lock()
 	defer p.dyn.mu.Unlock()
 	delete(p.dyn.recheck, s.ID)
@@ -197,6 +206,32 @@ func (p *Panel) checkDNS(ctx context.Context, s *Server) {
 		return
 	}
 	p.dyn.checks[s.ID] = &dnsCheck{name: s.Address, addrs: addrs, err: why, at: now()}
+}
+
+// ownName: the name resolves to an address the server's agent reports, and to nothing of a CDN.
+func ownName(s *Server, addrs []netip.Addr) bool {
+	if s.FirstSeenAt == 0 {
+		return false
+	}
+	mine := map[netip.Addr]bool{}
+	for _, x := range append([]string{s.IPv4, s.IPv6}, s.Addrs...) {
+		if a, err := netip.ParseAddr(x); err == nil {
+			mine[a.Unmap()] = true
+		}
+	}
+	for _, x := range s.AddrPublic {
+		if a, err := netip.ParseAddr(x); err == nil {
+			mine[a.Unmap()] = true
+		}
+	}
+	hit := false
+	for _, a := range addrs {
+		if inCloudflare(a) {
+			return false
+		}
+		hit = hit || mine[a.Unmap()]
+	}
+	return hit
 }
 
 // checkDNSAll resolves several names, a few at a time.
@@ -219,7 +254,7 @@ func (p *Panel) checkDNSAll(ctx context.Context, servers []*Server) {
 // point elsewhere (devices that pick them fail), and a kind of address the name lacks while it is
 // the only way some devices reach the server. Nothing before the first check of the current name.
 func dnsProblems(s *Server, c *dnsCheck) []string {
-	if !s.DDNS || c == nil || c.name != s.Address {
+	if !s.followed() || c == nil || c.name != s.Address {
 		return nil
 	}
 	name := s.Address
@@ -302,9 +337,13 @@ type cfView struct {
 	At      int64  `json:"at,omitempty" doc:"When (Unix seconds)"`
 }
 
-// dnsViewOf is a server's name for the API (nil when the server is not marked dynamic).
+// followed: the server's address is a name of its own the panel follows - found to point at it
+// (ddns), or kept by the panel in Cloudflare.
+func (s *Server) followed() bool { return publicName(s.Address) && (s.DDNS || s.DDNSCloudflare) }
+
+// dnsViewOf is a server's name for the API (nil when the panel does not follow one).
 func (p *Panel) dnsViewOf(s *Server) *dnsView {
-	if !s.DDNS {
+	if !s.followed() {
 		return nil
 	}
 	v := &dnsView{Name: s.Address, Addrs: []string{}}
@@ -350,22 +389,21 @@ func (p *Panel) dynFields(in *serverInput, s *Server, addr string) (ddns, cf boo
 	wasCF := false
 	if s != nil {
 		ddns, cf, wasCF = s.DDNS, s.DDNSCloudflare, s.DDNSCloudflare
+		if addr != s.Address {
+			ddns = false // another name: the panel finds out again whether it is the server's (checkDNS)
+		}
 	}
-	if in.DDNS != nil {
-		ddns = *in.DDNS
-	}
+	// ddns is the panel's to find out now; a request that still sends it changes nothing
 	if in.Cloudflare != nil {
 		cf = *in.Cloudflare
 	}
 	switch {
-	case !ddns && in.Cloudflare != nil && *in.Cloudflare:
-		return false, false, errStatus(http.StatusBadRequest, "keeping the name up to date in Cloudflare is for servers whose IP address changes - turn that on (ddns) with the name as the address")
-	case !ddns:
-		return false, false, nil
-	case !publicName(addr):
-		return false, false, errStatus(http.StatusBadRequest, "a server whose IP address changes needs its dynamic DNS name as its address, e.g. home.example.com - links use the name, which follows the server")
+	case cf && !publicName(addr):
+		return ddns, false, errStatus(http.StatusBadRequest, "keeping a name up to date in Cloudflare needs that name as the server's address, e.g. home.example.com")
 	case cf && !wasCF && p.cfToken() == "":
-		return false, false, errStatus(http.StatusBadRequest, "save a Cloudflare API token first (Settings › Dynamic DNS) - or keep the name up to date with your own updater")
+		return ddns, false, errStatus(http.StatusBadRequest, "save a Cloudflare API token first (Settings › Dynamic DNS) - or keep the name up to date with your own updater")
+	case !publicName(addr):
+		return false, false, nil
 	}
 	return ddns, cf, nil
 }
@@ -420,13 +458,13 @@ func (p *Panel) dynTick(ctx context.Context) {
 	t := time.Now()
 	var due []*Server
 	for _, s := range servers {
-		if s.DDNS && p.dyn.dnsDue(s, t) {
+		if publicName(s.Address) && p.dyn.dnsDue(s, t) { // its own name, or one that may become it
 			due = append(due, s)
 		}
 	}
 	p.checkDNSAll(ctx, due)
 	for _, s := range servers {
-		if s.DDNS && s.DDNSCloudflare && p.dyn.cfDue(s, t) && ctx.Err() == nil {
+		if s.DDNSCloudflare && publicName(s.Address) && p.dyn.cfDue(s, t) && ctx.Err() == nil {
 			p.cloudflareSync(ctx, s)
 		}
 	}
@@ -435,8 +473,8 @@ func (p *Panel) dynTick(ctx context.Context) {
 // ---------------------------------------------------------------- MCP
 
 const (
-	dynamicDNSHelp    = "The server's IP address changes (dynamic DNS, e.g. a home connection): its address must then be its domain name (e.g. home.example.com), which every link to it uses - users' links and other servers' proxy passes and traffic rules. The panel checks the name points at the addresses the agent reports (get_server: dns.problems)"
-	cloudflareDNSHelp = "With dynamic_dns: the panel itself keeps the name's A and AAAA records in Cloudflare pointing at the server (DNS only, a short TTL). Needs the Cloudflare token saved in Settings › Dynamic DNS (only the operator can do that, in the panel). Turning it on replaces those two records of that name and removes one of a kind the server has no address of, so it needs confirm=true; no other name is touched"
+	dynamicDNSHelp    = "Not needed any more: every server's address follows what its agent reports (a server set by IP address moves to its new one), and the panel finds out by itself that a name is the server's own and then checks it after every change (get_server: dns.problems). Sent, it changes nothing"
+	cloudflareDNSHelp = "With the server's own name as its address (e.g. home.example.com): the panel itself keeps the name's A and AAAA records in Cloudflare pointing at the server (DNS only, a short TTL). Needs the Cloudflare token saved in Settings › Dynamic DNS (only the operator can do that, in the panel). Turning it on replaces those two records of that name and removes one of a kind the server has no address of, so it needs confirm=true; no other name is touched"
 )
 
 // dynamicDNSArgs copies the MCP tools' dynamic DNS arguments into an API request body.
