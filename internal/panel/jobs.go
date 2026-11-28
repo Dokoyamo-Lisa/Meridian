@@ -26,6 +26,7 @@ func (p *Panel) jobs(ctx context.Context) {
 		}
 		p.markOffline(ctx)
 		p.expireBlocks(ctx)
+		p.allowlistJob(ctx) // an IP allowlist trial that was not kept ends (allowlist.go)
 		p.updateResult(ctx) // the updater leaves it once the new panel has stayed up a while
 		if time.Since(lastLimits) >= 5*time.Minute {
 			lastLimits = time.Now()

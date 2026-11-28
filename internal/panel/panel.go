@@ -45,6 +45,9 @@ type Panel struct {
 	setMu sync.RWMutex
 	set   Settings
 
+	// allowMu orders changes to the IP allowlist (allowlist.go)
+	allowMu sync.Mutex
+
 	limiter  *rateLimiter
 	notify   *notifier  // notifications outside the panel (Telegram, webhook)
 	upd      *updater   // installing a new release

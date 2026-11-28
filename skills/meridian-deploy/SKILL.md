@@ -273,6 +273,12 @@ Run `ports.sh` again after adding protocols or forwards later. Cloud firewalls/s
 On NAT servers `ports.sh` prints the ports on the server itself (what its own firewall must let in);
 the provider's forwarding already decides what reaches it from outside.
 
+The **IP allowlist** (Settings › Security, agent 1.5.4) closes SSH and every other port Rosélune does
+not serve to all but the listed addresses, on every server - the protocols stay open. It is turned on,
+changed and off only by the human in a signed-in browser (a 10-minute trial they keep after checking
+SSH), never by you: do not suggest working around it. With a full-access token you may only move a
+named entry the human created (`PUT /api/allowlist/entries/{name}`, `{"ip":"auto"}`) when they ask.
+
 ## 6. More protocols (optional)
 
 The defaults from 5a suit most people. To add another, first ask the panel whether it works:

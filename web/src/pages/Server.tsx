@@ -38,6 +38,7 @@ import { DynamicDNSCard, DynamicDNSFields, confirmCloudflare } from './DynamicDN
 import { openConsole } from './Console'
 import { ShareCodeBox, SharingPanel } from './Sharing'
 import { SecurityModePanel } from './SecurityMode'
+import { ServerAllowlistPanel } from './Allowlist'
 import { PrepSummary, PrepareCard, ReinstallDialog, SetupScriptPanel } from './ServerPrep'
 
 interface Metric {
@@ -651,6 +652,7 @@ export function ServerPage(props: { id: number }) {
       <PanelLinkCard server={srv} onChanged={res.reload} n="11" />
       {!srv.guest && srv.status !== 'pending' && <SecurityModePanel server={srv} onChanged={res.reload} />}
       {!srv.guest && srv.status !== 'pending' && <SetupScriptPanel server={srv} n="13" onChanged={res.reload} />}
+      {!srv.guest && srv.status !== 'pending' && <ServerAllowlistPanel server={srv} n="14" onChanged={res.reload} />}
       {reinstall && (
         <ReinstallDialog
           server={srv}

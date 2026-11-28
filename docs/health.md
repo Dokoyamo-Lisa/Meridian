@@ -165,6 +165,41 @@ What it does now is in `guard_now` on the server (blocked addresses with until w
 stopped); every block and stop is in the timeline. Turned off, the blocks go and SSH takes passwords
 again where its own settings allow them. Everything else still waits for a person's click.
 
+## The IP allowlist
+
+Only the addresses you list can open connections to the servers' own ports - SSH and whatever else
+runs on them besides Rosélune - so to everyone else those ports look closed (agent 1.5.4; **Settings ›
+Security › IP allowlist**). What Rosélune serves stays open to everyone: protocols, WireGuard,
+forwards, the relay port for the servers relayed there, and Let's Encrypt's check while the server
+keeps a certificate. Connections already open stay open, and the panel's own addresses are always
+let in.
+
+- **One list for every server**, and on each server's page: entries of its own, ports kept open to
+  everyone (a website, or the panel's port when it runs on that server), or **Leave this server out**.
+- **A limit you choose**: each server lets in at most 5 addresses by default - the shared list and
+  its own entries together, the panel's own not counted. Raise it up to 30 next to the list; the
+  panel refuses a list, an entry or a lower limit that would give any server more.
+- **Turning it on is a 10-minute trial.** Open a new SSH connection; if you get in, press **Keep it
+  on**. If you do not, the servers turn it off by themselves at the end - even without the panel.
+  The panel refuses a list that leaves out the public address you are using, and the server's
+  console works whatever happens, because it goes through the agent.
+- **Browser only.** Turning it on, changing it and turning it off need a signed-in browser and a
+  confirmation - never a token, an assistant or the bot.
+- **Addresses that change.** Each entry has a name. An API token with full access can move a named
+  entry to the address it calls from - `PUT /api/allowlist/entries/{name}` with `{"ip":"auto"}`
+  (`"server_id"` for a server's own entry) - but never add or remove one, or turn the allowlist off.
+  `deploy/allowlist-client.sh` does it from cron:
+
+  ```
+  */5 * * * * MERIDIAN_URL=https://panel.example.com MERIDIAN_ENTRY=home /usr/local/bin/allowlist-client.sh
+  ```
+
+  with `MERIDIAN_TOKEN` in `~/.config/meridian-allowlist.conf` (`chmod 600`).
+
+Docker containers' published ports pass the kernel's forwarding, not the host's input, so the
+allowlist does not cover them; publish them on `127.0.0.1` or behind the host's web server. A cloud
+provider's firewall still applies on top.
+
 ## Where you see them
 
 - **Monitor › Health**: every server's risks, open ones first, with filters by status, severity and
