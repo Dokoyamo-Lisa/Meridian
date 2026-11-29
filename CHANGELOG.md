@@ -1,5 +1,60 @@
 # Changelog
 
+## 1.6.0 - 2026-11-29
+
+A **port policy** for any server: po0's way of keeping a server closed to everyone but what you
+approve, with your own devices reporting where you are. Managing who reaches your servers takes
+fewer clicks, and the Stranding look and Windows get their fonts right. Upgrade the panel
+(**Settings › Updates** - nobody is disconnected); agents follow by themselves, and a server can use
+the port policy once its agent is 1.6.0. Start with [the tutorial](docs/port-policy-tutorial.md).
+
+- **What listens, reported**: each agent reports the ports its server serves - SSH, the protocols,
+  WireGuard, forwards and anything else - with the program, its unit, the address family and whether
+  it runs. They are candidates on the server's page: finding a port lets nobody in.
+- **Approve ports, choose who connects**: everyone, users' registered addresses and your entries, or
+  your entries only. While the policy is on, everything else is dropped without an answer, IPv4 and
+  IPv6. An approval is for the program serving the port now: a port another program takes, an SSH
+  server that moves and a service that stops are closed until you approve them again - checked every
+  few seconds on the server.
+- **Entries with their own credential** (`management-ssh`): bound to the ports you choose, one
+  server each. The credential is shown once and goes in the app's own settings - never in a link or
+  a downloaded file. Loon, Surge, Stash, Egern and Quantumult X report the device's address by
+  themselves when the network changes and on a schedule; Shadowrocket through Shortcuts; Clash Verge
+  Rev and other mihomo clients with a small script. A report replaces the entry's address of its
+  kind; the same report again changes nothing, a late one never brings an older address back.
+- **Applied means applied**: the page says *Applied* only once the server reports the very policy
+  the panel sends, and shows the reported and the active address of each entry and any error. A
+  policy the server cannot apply leaves the last one that worked in force.
+- **Safe to try and to undo**: turning it on starts a 10-minute trial the server ends by itself
+  unless you keep it; on the panel's own server, the panel stays reachable from where you are. After
+  a reboot, the server holds every new connection until its agent has checked its ports again.
+- Changes only from a signed-in browser; tokens and the assistant (MCP tool `port_policy`) can read it.
+
+Managing access, simpler:
+
+- **Approve the usual ports** in one click: SSH for your entries, the protocols, WireGuard, forwards
+  and the panel for everyone (or your users' registered addresses where they must register). The rest
+  is listed for you to decide.
+- **Copy approvals to other servers**: each port where the same program serves it there, and SSH to
+  each server's own SSH port, whatever its number.
+- **One entry on several servers** at once, each with its own credential. One plugin or module takes
+  them all in its setting, separated by commas, and reports to every server.
+- **At a glance**: the server list marks servers with a port policy - applied, on trial, or what is
+  wrong. Alerts and notifications (group *servers*) say when a server could not apply its policy or an
+  approved port closed because another program took it.
+- Under the hood: the IP allowlist and the port policy share one trial, and handlers share one way of
+  loading the server from the address.
+
+Looks:
+
+- **Stranding**: figures no longer break between the number and its unit, labels over figures keep
+  the figures on one line, long titles wrap evenly, and text scrolling under the bottom edge (and the
+  panel's top bar) fades and blurs away instead of running into its words.
+- **Windows**: every look picks its fonts from what Windows has - Segoe UI Variable for the plain
+  looks, Bahnschrift for Umbrella and Postmodern, Sitka for the serif looks (Paper, Ink, Romance,
+  Time), Cascadia Mono for code and Minecraft. The Stranding look sets its thin, wide capitals for
+  Segoe UI on Windows.
+
 ## 1.5.5 - 2026-11-28
 
 An IP allowlist for your servers' own ports, turned on server by server. Upgrade the panel

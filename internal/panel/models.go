@@ -323,12 +323,14 @@ type Server struct {
 	SetupShell      string            `json:"setup_shell" doc:"The setup script's interpreter: /bin/sh (default) or /bin/bash"`
 	SetupVersion    int64             `json:"setup_version" doc:"Changes each time the script is saved; the agent runs each version once"`
 	Allowlist       *ServerAllow      `json:"allowlist" doc:"Whether the IP allowlist is on for this server and what it adds - its own entries and ports open to everyone (null: off, nothing added) - see PUT /api/servers/{id}/allowlist"`
+	Policy          *ServerPolicy     `json:"port_policy" doc:"The server's port policy: whether it is on and the ports the supervisor approved (null: off, none approved) - see GET /api/servers/{id}/policy"`
 
-	ports    portMap // PublicPorts, parsed
-	addrList string  // Addrs as stored
-	addrPub  string  // AddrPublic as stored
-	guardRaw string  // Guard as stored
-	allowRaw string  // Allowlist as stored
+	ports     portMap // PublicPorts, parsed
+	addrList  string  // Addrs as stored
+	addrPub   string  // AddrPublic as stored
+	guardRaw  string  // Guard as stored
+	allowRaw  string  // Allowlist as stored
+	policyRaw string  // Policy as stored
 }
 
 // GuardSettings is a server's security mode: what its agent does by itself once the supervisor turned
@@ -347,7 +349,7 @@ agent_version, hostname, os, kernel, arch, cpu_model, cpu_cores, mem_total, disk
 lat, lon, caps, boot_time, agent_started_at, first_seen_at, last_seen_at, online, status_changed_at, applied_rev,
 apply_errors, pending_restart, xray_version, bw_limit, bw_mode, bw_reset_day, bw_offset, cycle_rx, cycle_tx,
 cycle_start, price, currency, billing_cycle, expires_on, country_mode, country_list, public_name, status_hidden, loc_manual, public_ports, ip_version, addrs, xray_code,
-pass_secret, panel_relay, relay_port, ddns, ddns_cloudflare, guest, virt, addr_public, guard, setup_script, setup_shell, setup_version, allowlist`
+pass_secret, panel_relay, relay_port, ddns, ddns_cloudflare, guest, virt, addr_public, guard, setup_script, setup_shell, setup_version, allowlist, port_policy`
 
 func scanServer(r interface{ Scan(...any) error }) (*Server, error) {
 	s := &Server{}
@@ -360,7 +362,7 @@ func scanServer(r interface{ Scan(...any) error }) (*Server, error) {
 		&s.CycleRX, &s.CycleTX, &s.CycleStart, &s.Price, &s.Currency, &s.BillingCycle, &s.ExpiresOn, &s.CountryMode,
 		&s.CountryList, &s.PublicName, &s.StatusHidden, &s.LocManual, &s.PublicPorts, &s.IPVersion, &s.addrList,
 		&s.XrayCode, &s.PassSecret, &s.PanelRelay, &s.RelayPort, &s.DDNS, &s.DDNSCloudflare, &s.Guest, &s.Virt, &s.addrPub, &s.guardRaw,
-		&s.SetupScript, &s.SetupShell, &s.SetupVersion, &s.allowRaw)
+		&s.SetupScript, &s.SetupShell, &s.SetupVersion, &s.allowRaw, &s.policyRaw)
 	if err != nil {
 		return nil, err
 	}
@@ -377,6 +379,12 @@ func scanServer(r interface{ Scan(...any) error }) (*Server, error) {
 		var al ServerAllow
 		if json.Unmarshal([]byte(s.allowRaw), &al) == nil {
 			s.Allowlist = &al
+		}
+	}
+	if s.policyRaw != "" {
+		var pol ServerPolicy
+		if json.Unmarshal([]byte(s.policyRaw), &pol) == nil {
+			s.Policy = &pol
 		}
 	}
 	if s.guardRaw != "" {

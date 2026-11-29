@@ -256,6 +256,107 @@ export interface AllowServerRow {
   own: number
 }
 
+/** An approved port of a server's port policy. */
+export interface PolicyApproval {
+  proto: 'tcp' | 'udp'
+  port: number
+  /** open: everyone; users: users' registered addresses and its entries; entries: only its entries. */
+  access: PolicyAccess
+  service: string
+  program: string
+  unit: string
+  uid: number
+  at: number
+  by: string
+}
+
+export type PolicyAccess = 'open' | 'users' | 'entries'
+
+/** A port of a server, as its agent reported it, with its approval. */
+export interface PolicyPort {
+  key: string
+  proto: 'tcp' | 'udp'
+  port: number
+  bind: string
+  family: 'ipv4' | 'ipv6' | 'both'
+  service: 'ssh' | 'proxy' | 'wireguard' | 'forward' | 'relay' | 'panel' | 'other'
+  program: string
+  unit: string
+  uid: number
+  active: boolean
+  /** Empty: not approved (closed while the policy is on). */
+  access: PolicyAccess | ''
+  approval: PolicyApproval | null
+  state: 'candidate' | 'approved' | 'changed' | 'stopped'
+  /** The agent lets connections in now. */
+  allowed: boolean
+  why: string
+  entries: string[] | null
+}
+
+/** One of the supervisor's entries in a server's port policy. */
+export interface PolicyEntry {
+  id: number
+  name: string
+  ports: string[]
+  reported: string[]
+  reported_at: number
+  via: string
+  /** What the agent reported in force for it. */
+  active: string[]
+  status: 'applied' | 'waiting' | 'error' | 'no-address' | 'off'
+  credential: boolean
+  credential_at: number
+  hint: string
+}
+
+/** A proxy app's or script's way to report an entry's address. */
+export interface PolicyClient {
+  id: string
+  name: string
+  file: string
+  install: string
+  credential: string
+  triggers: string[] | null
+  steps: string[] | null
+  minimum: string
+  tested: string
+  docs: string[] | null
+}
+
+/** Who may reach a server, at a glance. */
+export interface ServerAccess {
+  /** The port policy: off, trial or on. */
+  policy: 'off' | 'trial' | 'on'
+  /** The server applied the port policy the panel sends. */
+  applied: boolean
+  /** What is wrong with it on the server now. */
+  problem: string
+  allowlist: 'off' | 'trial' | 'on'
+  users: boolean
+}
+
+/** A server's port policy, as GET /api/servers/{id}/policy gives it. */
+export interface PortPolicyView {
+  supported: boolean
+  why: string
+  on: boolean
+  until: number
+  rev: string
+  applied: boolean
+  in_force: string
+  error: string
+  applied_at: number
+  hold: boolean
+  inventory_at: number
+  stale: boolean
+  ports: PolicyPort[]
+  entries: PolicyEntry[]
+  automatic: string[]
+  report_url: string
+  clients: PolicyClient[]
+}
+
 /** What one server adds to the IP allowlist. */
 export interface ServerAllow {
   /** This server uses the allowlist. */
@@ -424,6 +525,8 @@ export interface Server {
     host_allow?: boolean
     /** Lets only users' registered addresses reach its protocols (agent 1.5.5). */
     user_allow?: boolean
+    /** Reports what listens and keeps the server to its port policy (agent 1.6.0). */
+    port_policy?: boolean
     /** Runs the supervisor's setup script (1.4 and later). */
     setup?: boolean
   }
@@ -431,6 +534,8 @@ export interface Server {
   guard: GuardSettings | null
   /** What this server adds to the IP allowlist (null: nothing). */
   allowlist: ServerAllow | null
+  /** Who may reach it, at a glance. */
+  access?: ServerAccess
   /** What the security mode does now (while it is on). */
   guard_now?: GuardStatus
   /** The addresses a protocol can have to itself, and where devices reach each. */

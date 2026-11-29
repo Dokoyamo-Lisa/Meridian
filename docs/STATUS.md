@@ -1,6 +1,58 @@
 # Meridian status
 
-Last updated 2026-11-28 (version 1.5.5).
+Last updated 2026-11-29 (version 1.6.0).
+
+## Tested for 1.6.0
+
+- **Managing access** (`TestPortPolicyConvenience`): the usual ports approved in one go and the rest
+  listed; approvals copied from a server with SSH on 22 to one with SSH on 2222 - SSH to 2222, the
+  same program's port copied, a port another program serves there skipped; tokens refused; one entry
+  on two servers with each server's own SSH port and its own credential, the same name refused; the
+  server's access summary (trial, applied, the problem); an approved port taken by another program
+  raising one alert and one event, not repeated for the same state.
+- **The apps' scripts** take several credentials (one per server) in one setting.
+- **Stranding status page in a browser** (a local panel with stand-in agents), 800 px and phone
+  width: figures on one line, labels aligned, text fading under the bottom edge; the Windows rules
+  checked to apply (data-os) - not on a Windows machine with its fonts.
+- **Not run**: the panel's Stranding top bar in a browser; Windows itself.
+
+## Tested for the port policy (1.6.0)
+
+- **Real traffic on two servers** (`test/policy/netns.sh`): two network namespaces side by side, SSH
+  on 22 on one and 2222 on the other, each with clients in a namespace of their own and real programs
+  listening (`TestPolicyNetns`). Before the policy everything gets in; with it: an entry's IPv4 address
+  and IPv6 /64 reach SSH, other addresses time out (no reset), an entry does not reach a port it is not
+  bound to, a user's registered address reaches the users' port but not SSH, a port open to everyone
+  takes IPv4 and IPv6, unapproved and unused ports are silent. A new address replaces the old one while
+  a connection already open stays; a port another program took closes and says which program; a
+  stopped service closes and opens again when it is back; a new port stays closed; nftables refusing
+  the new rules (an injected failure) leaves the policy in force, reports the revision wanted and the
+  error, and the next try applies; a reboot (tables gone, the hold loaded) holds everything until the
+  agent applies the policy, which keeps a port another program took closed; the trial's end lets
+  everything in again.
+- **The agent** (a /proc made for the test): what listens with program, unit, user and family; a
+  client's UDP socket left out; nothing approved lets nothing in; Hysteria2's hopping range with its
+  port; entries reach their approved ports only; the relay's servers; a port taken by another program
+  or the same program as another user without a unit closed; an invalid policy refused with the last
+  good one kept (five kinds); none ever good: no policy, said so (`TestPolicyInventoryAndSpec`,
+  `TestPolicyKeepsLastGood`).
+- **The panel** (`TestPortPolicy`): candidates only until approved; approving needs a fresh inventory
+  and a served port, from a browser (tokens read only); turning it on confirmed, a trial, kept, ended
+  by the job; older agents refused; entries per server (another server's port refused), the
+  credential shown once; reports over HTTPS only, with the credential, the IPv4 address replaced and
+  the IPv6 /64 beside it, the same report and the same address later changing nothing, a late report
+  refused, a private address, a server's own and a clock an hour ahead refused, another server's
+  entry untouched; Applied only for the agent's report of that revision, the agent's error shown;
+  users' registered addresses apart from entries; a revoked credential refused and its addresses gone,
+  a new one working; a removed entry's credential refused; the apps' files carrying the DIRECT rule
+  and no credential.
+- **In a browser** (a local panel with a stand-in agent speaking the real protocol): ports listed,
+  approved with a confirmation, an entry added with its credential shown once, the policy turned on
+  as a trial, and Applied shown once the agent acknowledged the revision.
+- **Not run**: the apps' files in Loon, Surge, Stash, Egern, Quantumult X and Shadowrocket themselves,
+  and the scripts on Windows and macOS (built from each app's documentation - see
+  docs/port-policy.md); an agent on a real server rebooting (the hold's systemd and OpenRC units were
+  not started by a real init system).
 
 ## Tested for 1.5.5 (the IP allowlist)
 

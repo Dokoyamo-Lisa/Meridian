@@ -785,6 +785,16 @@ var mcpTools = []mcpTool{
 		Run: func(c *mcpCall, a map[string]any) (any, error) {
 			return c.api("GET", "/api/live/speed", nil)
 		}},
+	{Name: "port_policy", Title: "A server's port policy",
+		Description: "What listens on a server and who may connect: each port with its program, whether it is approved and for whom (open: everyone, users: users' registered addresses and entries, entries: only the supervisor's entries), and whether the server lets connections in now and why not; the entries with the addresses they reported and the ones in force; whether the server applied the policy the panel sends (applied) and its error. Read only: approvals, entries and turning it on or off are the supervisor's, in the panel. Needs agent 1.6.0.",
+		Props:       map[string]any{"server_id": pInt("Server id")}, Required: []string{"server_id"},
+		Run: func(c *mcpCall, a map[string]any) (any, error) {
+			id, err := needInt(a, "server_id")
+			if err != nil {
+				return nil, err
+			}
+			return c.api("GET", fmt.Sprintf("/api/servers/%d/policy", id), nil)
+		}},
 	{Name: "server_network", Title: "A server's network profile",
 		Description: "What the status page shows about a server's network: its ASN and holder, how the address is used, an IP score from 0 to 100 with what took points off, what public lists say about its /24, and its BGP routes. The address comes masked here too. Works while set_status_page has show_network on and the server is on the status page; state pending means the first lookup is still running: ask again in a minute or two.",
 		Props:       map[string]any{"server_id": pInt("Server id")}, Required: []string{"server_id"},

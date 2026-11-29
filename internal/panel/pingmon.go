@@ -692,11 +692,7 @@ func roundTo(v float64, d int) float64 {
 
 // apiServerSeries is a server's charts for the panel: everything.
 func (p *Panel) apiServerSeries(w http.ResponseWriter, r *http.Request, a *Account) error {
-	id, err := pathID(r, "id")
-	if err != nil {
-		return err
-	}
-	s, err := p.ownServer(r.Context(), a, id)
+	s, err := p.pathServer(r, a)
 	if err != nil {
 		return err
 	}

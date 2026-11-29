@@ -83,11 +83,7 @@ func browserSession(r *http.Request) string {
 
 // apiOpenConsole starts a console on a server: the agent is asked for a shell.
 func (p *Panel) apiOpenConsole(w http.ResponseWriter, r *http.Request, a *Account) error {
-	id, err := pathID(r, "id")
-	if err != nil {
-		return err
-	}
-	s, err := p.ownServer(r.Context(), a, id)
+	s, err := p.pathServer(r, a)
 	if err != nil {
 		return err
 	}

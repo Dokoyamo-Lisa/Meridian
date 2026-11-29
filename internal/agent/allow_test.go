@@ -64,21 +64,26 @@ func TestAllowlistSpec(t *testing.T) {
 // server itself, without the panel - and a kept allowlist or none cancels that.
 func TestAllowlistTrialTimer(t *testing.T) {
 	a := &Agent{}
-	a.allowEnds(&proto.HostAllow{Addrs: []string{"203.0.113.10"}, Until: time.Now().Add(time.Hour).Unix()})
+	a.allowEnds(time.Now().Add(time.Hour).Unix())
 	if a.allowTimer == nil {
 		t.Fatal("no timer for the trial's end")
 	}
 	first := a.allowTimer
-	a.allowEnds(&proto.HostAllow{Addrs: []string{"203.0.113.10"}}) // kept
+	a.allowEnds(0) // kept
 	if a.allowTimer != nil || first.Stop() {
 		t.Error("keeping it did not cancel the trial's end")
 	}
-	a.allowEnds(&proto.HostAllow{Addrs: []string{"203.0.113.10"}, Until: time.Now().Add(-time.Minute).Unix()})
+	a.allowEnds(time.Now().Add(-time.Minute).Unix())
 	if a.allowTimer != nil {
 		t.Error("a timer for a trial already over (the table has none any more)")
 	}
-	a.allowEnds(nil)
+	a.allowEnds()
 	if a.allowTimer != nil {
 		t.Error("a timer without an allowlist")
+	}
+	// the allowlist's and the port policy's trials: the first to end
+	a.allowEnds(time.Now().Add(2*time.Hour).Unix(), time.Now().Add(time.Minute).Unix())
+	if a.allowTimer == nil || !a.allowTimer.Stop() {
+		t.Error("no timer for the earlier trial")
 	}
 }

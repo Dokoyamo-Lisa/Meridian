@@ -71,7 +71,66 @@ type State struct {
 	// addresses its users registered (and the allowlist's and the panel's) - po0's way, turned on by the
 	// supervisor for this server (Caps.UserAllow; 1.5.5): nil = off.
 	UserAllow *UserAllow `json:"user_allow,omitempty"`
+	// Policy is the server's port policy, which the supervisor turned on with a confirmed click
+	// (Caps.PortPolicy; 1.6.0): nil = off. While it is on, nothing new reaches this host but what it
+	// lets in.
+	Policy *PortPolicy `json:"policy,omitempty"`
 }
+
+// PortPolicy: new inbound connections to this host - IPv4 and IPv6, every port - are dropped without
+// an answer, except to the ports the supervisor approved from what the agent reported (Live.Inventory),
+// and only while each is served by the program it was approved for (a port another program took, or one
+// whose program stopped, is closed until approved again). Each approved port says who may connect:
+// everyone, the users' registered addresses, or only the entries bound to it. Connections already open,
+// replies to this host's own, loopback, WireGuard clients inside their tunnel and the ICMP that IPv4 and
+// IPv6 need are never refused; the relay port takes the servers it relays. The agent reports what it
+// applied (Live.Policy) and keeps the last policy that worked when a new one fails. After a reboot the
+// host holds every new connection until the agent has checked its ports again.
+type PortPolicy struct {
+	Rev     string        `json:"rev"`               // this policy's revision: Live.Policy.Rev once applied
+	Ports   []PolicyPort  `json:"ports"`             // the approved ports
+	Entries []PolicyEntry `json:"entries,omitempty"` // the supervisor's entries, each with its own addresses
+	Users   []string      `json:"users,omitempty"`   // users' registered addresses (ports open to "users")
+	// Until: a trial - the agent drops the policy by itself at this Unix time unless the panel sends one
+	// without it first (0 = until the supervisor turns it off)
+	Until int64 `json:"until,omitempty"`
+}
+
+// PolicyPort is one approved port.
+type PolicyPort struct {
+	Proto   string `json:"proto"`          // tcp | udp
+	Port    int    `json:"port"`           // 1-65535
+	Service string `json:"service"`        // what the agent reported it as (InvPort.Service)
+	Program string `json:"program"`        // the program it must be served by (InvPort.Program)
+	Unit    string `json:"unit,omitempty"` // ...in this unit (InvPort.Unit; "" = no unit known: then as UID)
+	UID     int    `json:"uid"`
+	Access  string `json:"access"` // PolicyOpen | PolicyUsers | PolicyEntries
+}
+
+// Who may open connections to an approved port.
+const (
+	PolicyOpen    = "open"    // everyone
+	PolicyUsers   = "users"   // users' registered addresses, and the entries bound to it
+	PolicyEntries = "entries" // only the entries bound to it
+)
+
+// PolicyEntry is one of the supervisor's entries ("management-ssh"): the addresses its credential last
+// reported, and the ports it may reach ("tcp/22").
+type PolicyEntry struct {
+	ID    int64    `json:"id"`
+	Addrs []string `json:"addrs"`
+	Ports []string `json:"ports"`
+}
+
+// Limits of a PortPolicy: agents use the first ones only.
+const (
+	PolicyMaxPorts   = 256
+	PolicyMaxEntries = 64
+	PolicyMaxAddrs   = 8 // per entry
+)
+
+// PortKey is how ports are named in a policy: "tcp/22".
+func PortKey(protocol string, port int) string { return protocol + "/" + strconv.Itoa(port) }
 
 // UserAllow lists the addresses and networks (an IPv6 user registers their /64) that may open
 // connections to the server's services while it lets in registered users only.
@@ -620,6 +679,9 @@ type Caps struct {
 	HostAllow bool `json:"host_allow,omitempty"`
 	// UserAllow: the agent lets only users' registered addresses reach its services (State.UserAllow; 1.5.5).
 	UserAllow bool `json:"user_allow,omitempty"`
+	// PortPolicy: the agent reports the ports it serves (Live.Inventory) and keeps the host to the
+	// port policy (State.Policy, Live.Policy; 1.6.0).
+	PortPolicy bool `json:"port_policy,omitempty"`
 }
 
 // The console's WebSocket: the agent dials ConsolePath + the session's id; every message starts with
@@ -730,6 +792,66 @@ type Live struct {
 	IPRates []IPRate   `json:"ip_rates,omitempty"`
 	// NodeRates: Rates again, protocol by protocol (agents 1.4.5 and later)
 	NodeRates []NodeRate `json:"node_rates,omitempty"`
+	// Inventory: the ports this host serves, as the agent finds them (Caps.PortPolicy) - the
+	// candidates for the port policy. Policy: what of the port policy is in force.
+	Inventory *Inventory    `json:"inventory,omitempty"`
+	Policy    *PolicyStatus `json:"policy,omitempty"`
+}
+
+// Inventory is what the agent found listening on the host, and what it serves without a socket of
+// its own (kernel forwards, WireGuard).
+type Inventory struct {
+	At    int64     `json:"at"` // when it last looked (Unix seconds)
+	Ports []InvPort `json:"ports"`
+}
+
+// InvPort is one port: one program serving one protocol's port, on one or both address families.
+type InvPort struct {
+	Proto   string `json:"proto"`          // tcp | udp
+	Port    int    `json:"port"`           // 1-65535
+	Bind    string `json:"bind"`           // the address it listens on: 0.0.0.0, ::, or one address
+	Family  string `json:"family"`         // ipv4 | ipv6 | both
+	Service string `json:"service"`        // ssh | proxy | wireguard | forward | relay | panel | other
+	Program string `json:"program"`        // the program's name (sshd, xray ...), kernel for forwards and WireGuard
+	Unit    string `json:"unit,omitempty"` // the systemd unit or OpenRC service it runs in
+	UID     int    `json:"uid"`            // the user it runs as (-1 for the kernel)
+	Active  bool   `json:"active"`         // something serves it now (false: expected or approved, but stopped)
+}
+
+// Same says whether p serves what an approval was given for: the same program in the same unit (as
+// the same user when no unit is known).
+func (p InvPort) Same(a PolicyPort) bool {
+	if p.Proto != a.Proto || p.Port != a.Port || p.Program != a.Program || p.Unit != a.Unit {
+		return false
+	}
+	return p.Unit != "" || p.UID == a.UID
+}
+
+// InventoryMax is the most ports an inventory lists.
+const InventoryMax = 512
+
+// PolicyStatus is what the agent applied of the port policy.
+type PolicyStatus struct {
+	Rev     string              `json:"rev,omitempty"`   // the revision in force ("" = none)
+	Want    string              `json:"want,omitempty"`  // the latest one received, while it could not be applied
+	Error   string              `json:"error,omitempty"` // why it could not
+	At      int64               `json:"at"`              // when the agent last applied it
+	Hold    bool                `json:"hold,omitempty"`  // the reboot hold is in force: nothing new comes in yet
+	Ports   []PolicyPortStatus  `json:"ports,omitempty"`
+	Entries []PolicyEntryStatus `json:"entries,omitempty"`
+}
+
+// PolicyPortStatus says whether an approved port lets anyone in now, and why not.
+type PolicyPortStatus struct {
+	Key     string `json:"key"` // tcp/22
+	Allowed bool   `json:"allowed"`
+	Why     string `json:"why,omitempty"` // not served now | now served by <program>
+}
+
+// PolicyEntryStatus: the addresses of an entry that are in force.
+type PolicyEntryStatus struct {
+	ID    int64    `json:"id"`
+	Addrs []string `json:"addrs"`
 }
 
 // UserRate is a user's speed now on one server, in bytes per second.

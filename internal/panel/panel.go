@@ -47,6 +47,8 @@ type Panel struct {
 
 	// allowMu orders changes to the IP allowlist (allowlist.go)
 	allowMu sync.Mutex
+	// policyMu orders changes to the port policy (policy.go)
+	policyMu sync.Mutex
 
 	limiter  *rateLimiter
 	notify   *notifier  // notifications outside the panel (Telegram, webhook)

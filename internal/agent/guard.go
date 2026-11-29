@@ -387,7 +387,9 @@ func (a *Agent) applyNft(ctx context.Context) {
 	}
 	spec := a.nftSpec(full)
 	spec.Geo = geoOf(geo)
-	if err := a.nft.Apply(spec); err != nil {
+	err := a.nft.Apply(spec)
+	a.policyDone(spec.Policy != nil, err)
+	if err != nil {
 		slog.Warn("security mode: nftables", "err", err)
 		return
 	}

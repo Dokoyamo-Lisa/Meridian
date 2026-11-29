@@ -48,7 +48,8 @@ func (p *Panel) alerts(ctx context.Context, accountID int64, servers []*Server, 
 			out = append(out, alert{Level: "warn", Kind: "bandwidth", ServerID: s.ID,
 				Message: fmt.Sprintf("%s has used %s of its %s monthly bandwidth", s.Name, fmtBytes(s.BwUsed()), fmtSize(s.BwLimit))})
 		}
-		out = append(out, p.dnsAlerts(s)...) // a dynamic DNS name that points elsewhere (ddns.go)
+		out = append(out, p.dnsAlerts(s)...)    // a dynamic DNS name that points elsewhere (ddns.go)
+		out = append(out, p.policyAlerts(s)...) // a port policy not applied, an approved port closed (serveraccess.go)
 	}
 	out = append(out, p.riskAlerts(ctx, accountID)...) // open high and critical health risks (health.go)
 	for _, s := range subs {

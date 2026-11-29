@@ -39,6 +39,7 @@ import { openConsole } from './Console'
 import { ShareCodeBox, SharingPanel } from './Sharing'
 import { SecurityModePanel } from './SecurityMode'
 import { ServerAllowlistPanel } from './Allowlist'
+import { ServerPolicyPanel } from './PortPolicy'
 import { PrepSummary, PrepareCard, ReinstallDialog, SetupScriptPanel } from './ServerPrep'
 
 interface Metric {
@@ -653,6 +654,7 @@ export function ServerPage(props: { id: number }) {
       {!srv.guest && srv.status !== 'pending' && <SecurityModePanel server={srv} onChanged={res.reload} />}
       {!srv.guest && srv.status !== 'pending' && <SetupScriptPanel server={srv} n="13" onChanged={res.reload} />}
       {!srv.guest && srv.status !== 'pending' && <ServerAllowlistPanel server={srv} n="14" onChanged={res.reload} />}
+      {!srv.guest && srv.status !== 'pending' && <ServerPolicyPanel server={srv} n="15" onChanged={res.reload} />}
       {reinstall && (
         <ReinstallDialog
           server={srv}

@@ -41,9 +41,9 @@
   --g-hub: #f2f5f8;
   --g-client: #f3c06a;
   --g-back: .03;
-  --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", system-ui, sans-serif;
-  --font-d: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", system-ui, sans-serif;
-  --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
+  --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  --font-d: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+  --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, "Cascadia Mono", Consolas, monospace;
   --num-weight: 300;
   --ease: cubic-bezier(.2, .8, .2, 1);
   --ease-out: cubic-bezier(.16, 1, .3, 1);
@@ -122,7 +122,7 @@
   --g-accent: #b2d3f2;
   --g-hub: #f3ecdf;
   --g-client: #eba66a;
-  --font-d: "New York", "Charter", Georgia, serif;
+  --font-d: "New York", "Charter", "Sitka Heading", Cambria, Georgia, serif;
   --num-weight: 400;
   /* chart colours: one per protocol (the daily bars of the users' page) */
   --c1: #93bde3; --c2: #8fcfbf; --c3: #dcaa55; --c4: #b9a0dc; --c5: #e5775f; --c6: #9cc58f; --c7: #e08fb2; --c8: #b4ab9b;

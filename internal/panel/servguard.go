@@ -59,11 +59,7 @@ type guardOutput struct {
 // apiPutGuard turns a server's security mode on, changes it or turns it off (all three false) - from a
 // signed-in browser only (routes.go: sessionOnly), after a confirmation.
 func (p *Panel) apiPutGuard(w http.ResponseWriter, r *http.Request, a *Account) error {
-	id, err := pathID(r, "id")
-	if err != nil {
-		return err
-	}
-	s, err := p.ownServer(r.Context(), a, id)
+	s, err := p.pathServer(r, a)
 	if err != nil {
 		return err
 	}
