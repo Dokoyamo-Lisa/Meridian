@@ -37,11 +37,7 @@ type reinstallOutput struct {
 
 // apiReinstallServer reinstalls a server (POST /api/servers/{id}/reinstall).
 func (p *Panel) apiReinstallServer(w http.ResponseWriter, r *http.Request, a *Account) error {
-	id, err := pathID(r, "id")
-	if err != nil {
-		return err
-	}
-	s, err := p.ownServer(r.Context(), a, id)
+	s, err := p.pathServer(r, a)
 	if err != nil {
 		return err
 	}

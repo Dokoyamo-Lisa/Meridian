@@ -92,6 +92,7 @@ type serverView struct {
 	Prepare    *proto.Prepare              `json:"prepare,omitempty" doc:"How the agent prepares the server - its cores from their official releases, and what the host offers - as it goes (agents 1.4 and later)"`
 	GuardNow   *proto.GuardStatus          `json:"guard_now,omitempty" doc:"What the security mode does now: addresses blocked from SSH, whether SSH takes keys only, miners stopped (while it is on)"`
 	SetupNow   *proto.SetupResult          `json:"setup_now,omitempty" doc:"How the supervisor's setup script went: its output and exit code (agents 1.4)"`
+	Access     serverAccess                `json:"access" doc:"Who may reach it, at a glance: the port policy (and whether it is applied, and what is wrong), the IP allowlist, users registering their addresses"`
 
 	panelLinkView // how its agent reaches the panel (relay.go)
 }
@@ -146,7 +147,7 @@ func noNftables(s *Server) bool {
 const nftMissing = "nftables is not installed on this server (apk add nftables on Alpine, apt install nftables on Debian or Ubuntu)"
 
 func (p *Panel) serverView(ctx context.Context, s *Server, detail bool) (*serverView, error) {
-	v := &serverView{Server: s, BwUsed: s.BwUsed(), Nodes: []nodeView{}, Forwards: []*Forward{}, Choices: s.addrChoices()}
+	v := &serverView{Server: s, BwUsed: s.BwUsed(), Nodes: []nodeView{}, Forwards: []*Forward{}, Choices: s.addrChoices(), Access: p.accessOf(s)}
 	_ = json.Unmarshal([]byte(s.Caps), &v.Caps)
 	if c := p.hub.get(s.ID); c != nil {
 		v.DesiredRev = c.state.Rev

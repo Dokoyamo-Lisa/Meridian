@@ -20,7 +20,7 @@ import (
 	"meridian/internal/proto"
 )
 
-// The port policy - po0's way, for any server whose agent is 1.5.6 or later. While it is on, a server
+// The port policy - po0's way, for any server whose agent is 1.6.0 or later. While it is on, a server
 // drops every new inbound connection, IPv4 and IPv6, without an answer, except:
 //
 //   - to the ports the supervisor approved from what the agent reported listening there (the
@@ -138,7 +138,7 @@ func (e *policyEntry) addrs() []string {
 // policyOn: the server's policy is on now (and its trial, if any, not over).
 func (s *Server) policyOn() bool {
 	sp := s.Policy
-	return sp != nil && sp.On && (sp.Until == 0 || now() < sp.Until)
+	return sp != nil && sp.On && !trialOver(sp.Until)
 }
 
 // ---------------------------------------------------------------- the state
@@ -222,7 +222,7 @@ func (p *Panel) policyJob(ctx context.Context) {
 	}
 	for _, s := range servers {
 		sp := s.Policy
-		if sp == nil || !sp.On || sp.Until == 0 || now() < sp.Until {
+		if sp == nil || !sp.On || !trialOver(sp.Until) {
 			continue
 		}
 		next := *sp
@@ -248,7 +248,7 @@ func (p *Panel) savePolicy(s *Server, sp *ServerPolicy) error {
 // ---------------------------------------------------------------- the view
 
 type policyView struct {
-	Supported bool   `json:"supported" doc:"The server's agent can run the port policy (1.5.6 and later, with nftables)"`
+	Supported bool   `json:"supported" doc:"The server's agent can run the port policy (1.6.0 and later, with nftables)"`
 	Why       string `json:"why" doc:"Why it cannot, when it cannot"`
 	On        bool   `json:"on" doc:"The policy is on"`
 	Until     int64  `json:"until" doc:"A trial: it ends by itself at this time unless kept (0 = kept)"`
@@ -311,7 +311,7 @@ func (p *Panel) policyView(ctx context.Context, r *http.Request, s *Server) (*po
 	case noNftables(s):
 		v.Why = "the server has no nftables - install the nftables package"
 	case !s.caps().PortPolicy:
-		v.Why = "the server's agent is older than 1.5.6 - upgrade it on this page"
+		v.Why = "the server's agent is older than 1.6.0 - upgrade it on this page"
 	}
 	sp := s.Policy
 	if s.policyOn() {
@@ -449,21 +449,9 @@ func (p *Panel) portState(pv policyPortView, a *PolicyApproval, status map[strin
 
 // ---------------------------------------------------------------- handlers
 
-func (p *Panel) policyServer(r *http.Request, a *Account) (*Server, error) {
-	id, err := pathID(r, "id")
-	if err != nil {
-		return nil, err
-	}
-	s, err := p.ownServer(r.Context(), a, id)
-	if err != nil {
-		return nil, err
-	}
-	return s, nil
-}
-
 // apiGetServerPolicy: GET /api/servers/{id}/policy
 func (p *Panel) apiGetServerPolicy(w http.ResponseWriter, r *http.Request, a *Account) error {
-	s, err := p.policyServer(r, a)
+	s, err := p.pathServer(r, a)
 	if err != nil {
 		return err
 	}
@@ -487,7 +475,7 @@ type policyOutput struct {
 
 // apiPutServerPolicy turns the policy on (a trial first) or off - browser only.
 func (p *Panel) apiPutServerPolicy(w http.ResponseWriter, r *http.Request, a *Account) error {
-	s, err := p.policyServer(r, a)
+	s, err := p.pathServer(r, a)
 	if err != nil {
 		return err
 	}
@@ -511,16 +499,13 @@ func (p *Panel) apiPutServerPolicy(w http.ResponseWriter, r *http.Request, a *Ac
 	var warnings []string
 	if in.On {
 		if !s.caps().PortPolicy || noNftables(s) {
-			return errStatus(http.StatusConflict, fmt.Sprintf("%s cannot run the port policy yet: its agent needs 1.5.6 or later with nftables - upgrade the agent first", s.Name))
+			return errStatus(http.StatusConflict, fmt.Sprintf("%s cannot run the port policy yet: its agent needs 1.6.0 or later with nftables - upgrade the agent first", s.Name))
 		}
 		if err := p.policyKeepsYouIn(r, s, next.Ports); err != nil {
 			return err
 		}
 		warnings = p.policyWarnings(r, s, next.Ports)
-		if !was {
-			next.Until = now() + policyTrial
-		}
-		next.On = true
+		next.Until, next.On = trialUntil(was, next.Until), true
 	} else {
 		next.On, next.Until = false, 0
 	}
@@ -641,7 +626,7 @@ type policyKeepInput struct {
 
 // apiKeepServerPolicy ends the trial: the policy stays on (browser only).
 func (p *Panel) apiKeepServerPolicy(w http.ResponseWriter, r *http.Request, a *Account) error {
-	s, err := p.policyServer(r, a)
+	s, err := p.pathServer(r, a)
 	if err != nil {
 		return err
 	}
@@ -678,7 +663,7 @@ type policyPortInput struct {
 // apiPutServerPolicyPort approves a reported port, changes who may connect to it, or takes the
 // approval away (browser only). The approval is for the program serving the port now.
 func (p *Panel) apiPutServerPolicyPort(w http.ResponseWriter, r *http.Request, a *Account) error {
-	s, err := p.policyServer(r, a)
+	s, err := p.pathServer(r, a)
 	if err != nil {
 		return err
 	}
@@ -695,11 +680,7 @@ func (p *Panel) apiPutServerPolicyPort(w http.ResponseWriter, r *http.Request, a
 	k := proto.PortKey(in.Proto, in.Port)
 	p.policyMu.Lock()
 	defer p.policyMu.Unlock()
-	next := ServerPolicy{Ports: []PolicyApproval{}}
-	if s.Policy != nil {
-		next = *s.Policy
-		next.Ports = slices.Clone(s.Policy.Ports)
-	}
+	next := policyOf(s)
 	i := slices.IndexFunc(next.Ports, func(x PolicyApproval) bool { return x.key() == k })
 	msg := ""
 	switch in.Access {
@@ -710,40 +691,20 @@ func (p *Panel) apiPutServerPolicyPort(w http.ResponseWriter, r *http.Request, a
 		next.Ports = slices.Delete(next.Ports, i, i+1)
 		msg = fmt.Sprintf("%s took the approval of %s away on %s: it is closed while the port policy is on", a.Username, k, s.Name)
 	case proto.PolicyOpen, proto.PolicyUsers, proto.PolicyEntries:
-		ls := p.live.get(s.ID)
-		if !s.Online || ls == nil || ls.Live.Inventory == nil || now()-ls.Live.Inventory.At > policyStale {
-			return errStatus(http.StatusConflict, fmt.Sprintf("%s has not reported what listens lately - approve ports while it is online", s.Name))
+		inv, err := p.freshInventory(s)
+		if err != nil {
+			return err
 		}
-		var rows []proto.InvPort
-		for _, ip := range ls.Live.Inventory.Ports {
-			if ip.Proto == in.Proto && ip.Port == in.Port && ip.Active {
-				rows = append(rows, ip)
-			}
+		ip, why := servedBy(inv, in.Proto, in.Port)
+		if why != "" {
+			return errStatus(http.StatusConflict, why+" on "+s.Name)
 		}
-		if len(rows) == 0 {
-			return errStatus(http.StatusConflict, fmt.Sprintf("nothing serves %s on %s now - start its program first, then approve it", k, s.Name))
+		ap := approvalOf(ip, in.Access, a.Username)
+		if i >= 0 && next.Ports[i].Access == in.Access && next.Ports[i].Program == ap.Program && next.Ports[i].Unit == ap.Unit && next.Ports[i].UID == ap.UID {
+			return p.writePolicy(w, r, s.ID, nil)
 		}
-		for _, x := range rows[1:] {
-			if x.Program != rows[0].Program || x.Unit != rows[0].Unit || x.UID != rows[0].UID {
-				return errStatus(http.StatusConflict, fmt.Sprintf("two programs serve %s on %s (%s and %s) - stop one first", k, s.Name, rows[0].Program, x.Program))
-			}
-		}
-		ip := rows[0]
-		if ip.Program == "" || ip.Program == "unknown" {
-			return errStatus(http.StatusConflict, fmt.Sprintf("the agent could not tell which program serves %s - wait for its next report", k))
-		}
-		ap := PolicyApproval{Proto: in.Proto, Port: in.Port, Access: in.Access, Service: ip.Service, Program: ip.Program,
-			Unit: ip.Unit, UID: ip.UID, At: now(), By: a.Username}
-		if i >= 0 {
-			if next.Ports[i].Access == in.Access && next.Ports[i].Program == ap.Program && next.Ports[i].Unit == ap.Unit && next.Ports[i].UID == ap.UID {
-				return p.writePolicy(w, r, s.ID, nil)
-			}
-			next.Ports[i] = ap
-		} else {
-			if len(next.Ports) >= proto.PolicyMaxPorts {
-				return errStatus(http.StatusBadRequest, fmt.Sprintf("approve up to %d ports per server", proto.PolicyMaxPorts))
-			}
-			next.Ports = append(next.Ports, ap)
+		if err := setApproval(&next, ap); err != nil {
+			return err
 		}
 		msg = fmt.Sprintf("%s approved %s (%s) on %s for %s", a.Username, k, ap.Program, s.Name, accessWords(in.Access))
 	default:
@@ -868,7 +829,7 @@ func (p *Panel) entryOutput(w http.ResponseWriter, r *http.Request, s *Server, i
 
 // apiAddPolicyEntry creates an entry and its credential (browser only).
 func (p *Panel) apiAddPolicyEntry(w http.ResponseWriter, r *http.Request, a *Account) error {
-	s, err := p.policyServer(r, a)
+	s, err := p.pathServer(r, a)
 	if err != nil {
 		return err
 	}
@@ -894,30 +855,7 @@ func (p *Panel) apiAddPolicyEntry(w http.ResponseWriter, r *http.Request, a *Acc
 	}
 	p.policyMu.Lock()
 	defer p.policyMu.Unlock()
-	existing, err := p.policyEntries(r.Context(), s.ID)
-	if err != nil {
-		return err
-	}
-	if len(existing) >= policyMaxEntries {
-		return errStatus(http.StatusBadRequest, fmt.Sprintf("a server takes up to %d entries", policyMaxEntries))
-	}
-	for _, e := range existing {
-		if strings.EqualFold(e.Name, name) {
-			return errStatus(http.StatusConflict, fmt.Sprintf("%s already has an entry %s", s.Name, e.Name))
-		}
-	}
-	token, hash, hint := newPolicyCredential()
-	b, _ := json.Marshal(ports)
-	var id int64
-	err = p.db.Write(r.Context(), func(tx *sql.Tx) error {
-		res, err := tx.Exec(`INSERT INTO policy_entries (server_id, name, ports, token_hash, token_hint, token_at, created_at)
-			VALUES (?, ?, ?, ?, ?, ?, ?)`, s.ID, name, string(b), hash, hint, now(), now())
-		if err != nil {
-			return err
-		}
-		id, err = res.LastInsertId()
-		return err
-	})
+	id, token, err := p.createEntry(r.Context(), s, name, ports)
 	if err != nil {
 		return err
 	}
@@ -935,7 +873,7 @@ func portsWords(ports []string) string {
 
 // apiPutPolicyEntry renames an entry or changes its ports (browser only).
 func (p *Panel) apiPutPolicyEntry(w http.ResponseWriter, r *http.Request, a *Account) error {
-	s, err := p.policyServer(r, a)
+	s, err := p.pathServer(r, a)
 	if err != nil {
 		return err
 	}
@@ -977,7 +915,7 @@ func (p *Panel) apiPutPolicyEntry(w http.ResponseWriter, r *http.Request, a *Acc
 
 // apiDelPolicyEntry removes an entry: its addresses lose what it let in (browser only).
 func (p *Panel) apiDelPolicyEntry(w http.ResponseWriter, r *http.Request, a *Account) error {
-	s, err := p.policyServer(r, a)
+	s, err := p.pathServer(r, a)
 	if err != nil {
 		return err
 	}
@@ -1000,7 +938,7 @@ func (p *Panel) apiDelPolicyEntry(w http.ResponseWriter, r *http.Request, a *Acc
 
 // apiNewPolicyCredential gives an entry a new credential; the old one stops working at once (browser only).
 func (p *Panel) apiNewPolicyCredential(w http.ResponseWriter, r *http.Request, a *Account) error {
-	s, err := p.policyServer(r, a)
+	s, err := p.pathServer(r, a)
 	if err != nil {
 		return err
 	}
@@ -1024,7 +962,7 @@ func (p *Panel) apiNewPolicyCredential(w http.ResponseWriter, r *http.Request, a
 // apiRevokePolicyCredential takes an entry's credential away and the addresses it reported: nothing
 // reaches the server through the entry until a new credential reports again (browser only).
 func (p *Panel) apiRevokePolicyCredential(w http.ResponseWriter, r *http.Request, a *Account) error {
-	s, err := p.policyServer(r, a)
+	s, err := p.pathServer(r, a)
 	if err != nil {
 		return err
 	}

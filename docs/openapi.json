@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Rosélune API",
-    "version": "1.5.6",
+    "version": "1.6.0",
     "description": "Everything the web panel does, as JSON over HTTP. Authenticate with an API token (Authorization: Bearer mrd_...) or the supervisor's browser session. Users who sign in to their own page reach only the User page operations. Errors are {\"error\": \"...\"} with a 4xx/5xx status."
   },
   "tags": [
@@ -6211,7 +6211,7 @@
           "Health"
         ],
         "summary": "A server's port policy: what listens there, the approved ports, the entries and what the agent applied",
-        "description": "ports lists what the agent found listening (the candidates: finding a port lets nobody in) with the approved ones - each with who may connect and whether the agent lets connections in now. applied is true once the agent reported the very revision the panel sends; stale says the inventory is old (the server is offline or has not reported lately). clients are the proxy apps and scripts that report an entry's address. Needs agent 1.5.6.",
+        "description": "ports lists what the agent found listening (the candidates: finding a port lets nobody in) with the approved ones - each with who may connect and whether the agent lets connections in now. applied is true once the agent reported the very revision the panel sends; stale says the inventory is old (the server is offline or has not reported lately). clients are the proxy apps and scripts that report an entry's address. Needs agent 1.6.0.",
         "operationId": "getServersIdPolicy",
         "parameters": [
           {
@@ -6683,6 +6683,166 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/PortPolicyEntryResult"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-scope": "session"
+      }
+    },
+    "/api/servers/{id}/policy/recommended": {
+      "post": {
+        "tags": [
+          "Health"
+        ],
+        "summary": "Approve a server's usual ports in one go",
+        "description": "SSH for the entries only; the protocols, WireGuard, forwards and the panel for everyone (the users' registered addresses where users must register). Ports approved already keep your choice; anything else is left for you, and listed. Browser sessions only, with confirm: true.",
+        "operationId": "postServersIdPolicyRecommended",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PortPolicyStepInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PortPolicyStepResult"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-scope": "session"
+      }
+    },
+    "/api/policy/copy": {
+      "post": {
+        "tags": [
+          "Health"
+        ],
+        "summary": "Copy a server's port approvals to other servers",
+        "description": "A port is approved on another server only where the same program (unit, user) serves it there; an SSH approval goes to each server's own SSH ports, whatever their numbers. What was copied and skipped is listed per server. The policies stay on or off as they are. Browser sessions only, with confirm: true.",
+        "operationId": "postPolicyCopy",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PortPolicyCopyInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/PortPolicyCopyResult"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-scope": "session"
+      }
+    },
+    "/api/policy/entries": {
+      "post": {
+        "tags": [
+          "Health"
+        ],
+        "summary": "Add one entry to several servers",
+        "description": "Each server gets its own entry and credential (shown this once); ports may say ssh for each server's own SSH ports. A proxy app takes all the credentials in one setting, separated by commas. Browser sessions only.",
+        "operationId": "postPolicyEntries",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PortPolicyEntriesInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/PortPolicyEntriesResult"
+                  },
+                  "type": "array"
                 }
               }
             },
@@ -10308,6 +10468,14 @@
             ],
             "description": "How the supervisor's setup script went: its output and exit code (agents 1.4)"
           },
+          "access": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ServerAccess"
+              }
+            ],
+            "description": "Who may reach it, at a glance: the port policy (and whether it is applied, and what is wrong), the IP allowlist, users registering their addresses"
+          },
           "panel_trouble": {
             "description": "Why the server keeps losing the panel - it went offline 3 times or more in the last 24 hours, or for more than 1% of them while it came back in between (reboots, agent restarts and drops most servers shared do not count) - in plain words; empty when it does not",
             "type": "string"
@@ -11115,6 +11283,31 @@
           },
           "error": {
             "type": "string"
+          }
+        }
+      },
+      "ServerAccess": {
+        "type": "object",
+        "properties": {
+          "policy": {
+            "description": "The port policy: off, trial (it ends by itself unless kept) or on",
+            "type": "string"
+          },
+          "applied": {
+            "description": "The server applied the port policy the panel sends",
+            "type": "boolean"
+          },
+          "problem": {
+            "description": "What is wrong with the port policy on the server now (empty: nothing)",
+            "type": "string"
+          },
+          "allowlist": {
+            "description": "The IP allowlist: off, trial or on",
+            "type": "string"
+          },
+          "users": {
+            "description": "Its protocols let in only the addresses users registered",
+            "type": "boolean"
           }
         }
       },
@@ -16020,7 +16213,7 @@
         "type": "object",
         "properties": {
           "supported": {
-            "description": "The server's agent can run the port policy (1.5.6 and later, with nftables)",
+            "description": "The server's agent can run the port policy (1.6.0 and later, with nftables)",
             "type": "boolean"
           },
           "why": {
@@ -16375,6 +16568,143 @@
           }
         }
       },
+      "PortPolicyStepInput": {
+        "type": "object",
+        "properties": {
+          "confirm": {
+            "description": "Must be true",
+            "type": "boolean"
+          }
+        }
+      },
+      "PortPolicyStepResult": {
+        "type": "object",
+        "properties": {
+          "approved": {
+            "description": "What was approved, as port: who may connect",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "left": {
+            "description": "What was left for you to decide, and why",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "policy": {
+            "$ref": "#/components/schemas/PortPolicy"
+          }
+        }
+      },
+      "PortPolicyCopyInput": {
+        "type": "object",
+        "properties": {
+          "from": {
+            "description": "The server whose approvals are copied",
+            "format": "int64",
+            "type": "integer"
+          },
+          "to": {
+            "description": "The servers they are copied to",
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "confirm": {
+            "description": "Must be true",
+            "type": "boolean"
+          }
+        }
+      },
+      "PortPolicyCopyResult": {
+        "type": "object",
+        "properties": {
+          "server_id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "server": {
+            "type": "string"
+          },
+          "copied": {
+            "description": "What was approved there",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "skipped": {
+            "description": "What was not, and why",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "error": {
+            "description": "Why nothing could be copied there",
+            "type": "string"
+          }
+        }
+      },
+      "PortPolicyEntriesInput": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "description": "The entry's name (management-ssh), the same on every server",
+            "type": "string"
+          },
+          "servers": {
+            "description": "The servers to add it to",
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "ports": {
+            "description": "What it may reach on each: ssh (each server's own SSH ports), or ports as tcp/443",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        }
+      },
+      "PortPolicyEntriesResult": {
+        "type": "object",
+        "properties": {
+          "server_id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "server": {
+            "type": "string"
+          },
+          "entry_id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "credential": {
+            "description": "Its credential on this server - shown this once",
+            "type": "string"
+          },
+          "ports": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "error": {
+            "description": "Why it was not added here",
+            "type": "string"
+          }
+        }
+      },
       "PortPolicyReport": {
         "type": "object",
         "properties": {
@@ -16714,7 +17044,7 @@
             "type": "string"
           },
           "groups": {
-            "description": "What is sent: servers (offline, back online, rebooted, failed to apply, crashed cores, keeps losing the panel, moved to a relay, backups failed or restored, a subscription link that cannot be read), users (quota used up, a protocol's limit used up, access ended or ending, over the device limit), certificates (shared certificates, and those pasted into a protocol, expiring), security (sign-ins, failed sign-ins, password and two-factor changes, new API tokens), health (high and critical health risks)",
+            "description": "What is sent: servers (offline, back online, rebooted, failed to apply, crashed cores, keeps losing the panel, moved to a relay, backups failed or restored, a subscription link that cannot be read, a port policy not applied or an approved port closed), users (quota used up, a protocol's limit used up, access ended or ending, over the device limit), certificates (shared certificates, and those pasted into a protocol, expiring), security (sign-ins, failed sign-ins, password and two-factor changes, new API tokens), health (high and critical health risks)",
             "items": {
               "type": "string"
             },

@@ -67,11 +67,7 @@ type shareRemoveInput struct {
 
 // apiShareServer shares one of this panel's servers with another panel.
 func (p *Panel) apiShareServer(w http.ResponseWriter, r *http.Request, a *Account) error {
-	id, err := pathID(r, "id")
-	if err != nil {
-		return err
-	}
-	s, err := p.ownServer(r.Context(), a, id)
+	s, err := p.pathServer(r, a)
 	if err != nil {
 		return err
 	}
@@ -127,11 +123,7 @@ func (p *Panel) apiShareServer(w http.ResponseWriter, r *http.Request, a *Accoun
 
 // apiUnshareServer stops sharing a server with a panel.
 func (p *Panel) apiUnshareServer(w http.ResponseWriter, r *http.Request, a *Account) error {
-	id, err := pathID(r, "id")
-	if err != nil {
-		return err
-	}
-	s, err := p.ownServer(r.Context(), a, id)
+	s, err := p.pathServer(r, a)
 	if err != nil {
 		return err
 	}

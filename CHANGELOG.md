@@ -1,10 +1,12 @@
 # Changelog
 
-## 1.5.6 - 2026-11-29
+## 1.6.0 - 2026-11-29
 
 A **port policy** for any server: po0's way of keeping a server closed to everyone but what you
-approve. Upgrade the panel (**Settings › Updates** - nobody is disconnected); agents follow by
-themselves, and a server can use it once its agent is 1.5.6. See [the port policy](docs/port-policy.md).
+approve, with your own devices reporting where you are. Managing who reaches your servers takes
+fewer clicks, and the Stranding look and Windows get their fonts right. Upgrade the panel
+(**Settings › Updates** - nobody is disconnected); agents follow by themselves, and a server can use
+the port policy once its agent is 1.6.0. Start with [the tutorial](docs/port-policy-tutorial.md).
 
 - **What listens, reported**: each agent reports the ports its server serves - SSH, the protocols,
   WireGuard, forwards and anything else - with the program, its unit, the address family and whether
@@ -26,7 +28,32 @@ themselves, and a server can use it once its agent is 1.5.6. See [the port polic
 - **Safe to try and to undo**: turning it on starts a 10-minute trial the server ends by itself
   unless you keep it; on the panel's own server, the panel stays reachable from where you are. After
   a reboot, the server holds every new connection until its agent has checked its ports again.
-- Changes only from a signed-in browser; tokens can read the policy.
+- Changes only from a signed-in browser; tokens and the assistant (MCP tool `port_policy`) can read it.
+
+Managing access, simpler:
+
+- **Approve the usual ports** in one click: SSH for your entries, the protocols, WireGuard, forwards
+  and the panel for everyone (or your users' registered addresses where they must register). The rest
+  is listed for you to decide.
+- **Copy approvals to other servers**: each port where the same program serves it there, and SSH to
+  each server's own SSH port, whatever its number.
+- **One entry on several servers** at once, each with its own credential. One plugin or module takes
+  them all in its setting, separated by commas, and reports to every server.
+- **At a glance**: the server list marks servers with a port policy - applied, on trial, or what is
+  wrong. Alerts and notifications (group *servers*) say when a server could not apply its policy or an
+  approved port closed because another program took it.
+- Under the hood: the IP allowlist and the port policy share one trial, and handlers share one way of
+  loading the server from the address.
+
+Looks:
+
+- **Stranding**: figures no longer break between the number and its unit, labels over figures keep
+  the figures on one line, long titles wrap evenly, and text scrolling under the bottom edge (and the
+  panel's top bar) fades and blurs away instead of running into its words.
+- **Windows**: every look picks its fonts from what Windows has - Segoe UI Variable for the plain
+  looks, Bahnschrift for Umbrella and Postmodern, Sitka for the serif looks (Paper, Ink, Romance,
+  Time), Cascadia Mono for code and Minecraft. The Stranding look sets its thin, wide capitals for
+  Segoe UI on Windows.
 
 ## 1.5.5 - 2026-11-28
 

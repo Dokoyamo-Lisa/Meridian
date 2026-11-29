@@ -33,7 +33,7 @@
   --crit-soft: rgba(208, 87, 76, .14);
   --scrim: rgba(3, 5, 9, .7);
   --shadow-pop: 0 30px 80px -24px rgba(0, 0, 0, .85), 0 0 0 1px rgba(160, 190, 235, .14);
-  --font: "Avenir Next", "Avenir", "Futura", "Helvetica Neue", "Segoe UI", system-ui, sans-serif;
+  --font: "Avenir Next", "Avenir", "Futura", "Helvetica Neue", "Segoe UI Variable Display", "Segoe UI", "Bahnschrift", system-ui, sans-serif;
   --font-d: var(--font);
   --num-weight: 200;
   --sd-blue: #3a74dc;
@@ -67,7 +67,8 @@
 
 /* ------------------------------------------------------------------ the bottom edge: the time, the live mark, the look, the sign-in, as quiet words */
 .sd-hud { position: fixed; left: 0; right: 0; bottom: 0; z-index: 40; display: flex; align-items: flex-end; justify-content: space-between; gap: 20px; padding: 0 30px 20px; pointer-events: none; }
-.sd-hud::before { content: ""; position: absolute; inset: -60px 0 0; z-index: -1; background: linear-gradient(rgba(3, 6, 12, 0), rgba(3, 6, 12, .55)); pointer-events: none; }
+/* what scrolls under the edge fades and blurs away, never mixing with its words */
+.sd-hud::before { content: ""; position: absolute; inset: -90px 0 0; z-index: -1; background: linear-gradient(rgba(3, 6, 12, 0), rgba(3, 6, 12, .62) 45%, rgba(3, 6, 12, .9)); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); -webkit-mask-image: linear-gradient(transparent, #000 55%); mask-image: linear-gradient(transparent, #000 55%); pointer-events: none; }
 .sd-hud-l, .sd-hud-r { display: flex; align-items: center; gap: 16px; min-width: 0; pointer-events: auto; }
 .sd-diamond { width: 7px; height: 7px; transform: rotate(45deg); box-shadow: inset 0 0 0 1px var(--sd-blue-lit), 0 0 10px rgba(70, 130, 245, .6); }
 .sd-where { color: rgba(225, 233, 245, .78); white-space: nowrap; text-shadow: 0 0 10px rgba(0, 6, 16, .9); }
@@ -379,6 +380,28 @@
 :root[data-theme="stranding"] .tip { border-radius: 1px; background: rgba(7, 12, 20, .94); }
 :root[data-theme="stranding"] .toast { border-radius: 1px; background: rgba(7, 12, 20, .96); letter-spacing: .08em; }
 
+/* ------------------------------------------------------------------ text that keeps its shape
+   Figures never break between the number and its unit, and shrink with the window instead; labels over
+   figures may take two lines, and the figures under them stay on one baseline. The last chapter ends
+   above the bottom edge. Fonts wider than the designed ones (Windows' Segoe UI, Bahnschrift) fit too. */
+.sd-figs dd, .sd-readouts dd, .sd-dos-rates b, .sd-dos-bw b, .sd-dos-holds b, .sd-days-r > span:last-child, .sd-pin-rate, .sd-clock { white-space: nowrap; }
+.sd-figs dd { font-size: clamp(24px, 3vw, 36px); }
+.sd-readouts dd { font-size: clamp(24px, 3.4vw, 40px); }
+.sd-figs > div, .sd-readouts > div { display: flex; flex-direction: column; justify-content: flex-end; min-width: 0; }
+.sd-app :is(.sd-figs, .sd-readouts) dt { text-wrap: balance; }
+.sd-ch-h h2, .sd-dos-head h3, .sd-verdict { text-wrap: balance; overflow-wrap: anywhere; }
+.sd-ch:last-of-type, .sd-foot { padding-bottom: 96px; }
+
+/* ------------------------------------------------------------------ on Windows
+   Segoe UI is wider than Avenir and has no hairline weight below Light: the widest-set capitals close up
+   a little, and 200 becomes 300 so thin figures do not fall back to a heavier synthetic. */
+:root[data-os="windows"][data-theme="stranding"] .sd-app { font-weight: 300; }
+:root[data-os="windows"] .sd-name { letter-spacing: .34em; padding-left: .34em; }
+:root[data-os="windows"] .sd-ch-h h2 { letter-spacing: .34em; }
+:root[data-os="windows"] .sd-verdict { letter-spacing: .22em; }
+:root[data-os="windows"] .sd-app :is(.sd-where, .sd-eyebrow, dt, small, h4, .sd-chap-nav span, .sd-begin span, .sd-days-h, .sd-foot) { letter-spacing: .24em; }
+:root[data-os="windows"] :is(.sd-name, .sd-num, .sd-figs dd, .sd-readouts dd, .sd-dos-head h3, .sd-dos-rates b, .sd-dos-bw b) { font-weight: 300; }
+
 /* ------------------------------------------------------------------ less motion */
 @media (prefers-reduced-motion: reduce) {
   .sd-pin, .sd-pin-ring, .sd-begin i::after, .sd-link-pulse { animation: none; }
@@ -404,7 +427,8 @@
   .sd-name { letter-spacing: .24em; padding-left: .24em; }
   .sd-verdict { letter-spacing: .18em; }
   .sd-figs > div { padding: 0 18px; }
-  .sd-figs dd { font-size: 28px; }
+  .sd-figs dd { font-size: clamp(22px, 7vw, 28px); }
+  .sd-app :is(.sd-figs, .sd-readouts) dt { letter-spacing: .2em; }
   .sd-ch-h { gap: 18px; margin-bottom: 40px; }
   .sd-num { font-size: 56px; }
   .sd-ch-h h2 { font-size: 20px; letter-spacing: .3em; }
@@ -417,8 +441,10 @@
   .sd-dossier.out { animation-name: sd-close-down; }
   @keyframes sd-open-up { from { opacity: 0; transform: translateY(40px); } }
   @keyframes sd-close-down { to { opacity: 0; transform: translateY(30px); } }
-  .sd-readouts dd { font-size: 30px; }
+  .sd-readouts dd { font-size: clamp(22px, 7.5vw, 30px); }
   .sd-readouts > div { padding: 0 16px; }
-  .sd-days-h, .sd-days-r { grid-template-columns: minmax(70px, 110px) minmax(0, 1fr) 56px; gap: 10px; }
+  .sd-days-h, .sd-days-r { grid-template-columns: minmax(70px, 110px) minmax(0, 1fr) 64px; gap: 10px; }
+  .sd-app .sd-days-h { letter-spacing: .16em; }
+  .sd-days-h span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   :root[data-theme="stranding"] main { padding: 90px 16px 50px; }
 }

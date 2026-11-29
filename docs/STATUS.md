@@ -1,8 +1,22 @@
 # Meridian status
 
-Last updated 2026-11-29 (version 1.5.6).
+Last updated 2026-11-29 (version 1.6.0).
 
-## Tested for 1.5.6 (the port policy)
+## Tested for 1.6.0
+
+- **Managing access** (`TestPortPolicyConvenience`): the usual ports approved in one go and the rest
+  listed; approvals copied from a server with SSH on 22 to one with SSH on 2222 - SSH to 2222, the
+  same program's port copied, a port another program serves there skipped; tokens refused; one entry
+  on two servers with each server's own SSH port and its own credential, the same name refused; the
+  server's access summary (trial, applied, the problem); an approved port taken by another program
+  raising one alert and one event, not repeated for the same state.
+- **The apps' scripts** take several credentials (one per server) in one setting.
+- **Stranding status page in a browser** (a local panel with stand-in agents), 800 px and phone
+  width: figures on one line, labels aligned, text fading under the bottom edge; the Windows rules
+  checked to apply (data-os) - not on a Windows machine with its fonts.
+- **Not run**: the panel's Stranding top bar in a browser; Windows itself.
+
+## Tested for the port policy (1.6.0)
 
 - **Real traffic on two servers** (`test/policy/netns.sh`): two network namespaces side by side, SSH
   on 22 on one and 2222 on the other, each with clients in a namespace of their own and real programs

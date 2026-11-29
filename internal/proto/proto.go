@@ -72,7 +72,7 @@ type State struct {
 	// supervisor for this server (Caps.UserAllow; 1.5.5): nil = off.
 	UserAllow *UserAllow `json:"user_allow,omitempty"`
 	// Policy is the server's port policy, which the supervisor turned on with a confirmed click
-	// (Caps.PortPolicy; 1.5.6): nil = off. While it is on, nothing new reaches this host but what it
+	// (Caps.PortPolicy; 1.6.0): nil = off. While it is on, nothing new reaches this host but what it
 	// lets in.
 	Policy *PortPolicy `json:"policy,omitempty"`
 }
@@ -680,7 +680,7 @@ type Caps struct {
 	// UserAllow: the agent lets only users' registered addresses reach its services (State.UserAllow; 1.5.5).
 	UserAllow bool `json:"user_allow,omitempty"`
 	// PortPolicy: the agent reports the ports it serves (Live.Inventory) and keeps the host to the
-	// port policy (State.Policy, Live.Policy; 1.5.6).
+	// port policy (State.Policy, Live.Policy; 1.6.0).
 	PortPolicy bool `json:"port_policy,omitempty"`
 }
 

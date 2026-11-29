@@ -263,7 +263,12 @@ func (p *Panel) ingest(ctx context.Context, srv *Server, rep *proto.Report) (int
 	}
 	p.ingestHealth(ctx, srv, rep.Health) // health checks (health.go)
 	if rep.Live != nil {
+		var before *proto.PolicyStatus
+		if old := p.live.get(srv.ID); old != nil {
+			before = old.Live.Policy
+		}
 		p.live.put(srv.ID, *rep.Live)
+		p.policyEvents(srv, before, rep.Live.Policy) // the port policy not applied, an approved port closed (serveraccess.go)
 		p.checkIPLimits(ctx, srv.AccountID)
 	}
 	p.relayAddrsChanged(ctx, srv, rep.Hello) // its relay and the servers it relays follow its addresses (relay.go)

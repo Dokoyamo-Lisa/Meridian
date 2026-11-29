@@ -862,7 +862,7 @@ WHERE servers.guest = 0
   AND json_type(NULLIF(servers.allowlist, ''), '$.on') IS NULL
   AND (legacy.until = 0 OR legacy.until > unixepoch());
 `,
-	// 36 (1.5.6): the port policy (internal/panel/policy.go) - per server whether it is on and the ports
+	// 36 (1.6.0): the port policy (internal/panel/policy.go) - per server whether it is on and the ports
 	// the supervisor approved (JSON; '' = off, none), and the entries: each with the ports it may reach,
 	// its credential (hashed; shown once), and the addresses it last reported with the client's time of
 	// each report (milliseconds), so a late report never brings an older address back

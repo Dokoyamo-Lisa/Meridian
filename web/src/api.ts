@@ -324,6 +324,18 @@ export interface PolicyClient {
   docs: string[] | null
 }
 
+/** Who may reach a server, at a glance. */
+export interface ServerAccess {
+  /** The port policy: off, trial or on. */
+  policy: 'off' | 'trial' | 'on'
+  /** The server applied the port policy the panel sends. */
+  applied: boolean
+  /** What is wrong with it on the server now. */
+  problem: string
+  allowlist: 'off' | 'trial' | 'on'
+  users: boolean
+}
+
 /** A server's port policy, as GET /api/servers/{id}/policy gives it. */
 export interface PortPolicyView {
   supported: boolean
@@ -513,7 +525,7 @@ export interface Server {
     host_allow?: boolean
     /** Lets only users' registered addresses reach its protocols (agent 1.5.5). */
     user_allow?: boolean
-    /** Reports what listens and keeps the server to its port policy (agent 1.5.6). */
+    /** Reports what listens and keeps the server to its port policy (agent 1.6.0). */
     port_policy?: boolean
     /** Runs the supervisor's setup script (1.4 and later). */
     setup?: boolean
@@ -522,6 +534,8 @@ export interface Server {
   guard: GuardSettings | null
   /** What this server adds to the IP allowlist (null: nothing). */
   allowlist: ServerAllow | null
+  /** Who may reach it, at a glance. */
+  access?: ServerAccess
   /** What the security mode does now (while it is on). */
   guard_now?: GuardStatus
   /** The addresses a protocol can have to itself, and where devices reach each. */

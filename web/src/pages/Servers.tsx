@@ -368,6 +368,14 @@ function ServerTable(props: { groups: ServerGroup[]; sel: Set<number>; setSel: (
                         </span>
                       ))}
                       {s.forwards.length > 0 && <span class="badge">{s.forwards.length} fwd</span>}
+                      {s.access && s.access.policy !== 'off' && (
+                        <span
+                          class={'badge ' + (s.access.problem ? 'crit' : s.access.policy === 'trial' || !s.access.applied ? 'warn' : 'good')}
+                          title={s.access.problem || (s.access.applied ? 'The server applied its port policy' : 'Waiting for the server to apply its port policy')}
+                        >
+                          {s.access.policy === 'trial' ? 'policy trial' : 'policy'}
+                        </span>
+                      )}
                     </div>
                   </td>
                   <td class="right num">{s.status === 'online' ? s.online_ips : '—'}</td>

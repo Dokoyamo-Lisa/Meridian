@@ -29,11 +29,7 @@ type setupOutput struct {
 
 // apiPutSetup saves a server's setup script (browser sessions only; routes.go).
 func (p *Panel) apiPutSetup(w http.ResponseWriter, r *http.Request, a *Account) error {
-	id, err := pathID(r, "id")
-	if err != nil {
-		return err
-	}
-	s, err := p.ownServer(r.Context(), a, id)
+	s, err := p.pathServer(r, a)
 	if err != nil {
 		return err
 	}

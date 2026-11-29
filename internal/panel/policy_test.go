@@ -92,7 +92,7 @@ func TestPortPolicy(t *testing.T) {
 	if st := stateOf(t, h, tokyo); st.Policy != nil {
 		t.Fatalf("a policy before it was turned on: %+v", st.Policy)
 	}
-	if v := b.must("GET", path(old, ""), nil, 200); v["supported"] != false || !strings.Contains(fmt.Sprint(v["why"]), "1.5.6") {
+	if v := b.must("GET", path(old, ""), nil, 200); v["supported"] != false || !strings.Contains(fmt.Sprint(v["why"]), "1.6.0") {
 		t.Errorf("an old agent: %v", v)
 	}
 	b.must("PUT", path(old, ""), map[string]any{"on": true, "confirm": true}, 409)
@@ -320,4 +320,97 @@ func mkUser(t *testing.T, b *client, name string) int64 {
 		t.Fatalf("user %s: %s", name, raw)
 	}
 	return id(made[0]["id"])
+}
+
+// TestPortPolicyConvenience: the usual ports approved in one go (SSH for entries, protocols for
+// everyone, the rest left); approvals copied to another server - SSH to its own SSH port, other ports
+// only where the same program serves them; one entry on several servers with a credential each; the
+// servers' access summary; alerts and events when the policy cannot do what it was set to.
+func TestPortPolicyConvenience(t *testing.T) {
+	h := newHarness(t)
+	b := h.browser()
+	b.login("owner", "owner-password-1")
+	caps := proto.Caps{Systemd: true, Nftables: true, PortPolicy: true}
+	tokyo := id(b.must("POST", "/api/servers", map[string]any{"name": "Tokyo", "address": "203.0.113.30"}, 201)["server"].(map[string]any)["id"])
+	osaka := id(b.must("POST", "/api/servers", map[string]any{"name": "Osaka", "address": "203.0.113.31"}, 201)["server"].(map[string]any)["id"])
+	helloCaps(t, h, tokyo, "203.0.113.30", caps)
+	helloCaps(t, h, osaka, "203.0.113.31", caps)
+	h.p.live.put(tokyo, proto.Live{Inventory: inventory(22)})
+	inv := inventory(2222)
+	inv.Ports[1].Program, inv.Ports[1].Unit = "nginx", "nginx.service" // 443 is a web server on Osaka
+	h.p.live.put(osaka, proto.Live{Inventory: inv})
+	path := func(sid int64, rest string) string { return fmt.Sprintf("/api/servers/%d/policy%s", sid, rest) }
+
+	b.must("POST", path(tokyo, "/recommended"), map[string]any{}, 400)
+	rec := b.must("POST", path(tokyo, "/recommended"), map[string]any{"confirm": true}, 200)
+	if fmt.Sprint(rec["approved"]) != "[tcp/22: its entries only tcp/443: everyone udp/8443: everyone]" || !strings.Contains(fmt.Sprint(rec["left"]), "tcp/3306 (mysqld)") {
+		t.Errorf("the usual ports: %v / %v", rec["approved"], rec["left"])
+	}
+
+	// copied: SSH to Osaka's 2222, 8443 (the same program), not 443 (nginx there)
+	full := h.bearer(b.must("POST", "/api/tokens", map[string]any{"name": "t", "scope": "full"}, 201)["token"].(string))
+	if code, _, _ := full.do("POST", "/api/policy/copy", map[string]any{"from": tokyo, "to": []any{osaka}, "confirm": true}); code != 403 {
+		t.Errorf("a token copied approvals: %d", code)
+	}
+	_, _, raw := b.do("POST", "/api/policy/copy", map[string]any{"from": tokyo, "to": []any{osaka}, "confirm": true})
+	var copied []policyCopyResult
+	if err := json.Unmarshal(raw, &copied); err != nil || len(copied) != 1 {
+		t.Fatalf("copy: %s", raw)
+	}
+	if c := copied[0]; fmt.Sprint(c.Copied) != "[tcp/2222: its entries only udp/8443: everyone]" || !strings.Contains(fmt.Sprint(c.Skipped), "tcp/443: served by nginx") {
+		t.Errorf("copied to Osaka: %+v", c)
+	}
+
+	// one entry, both servers, each its own SSH port and credential
+	_, _, raw = b.do("POST", "/api/policy/entries", map[string]any{"name": "management-ssh", "servers": []any{tokyo, osaka}, "ports": []any{"ssh"}})
+	var made []policyEntriesResult
+	if err := json.Unmarshal(raw, &made); err != nil || len(made) != 2 {
+		t.Fatalf("entries: %s", raw)
+	}
+	ports := map[int64]string{}
+	for _, m := range made {
+		if m.Error != "" || !strings.HasPrefix(m.Credential, "rlp_") {
+			t.Errorf("entry on %s: %+v", m.Server, m)
+		}
+		ports[m.ServerID] = fmt.Sprint(m.Ports)
+	}
+	if ports[tokyo] != "[tcp/22]" || ports[osaka] != "[tcp/2222]" || made[0].Credential == made[1].Credential {
+		t.Errorf("each server's SSH port, each its own credential: %v", made)
+	}
+	_, _, raw = b.do("POST", "/api/policy/entries", map[string]any{"name": "management-ssh", "servers": []any{tokyo}, "ports": []any{"ssh"}})
+	if !strings.Contains(string(raw), "already has") {
+		t.Errorf("the same name again: %s", raw)
+	}
+
+	// the summary, and what goes wrong
+	b.must("PUT", path(tokyo, ""), map[string]any{"on": true, "confirm": true}, 200)
+	srv := b.must("GET", fmt.Sprintf("/api/servers/%d", tokyo), nil, 200)["server"].(map[string]any)
+	if acc := srv["access"].(map[string]any); acc["policy"] != "trial" || acc["applied"] != false || acc["allowlist"] != "off" {
+		t.Errorf("the summary: %v", acc)
+	}
+	rev := stateOf(t, h, tokyo).Policy.Rev
+	before := &proto.PolicyStatus{Rev: rev, At: now(), Ports: []proto.PolicyPortStatus{{Key: "tcp/22", Allowed: true}}}
+	after := &proto.PolicyStatus{Rev: rev, At: now(), Ports: []proto.PolicyPortStatus{{Key: "tcp/22", Allowed: false, Why: "now served by dropbear (dropbear.service)"}}}
+	h.p.live.put(tokyo, proto.Live{Inventory: inventory(22), Policy: after})
+	s, _ := h.p.serverByID(t.Context(), tokyo)
+	h.p.policyEvents(s, before, after)
+	if al := h.p.policyAlerts(s); len(al) != 1 || al[0].Kind != "port_closed" || !strings.Contains(al[0].Message, "dropbear") {
+		t.Errorf("the alert: %+v", al)
+	}
+	var n int
+	h.p.db.QueryRow(`SELECT COUNT(*) FROM events WHERE kind = 'port_closed' AND server_id = ?`, tokyo).Scan(&n)
+	if n != 1 {
+		t.Errorf("port_closed events: %d", n)
+	}
+	if err := h.p.compileAll(t.Context()); err != nil { // the state the agent is sent
+		t.Fatal(err)
+	}
+	h.p.policyEvents(s, after, after) // nothing new
+	h.p.db.QueryRow(`SELECT COUNT(*) FROM events WHERE kind = 'port_closed' AND server_id = ?`, tokyo).Scan(&n)
+	if n != 1 {
+		t.Errorf("the same state again made an event: %d", n)
+	}
+	if acc := b.must("GET", fmt.Sprintf("/api/servers/%d", tokyo), nil, 200)["server"].(map[string]any)["access"].(map[string]any); acc["applied"] != true || !strings.Contains(fmt.Sprint(acc["problem"]), "dropbear") {
+		t.Errorf("the summary with a problem: %v", acc)
+	}
 }

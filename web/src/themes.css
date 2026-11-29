@@ -44,7 +44,7 @@
   --g-hub: #ffffff;
   --g-client: #f2c14e;
   --g-back: .03;
-  --font-d: "Helvetica Neue", "Arial Narrow", "Roboto Condensed", Arial, sans-serif;
+  --font-d: "Helvetica Neue", "Arial Narrow", "Bahnschrift SemiCondensed", "Bahnschrift", "Roboto Condensed", Arial, sans-serif;
   --num-weight: 300;
   --c1: #e2464e; --c2: #ece8e3; --c3: #8f99a4; --c4: #e7b544; --c5: #62b5c8; --c6: #73c592; --c7: #c08ad6; --c8: #8a817a;
 }
@@ -111,7 +111,7 @@
   --g-hub: #3e1d2b;
   --g-client: #df8a5e;
   --g-back: .025;
-  --font-d: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
+  --font-d: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", "Sitka Heading", Georgia, serif;
   --num-weight: 400;
   /* the rose of the primary actions: a little light from the top left */
   --rose-btn: linear-gradient(135deg, #c6426e, #ad2f59); /* white on it: 4.8:1 and more */
@@ -206,7 +206,7 @@
   --g-hub: #17151a;
   --g-client: #e0a800;
   --g-back: .03;
-  --font-d: Futura, "Futura PT", "Avenir Next", "Century Gothic", "Trebuchet MS", sans-serif;
+  --font-d: Futura, "Futura PT", "Avenir Next", "Century Gothic", "Bahnschrift", "Trebuchet MS", sans-serif;
   --num-weight: 700;
   --c1: #2346d8; --c2: #ff5b3a; --c3: #e0a800; --c4: #19a67c; --c5: #a058e0; --c6: #ff7fae; --c7: #1aa3d9; --c8: #6b6370;
   /* the look's own: the outline, its blocks of colour, its shadows */
@@ -276,7 +276,7 @@
   --g-hub: #f2f4f8;
   --g-client: #a9d6a3;
   --g-back: .03;
-  --font-d: Didot, "Bodoni 72", "Bodoni MT", "Playfair Display", "Big Caslon", "Palatino Linotype", Georgia, serif;
+  --font-d: Didot, "Bodoni 72", "Bodoni MT", "Playfair Display", "Big Caslon", "Sitka Banner", "Palatino Linotype", Georgia, serif;
   --num-weight: 700;
   --c1: #f2f4f8; --c2: #c8a96e; --c3: #a9d6a3; --c4: #8fb4e8; --c5: #e0a9a0; --c6: #b9b48a; --c7: #d98f62; --c8: #7d889c;
   scrollbar-color: rgba(242, 244, 248, .3) transparent;
@@ -356,8 +356,8 @@
   --g-hub: #ffffff;
   --g-client: #ffaa00;
   --g-back: .03;
-  --font: "Monocraft", ui-monospace, Menlo, Consolas, monospace;
-  --font-d: "Monocraft", ui-monospace, Menlo, Consolas, monospace;
+  --font: "Monocraft", ui-monospace, Menlo, "Cascadia Mono", Consolas, monospace;
+  --font-d: "Monocraft", ui-monospace, Menlo, "Cascadia Mono", Consolas, monospace;
   --mono: "Monocraft", ui-monospace, Menlo, Consolas, monospace;
   --g-shape: cube;
   --g-water: #3a64c8;

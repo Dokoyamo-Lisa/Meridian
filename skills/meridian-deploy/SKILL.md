@@ -283,7 +283,7 @@ full-access token you may only register an address when the human asks - `POST /
 address* (a server's page) cuts off every user of that server who registered no address - only the
 human turns it on, after telling their users.
 
-The **port policy** (agent 1.5.6, `docs/port-policy.md`) drops every new connection to a server except
+The **port policy** (agent 1.6.0, `docs/port-policy.md`) drops every new connection to a server except
 to the ports the human approved, from whom each takes. You may read it (`GET /api/servers/{id}/policy`:
 what listens, the approvals, the entries, whether the agent applied it) and tell the human which ports
 look missing - but approving ports, entries, credentials and turning it on or off are theirs, in a

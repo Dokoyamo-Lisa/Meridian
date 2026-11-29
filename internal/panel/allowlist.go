@@ -41,10 +41,9 @@ import (
 // addresses are always allowed.
 
 const (
-	allowTrial    = 10 * 60 // seconds a server's allowlist runs before it ends by itself, unless kept
-	allowMaxList  = 30      // entries any one list takes (Allowlist.Max is the supervisor's own limit)
-	allowMinMax   = 5       // the smallest and the default limit of addresses per server
-	allowMaxPorts = 32      // ports a server keeps open to everyone, of each kind
+	allowMaxList  = 30 // entries any one list takes (Allowlist.Max is the supervisor's own limit)
+	allowMinMax   = 5  // the smallest and the default limit of addresses per server
+	allowMaxPorts = 32 // ports a server keeps open to everyone, of each kind
 )
 
 var allowNameRE = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,31}$`)
@@ -481,11 +480,7 @@ type serverAllowOutput struct {
 // apiPutServerAllowlist turns the allowlist on or off for one server and sets what it adds (browser
 // only). Turning it on starts a trial for that server.
 func (p *Panel) apiPutServerAllowlist(w http.ResponseWriter, r *http.Request, a *Account) error {
-	id, err := pathID(r, "id")
-	if err != nil {
-		return err
-	}
-	s, err := p.ownServer(r.Context(), a, id)
+	s, err := p.pathServer(r, a)
 	if err != nil {
 		return err
 	}
@@ -524,8 +519,8 @@ func (p *Panel) apiPutServerAllowlist(w http.ResponseWriter, r *http.Request, a 
 	}
 	if !in.On {
 		until = 0
-	} else if !wasOn || (until > 0 && now() >= until) {
-		until = now() + allowTrial // turned on now: a trial first
+	} else {
+		until = trialUntil(wasOn, until) // turned on now: a trial first
 	}
 	if in.On {
 		all := append(slices.Clone(shared.Entries), entries...)
@@ -582,11 +577,7 @@ func (p *Panel) apiPutServerAllowlist(w http.ResponseWriter, r *http.Request, a 
 
 // apiKeepServerAllowlist ends a server's own trial: it stays on the allowlist (browser only).
 func (p *Panel) apiKeepServerAllowlist(w http.ResponseWriter, r *http.Request, a *Account) error {
-	id, err := pathID(r, "id")
-	if err != nil {
-		return err
-	}
-	s, err := p.ownServer(r.Context(), a, id)
+	s, err := p.pathServer(r, a)
 	if err != nil {
 		return err
 	}

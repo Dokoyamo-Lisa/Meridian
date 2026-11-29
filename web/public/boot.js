@@ -20,4 +20,11 @@
     document.head.appendChild(m)
   }
   if (m) m.content = page[t]
+  // Windows has other fonts (Segoe UI Variable, Bahnschrift, Sitka, Cascadia Mono): the looks pick
+  // theirs from it, and set them a little differently (data-os="windows" in the styles)
+  var plat = ''
+  try {
+    plat = (navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || ''
+  } catch (e) {}
+  if (/^win/i.test(plat) || /Windows NT/.test(navigator.userAgent)) root.setAttribute('data-os', 'windows')
 })()

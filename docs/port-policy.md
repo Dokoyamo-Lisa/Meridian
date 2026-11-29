@@ -1,6 +1,8 @@
 # The port policy
 
-The port policy (1.5.6) works like po0's firewall on any server whose agent is 1.5.6 or later, and
+New to it? Start with [the tutorial](port-policy-tutorial.md): two servers, your phone and laptop, step by step.
+
+The port policy (1.6.0) works like po0's firewall on any server whose agent is 1.6.0 or later, and
 you turn it on one server at a time. While it is on, the server drops every new connection to
 itself, IPv4 and IPv6 on any port, without an answer. It only lets in:
 
@@ -52,7 +54,7 @@ port numbers.
 
 ## Turn it on
 
-1. Upgrade the server's agent to 1.5.6 (the server page). Nobody is disconnected.
+1. Upgrade the server's agent to 1.6.0 (the server page). Nobody is disconnected.
 2. On the server page, open **Port policy**. *Ports* lists what the agent reported, each with its
    program and unit.
 3. Approve what must stay reachable:

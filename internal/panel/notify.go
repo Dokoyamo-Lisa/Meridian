@@ -29,7 +29,7 @@ import (
 var notifyGroups = map[string][]string{
 	"servers": {"server_offline", "server_online", "server_rebooted", "apply_failed", "core_restarted",
 		"update_available", "panel_updated", "update_failed", "panel_trouble", "panel_relay_auto", "panel_relay_gone", "panel_relay_port",
-		"backup_failed", "backup_restored", "ext_source_failed"},
+		"backup_failed", "backup_restored", "ext_source_failed", "policy_failed", "port_closed"},
 	"users":        {"quota_reached", "node_quota_reached", "user_expired", "user_expiring", "over_ip_limit", "user_no_access"},
 	"certificates": {"cert_expiring"},
 	"security": {"login_failed", "login", "password_changed", "totp_disabled", "token_created", "console_opened", "telegram_panel_linked",
@@ -67,7 +67,7 @@ type notifyView struct {
 	TelegramToken string   `json:"telegram_token" doc:"The bot token, masked (its bot id and last characters); empty when none is set"`
 	TelegramChat  string   `json:"telegram_chat" doc:"The Telegram chat notifications go to"`
 	WebhookURL    string   `json:"webhook_url" doc:"The webhook, masked (scheme and host); empty when none is set"`
-	Groups        []string `json:"groups" doc:"What is sent: servers (offline, back online, rebooted, failed to apply, crashed cores, keeps losing the panel, moved to a relay, backups failed or restored, a subscription link that cannot be read), users (quota used up, a protocol's limit used up, access ended or ending, over the device limit), certificates (shared certificates, and those pasted into a protocol, expiring), security (sign-ins, failed sign-ins, password and two-factor changes, new API tokens), health (high and critical health risks)"`
+	Groups        []string `json:"groups" doc:"What is sent: servers (offline, back online, rebooted, failed to apply, crashed cores, keeps losing the panel, moved to a relay, backups failed or restored, a subscription link that cannot be read, a port policy not applied or an approved port closed), users (quota used up, a protocol's limit used up, access ended or ending, over the device limit), certificates (shared certificates, and those pasted into a protocol, expiring), security (sign-ins, failed sign-ins, password and two-factor changes, new API tokens), health (high and critical health risks)"`
 	Active        bool     `json:"active" doc:"Whether a channel is set up"`
 	LastSentAt    int64    `json:"last_sent_at" doc:"When a notification was last delivered (Unix seconds)"`
 	LastError     string   `json:"last_error" doc:"Why the last attempt failed, if it did"`

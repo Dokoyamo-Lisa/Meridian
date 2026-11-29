@@ -58,7 +58,7 @@
 .sd-world::after { content: ""; position: absolute; inset: 0; background: linear-gradient(rgba(4, 8, 14, .5), rgba(4, 8, 14, .66) 40%, rgba(4, 8, 14, .74)); }
 
 /* the top bar: glass that fades into the picture */
-:root[data-theme="stranding"] .top { background: linear-gradient(rgba(4, 8, 14, .82) 60%, rgba(4, 8, 14, 0)); }
+:root[data-theme="stranding"] .top { background: linear-gradient(rgba(4, 8, 14, .86) 60%, rgba(4, 8, 14, 0)); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); -webkit-mask-image: linear-gradient(#000 70%, transparent); mask-image: linear-gradient(#000 70%, transparent); }
 :root[data-theme="stranding"] .brand { font-weight: 300; letter-spacing: .5em; }
 :root[data-theme="stranding"] .nav a { font-size: 11px; letter-spacing: .22em; text-transform: uppercase; }
 
@@ -79,3 +79,12 @@
 :root[data-theme="stranding"] .btn.primary { border-color: rgba(120, 170, 255, .55); background: linear-gradient(rgba(58, 116, 220, .85), rgba(27, 69, 151, .9)); box-shadow: 0 0 18px rgba(58, 116, 220, .35); }
 :root[data-theme="stranding"] .btn.primary:hover { border-color: var(--accent-ink); box-shadow: 0 0 24px rgba(58, 116, 220, .55); }
 :root[data-theme="stranding"] :is(input, select, textarea) { background-color: rgba(4, 8, 14, .55); }
+
+/* text that keeps its shape: figures stay on one line, long titles wrap evenly */
+:root[data-theme="stranding"] :is(.num, .a-num, .k-val, .t-val) { white-space: nowrap; }
+:root[data-theme="stranding"] :is(.page-head h1, .page-h h1) { text-wrap: balance; overflow-wrap: anywhere; }
+
+/* on Windows (Segoe UI: wider, no weight under Light) the widest capitals close up a little */
+:root[data-os="windows"][data-theme="stranding"] :is(.page-head h1, .page-h h1) { font-weight: 300; letter-spacing: .22em; }
+:root[data-os="windows"][data-theme="stranding"] .brand { letter-spacing: .36em; }
+:root[data-os="windows"][data-theme="stranding"] .nav a { letter-spacing: .16em; }

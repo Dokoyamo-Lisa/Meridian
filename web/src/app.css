@@ -49,7 +49,7 @@
   --good: #8dbd84; --warn: #dcaa55; --crit: #e5775f;
   --good-soft: rgba(141, 189, 132, .14); --warn-soft: rgba(220, 170, 85, .14); --crit-soft: rgba(229, 119, 95, .15);
   --pool: rgba(220, 200, 160, .04);
-  --font-d: "New York", "Charter", Georgia, serif;
+  --font-d: "New York", "Charter", "Sitka Heading", Cambria, Georgia, serif;
   --num-weight: 400;
   --c1: #93bde3; --c2: #8fcfbf; --c3: #dcaa55; --c4: #b9a0dc; --c5: #e5775f; --c6: #9cc58f; --c7: #e08fb2; --c8: #b4ab9b;
 }
@@ -80,8 +80,8 @@
   --c1: #2f6f9f; --c2: #2a8a7a; --c3: #a26e20; --c4: #6a58c2; --c5: #bb5442; --c6: #3d8648; --c7: #ad4f84; --c8: #5b6b7a;
 }
 :root {
-  --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "Segoe UI", system-ui, sans-serif;
-  --font-d: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Inter", "Segoe UI", system-ui, sans-serif;
+  --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  --font-d: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Inter", "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
   --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
   --num-weight: 300;
   --ease: cubic-bezier(.2, .8, .2, 1);

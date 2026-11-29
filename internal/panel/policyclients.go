@@ -142,7 +142,7 @@ func (p *Panel) handlePolicyClient(w http.ResponseWriter, r *http.Request) {
 #!loon_version = 3.5.1(983)
 
 [Argument]
-token = input,"",tag=Credential,desc=The entry's credential from the server's page (rlp_...)
+token = input,"",tag=Credential,desc=The entry's credential from the server's page (rlp_...) - several, one per server, separated by commas
 
 [Rule]
 %[3]s
@@ -156,7 +156,7 @@ generic then script("%[4]s", {${token}}) with tag="Rosélune: report now", timeo
 		body = fmt.Sprintf(`#!name=%[1]s: server access
 #!desc=Reports this device's address to %[2]s for one entry of a server's port policy - when the network changes, every 30 minutes and on demand. Put the entry's credential in the token parameter.
 #!arguments=token:
-#!arguments-desc=token: the entry's credential from the server's page (rlp_...)
+#!arguments-desc=token: the entry's credential from the server's page (rlp_...) - several, one per server, separated by commas
 
 [Rule]
 %[3]s
@@ -205,7 +205,7 @@ description: "Reports this device's address to %[2]s for one entry of a server's
 env_schema:
   TOKEN:
     name: Credential
-    description: "The entry's credential from the server's page (rlp_...)"
+    description: "The entry's credential from the server's page (rlp_...) - several, one per server, separated by commas"
 rules:
   - domain_suffix:
       match: "%[2]s"
@@ -249,13 +249,14 @@ func yamlText(s string) string { return strings.NewReplacer(`\`, `\\`, `"`, `\"`
 
 // policyReportJS is Loon's, Surge's and Stash's script: the credential comes as the argument the
 // plugin, module or override passes (Loon: an object; Stash: JSON; Surge: token=...).
-const policyReportJS = `// Rosélune: reports this device's address for one entry of a server's port policy (Loon, Surge, Stash).
-// The credential comes from the plugin's, module's or override's settings - never from this file.
+const policyReportJS = `// Rosélune: reports this device's address for the entries of servers' port policies (Loon, Surge,
+// Stash). The credentials come from the plugin's, module's or override's settings - one, or several
+// separated by commas (one per server) - never from this file.
 const REPORT = %q;
 const app = typeof $loon !== "undefined" ? "loon"
   : (typeof $environment !== "undefined" && $environment["stash-version"]) ? "stash"
   : typeof $rocket !== "undefined" ? "shadowrocket" : "surge";
-function credential() {
+function credentials() {
   let a = typeof $argument === "undefined" ? null : $argument;
   if (a && typeof a === "object") a = a.token;
   if (typeof a !== "string") a = "";
@@ -263,19 +264,23 @@ function credential() {
   if (a.charAt(0) === "{") { try { a = String(JSON.parse(a).token || ""); } catch (e) { a = ""; } }
   else if (a.indexOf("token=") === 0) a = a.slice(6);
   if (a.indexOf("{{{") >= 0 || a.indexOf("${") >= 0) a = "";
-  return a.trim() || ($persistentStore.read("roselune-policy-credential") || "").trim();
+  if (!a.trim()) a = $persistentStore.read("roselune-policy-credential") || "";
+  return a.split(/[\s,;]+/).filter(function (t) { return /^rlp_[a-z0-9]{20,80}$/.test(t); });
 }
 function say(title, body) {
   if (typeof $notification !== "undefined") $notification.post("Rosélune", title, body || "");
 }
-const token = credential();
-if (!/^rlp_[a-z0-9]{20,80}$/.test(token)) {
-  say("No credential", "Paste the entry's credential into this " + (app === "loon" ? "plugin's" : app === "stash" ? "override's" : "module's") + " settings");
-  $done();
-} else {
+const tokens = credentials();
+const told = [];
+function next(i) {
+  if (i >= tokens.length) {
+    if (told.length) say(told.length === 1 ? told[0][0] : "Server access", told.map(function (t) { return t[1]; }).join("\n"));
+    $done();
+    return;
+  }
   const req = {
     url: REPORT,
-    headers: { "Authorization": "Bearer " + token, "Content-Type": "application/json", "X-Stash-Selected-Proxy": "DIRECT" },
+    headers: { "Authorization": "Bearer " + tokens[i], "Content-Type": "application/json", "X-Stash-Selected-Proxy": "DIRECT" },
     body: JSON.stringify({ t: Date.now(), client: app }),
     timeout: app === "loon" ? 15000 : 15,
     policy: "DIRECT", // Surge
@@ -284,69 +289,91 @@ if (!/^rlp_[a-z0-9]{20,80}$/.test(token)) {
   $httpClient.post(req, function (err, resp, data) {
     let j = {};
     try { j = JSON.parse(data || "{}"); } catch (e) {}
-    if (err) say("Report failed", String(err));
-    else if (resp.status !== 200) say("Report refused", j.message || ("HTTP " + resp.status));
-    else if (j.changed) say("Address reported", j.message);
-    $done();
+    if (err) told.push(["Report failed", String(err)]);
+    else if (resp.status !== 200) told.push(["Report refused", j.message || ("HTTP " + resp.status)]);
+    else if (j.changed) told.push(["Address reported", j.message]);
+    next(i + 1);
   });
+}
+if (!tokens.length) {
+  say("No credential", "Paste the entry's credential into this " + (app === "loon" ? "plugin's" : app === "stash" ? "override's" : "module's") + " settings");
+  $done();
+} else {
+  next(0);
 }
 `
 
-const policyEgernJS = `// Rosélune: reports this device's address for one entry of a server's port policy (Egern).
-// The credential comes from the module's Credential setting - never from this file.
+const policyEgernJS = `// Rosélune: reports this device's address for the entries of servers' port policies (Egern). The
+// credentials come from the module's Credential setting - one, or several separated by commas.
 const REPORT = %q;
 function notify(ctx, title, body) {
   try { ctx.notify({ title: "Rosélune: " + title, body: body || "" }); } catch (e) {}
 }
 export default async function (ctx) {
-  const token = String((ctx.env && ctx.env.TOKEN) || ctx.storage.get("roselune-policy-credential") || "").trim();
-  if (!/^rlp_[a-z0-9]{20,80}$/.test(token)) {
+  const raw = String((ctx.env && ctx.env.TOKEN) || ctx.storage.get("roselune-policy-credential") || "");
+  const tokens = raw.split(/[\s,;]+/).filter((t) => /^rlp_[a-z0-9]{20,80}$/.test(t));
+  if (!tokens.length) {
     notify(ctx, "No credential", "Set the module's Credential to the entry's credential");
     return;
   }
-  try {
-    const resp = await ctx.http.post(REPORT, {
-      headers: { "Authorization": "Bearer " + token, "Content-Type": "application/json" },
-      body: JSON.stringify({ t: Date.now(), client: "egern" }),
-      timeout: 15000,
-      policy: "DIRECT"
-    });
-    let j = {};
-    try { j = JSON.parse(await resp.text()); } catch (e) {}
-    if (resp.status !== 200) notify(ctx, "Report refused", j.message || ("HTTP " + resp.status));
-    else if (j.changed) notify(ctx, "Address reported", j.message);
-  } catch (e) {
-    notify(ctx, "Report failed", String(e));
+  const told = [];
+  for (const token of tokens) {
+    try {
+      const resp = await ctx.http.post(REPORT, {
+        headers: { "Authorization": "Bearer " + token, "Content-Type": "application/json" },
+        body: JSON.stringify({ t: Date.now(), client: "egern" }),
+        timeout: 15000,
+        policy: "DIRECT"
+      });
+      let j = {};
+      try { j = JSON.parse(await resp.text()); } catch (e) {}
+      if (resp.status !== 200) told.push(j.message || ("refused: HTTP " + resp.status));
+      else if (j.changed) told.push(j.message);
+    } catch (e) {
+      told.push("failed: " + String(e));
+    }
   }
+  if (told.length) notify(ctx, "Server access", told.join("\n"));
 }
 `
 
-const policyQXJS = `// Rosélune: reports this device's address for one entry of a server's port policy (Quantumult X).
+const policyQXJS = `// Rosélune: reports this device's address for the entries of servers' port policies (Quantumult X).
 // Quantumult X has no settings for a script: in YOUR copy of this file (Quantumult X's Scripts folder),
-// put the entry's credential between the quotes below. Never put it in a URL.
+// put the credential between the quotes below - several, one per server, separated by commas. Never
+// put it in a URL.
 const TOKEN = "";
 const REPORT = %q;
-const token = (TOKEN || $prefs.valueForKey("roselune-policy-credential") || "").trim();
-if (!/^rlp_[a-z0-9]{20,80}$/.test(token)) {
-  $notify("Rosélune", "No credential", "Put the entry's credential on this script's TOKEN line");
-  $done();
-} else {
+const tokens = (TOKEN || $prefs.valueForKey("roselune-policy-credential") || "").split(/[\s,;]+/)
+  .filter(function (t) { return /^rlp_[a-z0-9]{20,80}$/.test(t); });
+const told = [];
+function next(i) {
+  if (i >= tokens.length) {
+    if (told.length) $notify("Rosélune", "Server access", told.join("\n"));
+    $done();
+    return;
+  }
   $task.fetch({
     url: REPORT,
     method: "POST",
-    headers: { "Authorization": "Bearer " + token, "Content-Type": "application/json" },
+    headers: { "Authorization": "Bearer " + tokens[i], "Content-Type": "application/json" },
     body: JSON.stringify({ t: Date.now(), client: "quantumult-x" }),
     opts: { policy: "direct" }
   }).then(function (resp) {
     let j = {};
     try { j = JSON.parse(resp.body || "{}"); } catch (e) {}
-    if (resp.statusCode !== 200) $notify("Rosélune", "Report refused", j.message || ("HTTP " + resp.statusCode));
-    else if (j.changed) $notify("Rosélune", "Address reported", j.message);
-    $done();
+    if (resp.statusCode !== 200) told.push(j.message || ("refused: HTTP " + resp.statusCode));
+    else if (j.changed) told.push(j.message);
+    next(i + 1);
   }, function (reason) {
-    $notify("Rosélune", "Report failed", String(reason.error));
-    $done();
+    told.push("failed: " + String(reason.error));
+    next(i + 1);
   });
+}
+if (!tokens.length) {
+  $notify("Rosélune", "No credential", "Put the entry's credential on this script's TOKEN line");
+  $done();
+} else {
+  next(0);
 }
 `
 
@@ -363,12 +390,14 @@ set -eu
 REPORT='%[1]s'
 FILE="${ROSELUNE_CREDENTIAL_FILE:-$HOME/.config/roselune/entry-credential}"
 if [ ! -r "$FILE" ]; then echo "no credential in $FILE" >&2; exit 1; fi
-TOKEN=$(head -n 1 "$FILE" | tr -d ' \r\n')
-case "$TOKEN" in rlp_*) ;; *) echo "the credential in $FILE does not look right" >&2; exit 1 ;; esac
-T=$(( $(date +%%s) * 1000 ))
-printf 'Authorization: Bearer %%s\n' "$TOKEN" | curl --noproxy '*' -sS --max-time 20 -H @- \
-  -H 'Content-Type: application/json' -X POST --data "{\"t\":$T,\"client\":\"shell\"}" "$REPORT"
-echo
+# One credential per line (one per server).
+tr ',; \r' '\n\n\n\n' < "$FILE" | while read -r TOKEN; do
+  case "$TOKEN" in rlp_*) ;; "") continue ;; *) echo "a credential in $FILE does not look right" >&2; continue ;; esac
+  T=$(( $(date +%%s) * 1000 ))
+  printf 'Authorization: Bearer %%s\n' "$TOKEN" | curl --noproxy '*' -sS --max-time 20 -H @- \
+    -H 'Content-Type: application/json' -X POST --data "{\"t\":$T,\"client\":\"shell\"}" "$REPORT"
+  echo
+done
 `
 
 const policyPS = `# Rosélune: reports this computer's address for one entry of a server's port policy - for Clash Verge
@@ -384,10 +413,11 @@ const policyPS = `# Rosélune: reports this computer's address for one entry of 
 $ErrorActionPreference = 'Stop'
 $Report = '%[1]s'
 $File = if ($env:ROSELUNE_CREDENTIAL_FILE) { $env:ROSELUNE_CREDENTIAL_FILE } else { Join-Path $env:APPDATA 'Roselune\entry-credential' }
-$Token = (Get-Content -LiteralPath $File -TotalCount 1).Trim()
-if (-not $Token.StartsWith('rlp_')) { throw "the credential in $File does not look right" }
-$Body = @{ t = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds(); client = 'powershell' } | ConvertTo-Json -Compress
-$Answer = Invoke-RestMethod -Method Post -Uri $Report -NoProxy -Headers @{ Authorization = "Bearer $Token" } ` + "`" + `
-  -ContentType 'application/json' -Body $Body -TimeoutSec 20 -SkipHttpErrorCheck
-$Answer.message
+# One credential per line (one per server).
+foreach ($Token in ((Get-Content -LiteralPath $File -Raw) -split '[\s,;]+' | Where-Object { $_ })) {
+  if (-not $Token.StartsWith('rlp_')) { Write-Warning "a credential in $File does not look right"; continue }
+  $Body = @{ t = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds(); client = 'powershell' } | ConvertTo-Json -Compress
+  $Answer = Invoke-RestMethod -Method Post -Uri $Report -NoProxy -Headers @{ Authorization = "Bearer $Token" } -ContentType 'application/json' -Body $Body -TimeoutSec 20 -SkipHttpErrorCheck
+  $Answer.message
+}
 `
