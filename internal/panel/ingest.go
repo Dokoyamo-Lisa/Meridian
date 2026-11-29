@@ -344,6 +344,7 @@ func sanitizeLive(lv *proto.Live) {
 	if len(lv.Online) > batchLimit {
 		lv.Online = lv.Online[:batchLimit]
 	}
+	sanitizePolicyLive(lv) // what listens, and the port policy in force (policy.go)
 	sanitizeRelayLive(lv)
 	// what the server holds and serves of the shared certificates: a few entries, short texts
 	if len(lv.Certs) > 256 {

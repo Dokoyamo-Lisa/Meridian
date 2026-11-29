@@ -1,5 +1,33 @@
 # Changelog
 
+## 1.5.6 - 2026-11-29
+
+A **port policy** for any server: po0's way of keeping a server closed to everyone but what you
+approve. Upgrade the panel (**Settings › Updates** - nobody is disconnected); agents follow by
+themselves, and a server can use it once its agent is 1.5.6. See [the port policy](docs/port-policy.md).
+
+- **What listens, reported**: each agent reports the ports its server serves - SSH, the protocols,
+  WireGuard, forwards and anything else - with the program, its unit, the address family and whether
+  it runs. They are candidates on the server's page: finding a port lets nobody in.
+- **Approve ports, choose who connects**: everyone, users' registered addresses and your entries, or
+  your entries only. While the policy is on, everything else is dropped without an answer, IPv4 and
+  IPv6. An approval is for the program serving the port now: a port another program takes, an SSH
+  server that moves and a service that stops are closed until you approve them again - checked every
+  few seconds on the server.
+- **Entries with their own credential** (`management-ssh`): bound to the ports you choose, one
+  server each. The credential is shown once and goes in the app's own settings - never in a link or
+  a downloaded file. Loon, Surge, Stash, Egern and Quantumult X report the device's address by
+  themselves when the network changes and on a schedule; Shadowrocket through Shortcuts; Clash Verge
+  Rev and other mihomo clients with a small script. A report replaces the entry's address of its
+  kind; the same report again changes nothing, a late one never brings an older address back.
+- **Applied means applied**: the page says *Applied* only once the server reports the very policy
+  the panel sends, and shows the reported and the active address of each entry and any error. A
+  policy the server cannot apply leaves the last one that worked in force.
+- **Safe to try and to undo**: turning it on starts a 10-minute trial the server ends by itself
+  unless you keep it; on the panel's own server, the panel stays reachable from where you are. After
+  a reboot, the server holds every new connection until its agent has checked its ports again.
+- Changes only from a signed-in browser; tokens can read the policy.
+
 ## 1.5.5 - 2026-11-28
 
 An IP allowlist for your servers' own ports, turned on server by server. Upgrade the panel

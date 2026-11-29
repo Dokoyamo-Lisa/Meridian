@@ -162,8 +162,11 @@ type Agent struct {
 	full      *proto.State
 	mergeErrs map[int][]string
 
-	// allowTimer applies the state again when the IP allowlist's trial ends (allowEnds; under mu)
+	// allowTimer applies the state again when the IP allowlist's or the port policy's trial ends
+	// (allowEnds; under mu)
 	allowTimer *time.Timer
+	// pol is the port policy: what listens, and what of the policy is in force (policy.go)
+	pol policyRun
 }
 
 // geoCache keeps the address list of the country rule, by hash, in memory and on disk (so the rule
@@ -203,7 +206,7 @@ func New(cfg *Config) (*Agent, error) {
 	a.protect = &protect.Engine{Root: "/", Dir: filepath.Join(DataDir, "protect"), Own: ownPath, Trusted: a.health.TrustedSSH}
 	a.restoreBaselines()
 	a.certs = &acme.Manager{Dir: filepath.Join(DataDir, "certs"), Directory: cfg.ACMEDirectory, CAFile: cfg.ACMECAFile,
-		Events: a.event, OnChange: a.reapply}
+		Events: a.event, OnChange: a.reapply, OnListen: a.acmeListens}
 	a.relay = newRelayServer(c.link.host)
 	cores.SetTransport(c.link) // the panel's mirror the way the panel's requests go (a relay, when there is one)
 	a.prep.notify = func() {
@@ -398,6 +401,7 @@ func (a *Agent) Run(ctx context.Context) error {
 	go a.health.Run(ctx)
 	go a.watchPublic(ctx)
 	go a.watchGuard(ctx)
+	go a.watchPorts(ctx) // what listens, for the port policy (policy.go)
 	a.reportLoop(ctx)
 	return nil
 }
@@ -568,7 +572,15 @@ func (a *Agent) apply(ctx context.Context, st *proto.State, fresh bool) {
 				spec.Geo = geoOf(geo)
 				err := a.nft.Apply(spec)
 				note("nftables", err)
-				a.allowEnds(full.Allow)
+				a.policyDone(spec.Policy != nil, err) // what of the port policy is in force (policy.go)
+				var until []int64
+				if full.Allow != nil {
+					until = append(until, full.Allow.Until)
+				}
+				if full.Policy != nil {
+					until = append(until, full.Policy.Until)
+				}
+				a.allowEnds(until...)
 				if err == nil {
 					a.setGeoActive(geo)
 				}
@@ -829,8 +841,8 @@ func (a *Agent) geoInForce() *geoCache {
 }
 
 // nftSpec derives the nftables table from the state.
-func (a *Agent) nftSpec(st *proto.State) nft.Spec {
-	spec := nft.Spec{Forwards: st.Forwards, Blocked: st.BlockedIPs, Speed: st.Speed}
+func (a *Agent) nftSpec(st *proto.State) (spec nft.Spec) {
+	spec = nft.Spec{Forwards: st.Forwards, Blocked: st.BlockedIPs, Speed: st.Speed}
 	// the Xray API and the Hysteria auth/stats endpoints listen on loopback without passwords:
 	// only root (the agent and the cores) may connect to them
 	spec.LocalOnly = append([]int{a.cfg.APIPort}, a.hy.LocalPorts()...)
@@ -893,7 +905,8 @@ func (a *Agent) nftSpec(st *proto.State) nft.Spec {
 			}
 		}
 	}
-	spec.Users = nft.UsersFrom(st.UserAllow) // services for registered users' addresses only (po0's way)
+	spec.Users = nft.UsersFrom(st.UserAllow)                // services for registered users' addresses only (po0's way)
+	defer func() { spec.Policy = a.policySpec(st, spec) }() // the port policy, once the services are known (policy.go)
 	running, noNew := a.solo.Running(solo.Wanted(st.Solo))
 	refused := map[int64][]string{}
 	for _, r := range st.Refuse {
@@ -957,20 +970,27 @@ func keepsCerts(st *proto.State) bool {
 	return false
 }
 
-// allowEnds applies the state again when the allowlist's trial is over, so it ends on time on the
-// server itself - also while the panel cannot be reached.
-func (a *Agent) allowEnds(h *proto.HostAllow) {
+// allowEnds applies the state again when the allowlist's or the port policy's trial is over (the
+// first of untils still to come), so it ends on time on the server itself - also while the panel
+// cannot be reached.
+func (a *Agent) allowEnds(untils ...int64) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if a.allowTimer != nil {
 		a.allowTimer.Stop()
 		a.allowTimer = nil
 	}
-	if h == nil || h.Until == 0 {
-		return
+	var next time.Duration
+	for _, u := range untils {
+		if u == 0 {
+			continue
+		}
+		if d := time.Until(time.Unix(u, 0)); d > 0 && (next == 0 || d < next) {
+			next = d
+		}
 	}
-	if d := time.Until(time.Unix(h.Until, 0)); d > 0 {
-		a.allowTimer = time.AfterFunc(d+time.Second, a.reapply)
+	if next > 0 {
+		a.allowTimer = time.AfterFunc(next+time.Second, a.reapply)
 	}
 }
 
@@ -1538,6 +1558,7 @@ func (a *Agent) report(ctx context.Context) {
 	caps.UpgradeSolo = true // upgrades mieru, Snell and AnyTLS on request (solo/)
 	caps.HostAllow = true   // keeps the server's own ports to the IP allowlist (nft allow_in)
 	caps.UserAllow = true   // lets only users' registered addresses reach its services (nft users)
+	caps.PortPolicy = true  // reports what listens and keeps the host to the port policy (policy.go)
 	addrs := sys.LocalAddrs()
 	// the host's name servers changed: the users' servers' account may ask the new ones (nft solo_out)
 	if a.resolvers != nil && !slices.Equal(a.resolvers, sys.Resolvers()) {
@@ -1558,6 +1579,7 @@ func (a *Agent) report(ctx context.Context) {
 	live.Guard = a.guard.status()          // the security mode (guard.go)
 	live.Setup = a.setup.status()          // the supervisor's setup script (setup.go)
 	live.Taken = a.takenFor(0)
+	live.Inventory, live.Policy = a.policyLive() // the port policy: the home panel's alone (policy.go)
 	// the counts: in flight until the panel has them; new ones at most every batchEvery
 	batch := a.out.pending()
 	if batch == nil && (reportEvery(st) >= batchEvery || time.Since(a.batchAt) >= batchEvery || len(events) > 0) {

@@ -320,8 +320,8 @@ func siteArea(path string) string {
 		return "status"
 	case path == "/api/login", path == "/api/logout", path == "/api/meta", strings.HasPrefix(path, "/api/tg/"):
 		return "signin"
-	case strings.HasPrefix(path, "/api/"), path == "/mcp":
-		return "admin"
+	case strings.HasPrefix(path, "/api/"), path == "/mcp", strings.HasPrefix(path, "/allow/"):
+		return "admin" // the port policy's entries are the supervisor's own (policy.go)
 	}
 	return "web"
 }
@@ -375,7 +375,7 @@ func (p *Panel) siteGate(next http.Handler) http.Handler {
 		}
 		if denied, cc := p.siteDenied(r, area); denied {
 			p.noteDenial(p.clientIP(r), cc, r.URL.Path)
-			if strings.HasPrefix(r.URL.Path, "/api/") || r.URL.Path == "/mcp" || strings.HasPrefix(r.URL.Path, "/s/") {
+			if strings.HasPrefix(r.URL.Path, "/api/") || r.URL.Path == "/mcp" || strings.HasPrefix(r.URL.Path, "/s/") || strings.HasPrefix(r.URL.Path, "/allow/") {
 				writeErr(w, errStatus(http.StatusForbidden, "not available in your region"))
 				return
 			}

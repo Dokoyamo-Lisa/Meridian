@@ -862,6 +862,31 @@ WHERE servers.guest = 0
   AND json_type(NULLIF(servers.allowlist, ''), '$.on') IS NULL
   AND (legacy.until = 0 OR legacy.until > unixepoch());
 `,
+	// 36 (1.5.6): the port policy (internal/panel/policy.go) - per server whether it is on and the ports
+	// the supervisor approved (JSON; '' = off, none), and the entries: each with the ports it may reach,
+	// its credential (hashed; shown once), and the addresses it last reported with the client's time of
+	// each report (milliseconds), so a late report never brings an older address back
+	`
+ALTER TABLE servers ADD COLUMN port_policy TEXT NOT NULL DEFAULT '';
+CREATE TABLE policy_entries (
+  id          INTEGER PRIMARY KEY,
+  server_id   INTEGER NOT NULL REFERENCES servers(id) ON DELETE CASCADE,
+  name        TEXT    NOT NULL,
+  ports       TEXT    NOT NULL DEFAULT '[]',
+  token_hash  TEXT    NOT NULL DEFAULT '',
+  token_hint  TEXT    NOT NULL DEFAULT '',
+  token_at    INTEGER NOT NULL DEFAULT 0,
+  addr4       TEXT    NOT NULL DEFAULT '',
+  t4          INTEGER NOT NULL DEFAULT 0,
+  addr6       TEXT    NOT NULL DEFAULT '',
+  t6          INTEGER NOT NULL DEFAULT 0,
+  reported_at INTEGER NOT NULL DEFAULT 0,
+  via         TEXT    NOT NULL DEFAULT '',
+  created_at  INTEGER NOT NULL,
+  UNIQUE (server_id, name)
+);
+CREATE INDEX policy_entries_token ON policy_entries(token_hash);
+`,
 }
 
 // NextID is an SQL expression for the id of a new row of nodes or subs: above every id the table

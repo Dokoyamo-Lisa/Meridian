@@ -52,6 +52,9 @@ type Manager struct {
 	HTTPAddr  string                        // challenge listener, ":80" when empty
 	Events    func(kind, level, msg string) // optional
 	OnChange  func()                        // called after a certificate was issued or renewed
+	// OnListen is told when the challenge listener opens and closes (the port policy lets Let's
+	// Encrypt in meanwhile)
+	OnListen func(port int, open bool)
 
 	mu    sync.Mutex
 	want  map[string]bool
@@ -286,6 +289,14 @@ func (m *Manager) obtain(ctx context.Context, domain string) error {
 	})}
 	go func() { _ = srv.Serve(ln) }()
 	defer srv.Close()
+	if m.OnListen != nil {
+		lport := port
+		if ta, ok := ln.Addr().(*net.TCPAddr); ok {
+			lport = ta.Port
+		}
+		m.OnListen(lport, true)
+		defer m.OnListen(lport, false)
+	}
 
 	for _, u := range order.AuthzURLs {
 		z, err := c.GetAuthorization(ctx, u)

@@ -164,6 +164,8 @@ func Uninstall(verbose bool) {
 	wg.New().Remove()
 	say("Removing firewall and forwarding rules")
 	nft.New().Remove()
+	systemHold{}.remove() // the port policy's hold at boot (policy.go)
+	_ = nft.ReleaseHold()
 	os.Remove("/etc/sysctl.d/99-meridian.conf")
 	os.RemoveAll(DataDir)
 	os.RemoveAll(RunDir)

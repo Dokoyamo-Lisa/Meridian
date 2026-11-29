@@ -283,6 +283,13 @@ full-access token you may only register an address when the human asks - `POST /
 address* (a server's page) cuts off every user of that server who registered no address - only the
 human turns it on, after telling their users.
 
+The **port policy** (agent 1.5.6, `docs/port-policy.md`) drops every new connection to a server except
+to the ports the human approved, from whom each takes. You may read it (`GET /api/servers/{id}/policy`:
+what listens, the approvals, the entries, whether the agent applied it) and tell the human which ports
+look missing - but approving ports, entries, credentials and turning it on or off are theirs, in a
+signed-in browser; never suggest working around it. If a server seems unreachable after it was turned
+on, point them to *Turn it off* on the server page, or the console commands in that document.
+
 ## 6. More protocols (optional)
 
 The defaults from 5a suit most people. To add another, first ask the panel whether it works:
