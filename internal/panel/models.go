@@ -76,7 +76,7 @@ type Settings struct {
 	NetRetention int  `json:"net_retention" doc:"Days to keep the network monitor's history: traffic per minute, per remote address, service and program (1-400, default 30)"`
 	NetNames     bool `json:"net_names" doc:"Look up the names of the addresses servers talk to (reverse DNS, through each server's own resolver)"`
 	NetPrograms  bool `json:"net_programs" doc:"Find which program on the server owns each connection"`
-	NetFlows     int  `json:"net_flows" doc:"The most connections one live report carries, the busiest first (100-5000, default 500); what the rest carried is counted together"`
+	NetFlows     int  `json:"net_flows" doc:"The most connections one live report carries, the busiest first (100-5000, default 200); what the rest carried is counted together"`
 }
 
 func defaultSettings() Settings {
@@ -86,7 +86,7 @@ func defaultSettings() Settings {
 		ConnLog:          true,
 		DestLog:          true,
 		LogRetention:     30,
-		NetMonitor:       true,
+		NetMonitor:       false, // packet capture is for when it is wanted: it costs the servers and the panel
 		NetRetention:     30,
 		NetNames:         true,
 		NetPrograms:      true,

@@ -1,10 +1,11 @@
-import { useEffect, useMemo, useState } from 'preact/hooks'
-import { Client, CountMode, DayTraffic, DestRow, Endpoint, PanelEvent, IPRow, Server, User, bytes, size, date, dateTime, del, get, patch, pct, post, NodeLimit } from '../api'
+import { useMemo, useState } from 'preact/hooks'
+import { Client, CountMode, DayTraffic, Endpoint, PanelEvent, IPRow, Server, User, bytes, size, date, dateTime, del, get, patch, pct, post, NodeLimit } from '../api'
 import { t, tCount } from '../i18n.ts'
 import { Icon } from '../icons'
 import { navigate, setQuery, useLocation } from '../router'
-import { Ago, Code, CopyButton, Crumb, Empty, ErrorBox, Loading, Menu, Meter, Modal, PageHead, QR, Search, Seg, StackChart, Tabs, ask, copyText, run, toast, toastError, topSeries, useAsync, usePoll } from '../ui'
-import { BlockIPModal, DestTable, EventList, IPTable, Where } from './Monitor'
+import { Ago, Code, CopyButton, Crumb, Empty, ErrorBox, Loading, Menu, Meter, Modal, PageHead, QR, Seg, StackChart, Tabs, ask, copyText, run, toast, toastError, topSeries, useAsync, usePoll } from '../ui'
+import { BlockIPModal, EventList, IPTable, Where } from './Monitor'
+import { SitesView } from './Sites'
 import { NewUsers, UserForm, UserStatus } from './Users'
 import { ApplyPlan, countName } from './Plans'
 import { userURL } from '../session'
@@ -435,7 +436,7 @@ export function UserPage(props: { id: number }) {
         tabs={[
           ['online', t('Online now'), sub.online_ips || 0], // devices, one per address - as the KPI and the IP limit count
           ['ips', t('IP history')],
-          ['dests', t('Destinations')],
+          ['dests', t('Visited sites')],
           ['traffic', t('Traffic')],
           ['endpoints', t('Endpoints'), res.data.endpoints.length],
           ['forwarding', t('Port forwarding')],
@@ -590,25 +591,9 @@ function SubIPs(props: { sub: User }) {
   )
 }
 
+// SubDests: the sites this user visits, most often first; their raw names and ports one click away.
 function SubDests(props: { sub: User }) {
-  const [days, setDays] = useState(7)
-  const [q, setQ] = useState('')
-  const [debounced, setDebounced] = useState('')
-  useEffect(() => {
-    const timer = window.setTimeout(() => setDebounced(q.trim()), 300)
-    return () => window.clearTimeout(timer)
-  }, [q])
-  const d = useAsync(() => get<DestRow[]>(`/api/users/${props.sub.id}/dests?days=${days}&q=${encodeURIComponent(debounced)}`), [days, debounced])
-  return (
-    <>
-      <div class="row wrap" style="margin-bottom:12px">
-        <Seg value={days} onChange={setDays} options={[[1, t('Today')], [7, t('7 days')], [30, t('30 days')]]} label={t('Period')} />
-        <span class="grow" />
-        <Search value={q} onInput={setQ} placeholder={t('Domain or IP')} />
-      </div>
-      {!d.data ? d.error ? <ErrorBox error={d.error} retry={d.reload} /> : <Loading /> : d.data.length === 0 ? <Empty title={t('No destinations recorded')} /> : <DestTable rows={d.data} />}
-    </>
-  )
+  return <SitesView servers={[]} user={props.sub.id} />
 }
 
 type TrafficSplit = 'protocol' | 'server' | 'direction'

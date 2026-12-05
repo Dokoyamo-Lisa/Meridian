@@ -85,7 +85,11 @@ type Flow struct {
 	ICMP    uint8  // the last ICMP type seen
 	Program string // the program on the host that owns the socket (set by whoever takes)
 	Name    string // the other side's name (set by whoever takes)
-	dirty   bool
+	// what of Program and Name a report last carried, and when (Unix milliseconds; set by whoever
+	// takes): they go again only when they change, and now and then, not with every report
+	LabelSent string
+	LabelAt   int64
+	dirty     bool
 }
 
 // Closed says whether a TCP connection ended (FIN or RST seen).

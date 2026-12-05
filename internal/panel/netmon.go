@@ -291,6 +291,9 @@ func (n *monStore) put(id int64, lv *proto.NetLive, at time.Time) {
 	}
 	keep := *lv
 	keep.Series, keep.Flows = nil, nil
+	if keep.Ifaces == nil { // agents send them when they change (1.6.4)
+		keep.Ifaces = s.live.Ifaces
+	}
 	s.live = keep
 }
 

@@ -587,6 +587,7 @@ func (p *Panel) applyBatchNotes(tx *sql.Tx, srv *Server, b *proto.Batch, set Set
 	}
 
 	if set.DestLog {
+		hour := int64(1) << p.localHour(time.Unix(ts, 0)) // the hour of the day it was reached in (site.go)
 		for _, d := range b.Dests {
 			if !subOK[d.Sub] || d.Host == "" || d.Port < 0 || d.Port > 65535 || d.Conns < 0 || d.Bytes < 0 {
 				continue
@@ -605,13 +606,15 @@ func (p *Panel) applyBatchNotes(tx *sql.Tx, srv *Server, b *proto.Batch, set Set
 			if !nodeOK[node] {
 				node = 0
 			}
-			if _, err := tx.Exec(`INSERT INTO dest_log (day, sub_id, server_id, host, port, network, conns, bytes, last_seen, node_id, ip, names)
-				VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(day, sub_id, server_id, host, port, network) DO UPDATE SET
+			host := truncate(strings.ToLower(d.Host), 253)
+			if _, err := tx.Exec(`INSERT INTO dest_log (day, sub_id, server_id, host, port, network, conns, bytes, last_seen, node_id, ip, names, site, hours_mask)
+				VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(day, sub_id, server_id, host, port, network) DO UPDATE SET
 				conns = conns + excluded.conns, bytes = bytes + excluded.bytes, last_seen = MAX(last_seen, excluded.last_seen),
 				node_id = excluded.node_id, ip = CASE WHEN excluded.ip != '' THEN excluded.ip ELSE ip END,
-				names = CASE WHEN excluded.names != '' THEN excluded.names ELSE names END`,
-				day, d.Sub, srv.ID, truncate(strings.ToLower(d.Host), 253), d.Port, nw, d.Conns, d.Bytes, d.Last, node, ip,
-				truncate(cleanName(d.Names, 500), 500)); err != nil {
+				names = CASE WHEN excluded.names != '' THEN excluded.names ELSE names END,
+				site = excluded.site, hours_mask = hours_mask | excluded.hours_mask`,
+				day, d.Sub, srv.ID, host, d.Port, nw, d.Conns, d.Bytes, d.Last, node, ip,
+				truncate(cleanName(d.Names, 500), 500), truncate(siteOf(host), 253), hour); err != nil {
 				return err
 			}
 		}

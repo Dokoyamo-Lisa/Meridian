@@ -860,3 +860,15 @@ label.btn.disabled { opacity: .55; pointer-events: none; }
 
 /* the overview's alerts scroll inside their panel: a bad day must not push everything else away */
 .alerts-box { max-height: 300px; overflow: auto; scrollbar-width: thin; }
+
+/* often visited sites (pages/Sites.tsx): a row opens in place to its names and its people */
+.inline-check { display: inline-flex; align-items: center; gap: 7px; font-size: 13px; color: var(--ink-2); cursor: pointer; }
+.inline-check input { width: 15px; height: 15px; margin: 0; accent-color: var(--accent); }
+.t.sites .site-name { font-weight: 500; color: var(--ink); }
+.site-chev { display: inline-flex; color: var(--ink-3); transform: rotate(-90deg); transition: transform .2s var(--ease-out); }
+.site-chev.open { transform: none; }
+.t tr.site-more > td { background: color-mix(in srgb, var(--ink) 3%, transparent); padding-top: 4px; padding-bottom: 16px; }
+.site-detail { display: grid; gap: 22px; padding-left: 22px; }
+.site-detail.two { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
+.site-h { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-3); margin-bottom: 8px; }
+@media (max-width: 760px) { .site-detail.two { grid-template-columns: minmax(0, 1fr); } .site-detail { padding-left: 0; } }

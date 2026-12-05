@@ -1033,11 +1033,21 @@ func daysParam(r *http.Request, def, maxDays int) int {
 }
 
 func (p *Panel) dayKey(t time.Time) string {
+	return t.In(p.location()).Format("2006-01-02")
+}
+
+// localHour is the hour of the day (0-23) in the panel's time zone.
+func (p *Panel) localHour(t time.Time) int {
+	return t.In(p.location()).Hour()
+}
+
+// location is the panel's time zone (Settings), UTC when it cannot be read.
+func (p *Panel) location() *time.Location {
 	loc, err := time.LoadLocation(p.settings().Timezone)
 	if err != nil {
 		loc = time.UTC
 	}
-	return t.In(loc).Format("2006-01-02")
+	return loc
 }
 
 type ipRow struct {

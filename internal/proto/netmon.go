@@ -17,7 +17,7 @@ type NetMonSettings struct {
 	// Ifaces: the interfaces to watch by name; empty = the ones with a route to the Internet
 	Ifaces []string  `json:"ifaces,omitempty"`
 	Filter NetFilter `json:"filter"`
-	// Flows: the most connections one live report carries (default 500, at most 5000)
+	// Flows: the most connections one live report carries (default 200, at most 5000)
 	Flows int `json:"flows,omitempty"`
 	// Names: look up the names of the addresses the server talks to (reverse DNS, through the server's
 	// own resolver)
@@ -38,7 +38,7 @@ type NetFilter struct {
 // Limits the panel and the agent both hold the network monitor to.
 const (
 	NetMaxFlows       = 5000
-	NetDefaultFlows   = 500
+	NetDefaultFlows   = 200
 	NetMaxIfaces      = 16
 	NetMaxHosts       = 1000      // remote addresses per batch (the rest in NetBatch.Rest)
 	NetCaptureSecs    = 600       // longest recording

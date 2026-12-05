@@ -127,6 +127,7 @@ type Agent struct {
 	lastHello   time.Time
 	rateAt      time.Time            // the last report's speeds were measured up to then (rates.go)
 	batchAt     time.Time            // when the last batch of counts went
+	netAt       time.Time            // when the network monitor's counts last went into the outbox
 	rateWins    map[int]*rateWindow  // the last reports' counts behind the speeds, per panel (0: the home panel)
 	limitWarned time.Time            // when a speed limit failure was last logged (limits.go)
 	sharedTold  map[string]time.Time // speed limits left off an address another user shares, when last told (limits.go)
@@ -1403,6 +1404,9 @@ func (a *Agent) rateWin(slot int) *rateWindow {
 // times a minute however fast the live view is.
 const batchEvery = 5 * time.Second
 
+// netBatchEvery: how often the network monitor's counts join the outbox (see report).
+const netBatchEvery = time.Minute
+
 func (a *Agent) reportLoop(ctx context.Context) {
 	a.sampler.Sample()
 	interval := func() time.Duration { return reportEvery(a.current()) }
@@ -1410,6 +1414,9 @@ func (a *Agent) reportLoop(ctx context.Context) {
 	for {
 		select {
 		case <-ctx.Done():
+			if runtimeOK() {
+				a.out.addNet(a.net.TakeBatch()) // kept with the rest, sent when the agent is back
+			}
 			a.out.flush()
 			return
 		case <-timer.C:
@@ -1620,8 +1627,11 @@ func (a *Agent) report(ctx context.Context) {
 	geoDrops := a.nft.TakeGeoDrops()
 	a.out.add(traffic, fwds, ips, dests, proto.NICDelta{RX: rx, TX: tx}, events, geoDrops, &Baselines{Boot: a.boot,
 		WG: a.wg.Baseline(), NFT: a.nft.Baseline(), Xray: a.xray.LogPos(), Hy: a.hy.LogPos()})
-	if runtimeOK() {
-		a.out.addNet(a.net.TakeBatch()) // what the network monitor counted, counted once like traffic
+	// what the network monitor counted, counted once like traffic - once a minute: its history is kept
+	// per minute, and fewer, larger batches cost the panel less than one every few seconds
+	if runtimeOK() && time.Since(a.netAt) >= netBatchEvery {
+		a.out.addNet(a.net.TakeBatch())
+		a.netAt = time.Now()
 	}
 	a.mu.Lock()
 	mergeErrs := a.mergeErrs

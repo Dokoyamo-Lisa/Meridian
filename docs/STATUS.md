@@ -2,6 +2,20 @@
 
 Last updated 2026-12-05 (version 1.6.1).
 
+## Tested for often visited sites (1.6.4, not released)
+
+- **Folding** (`TestSiteOf`): YouTube's, X's, GitHub's and ChatGPT's own names into their sites,
+  two-level public suffixes (bbc.co.uk, example.com.cn, example.co.jp), addresses (IPv4, IPv6,
+  mapped), a single label; background names matched on the host (time.nist.gov yes, time.com no).
+- **Ranking** (`TestDestSites`): older rows named by the backfill; a site visited at three hours ranks
+  above a burst of 80 connections in one hour, and below it by connections; background names and
+  addresses hidden by default and listed when asked; one user's sites; one site's names; a bad sort
+  and a signed-out caller refused.
+- **In the browser** (a local test panel with made-up reports, never production): the tab, a row's
+  names and people, the sort orders, old links, a user's page, Simplified Chinese on a phone, the
+  empty and no-match states; Network › Now with domains and networks and no table wider than its
+  column.
+
 ## Tested for the network monitor (1.6.3)
 
 - **Packets and connections** (`internal/netmon`): IPv4 TCP, IPv6 UDP cut short, a VLAN-tagged

@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Rosélune API",
-    "version": "1.6.3",
+    "version": "1.6.4",
     "description": "Everything the web panel does, as JSON over HTTP. Authenticate with an API token (Authorization: Bearer mrd_...) or the supervisor's browser session. Users who sign in to their own page reach only the User page operations. Errors are {\"error\": \"...\"} with a 4xx/5xx status."
   },
   "tags": [
@@ -1063,6 +1063,14 @@
             "schema": {
               "type": "integer"
             }
+          },
+          {
+            "description": "Only the names of this site (as /api/dests/sites lists it)",
+            "in": "query",
+            "name": "site",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -1074,6 +1082,96 @@
                     "$ref": "#/components/schemas/Destination"
                   },
                   "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        }
+      }
+    },
+    "/api/dests/sites": {
+      "get": {
+        "tags": [
+          "Monitoring"
+        ],
+        "summary": "Often visited sites",
+        "description": "The websites users reached, each with every name it loads from folded in (www.youtube.com, i.ytimg.com and googlevideo.com are youtube.com), most often first: on the most days, then at the most hours of those days, then by connections - one page load opens many connections at once, a site visited every day lights up many hours. At most 300. Background names (connectivity checks, clocks, certificate checks, encrypted DNS, push channels) and plain addresses are left out unless asked for.",
+        "operationId": "getDestsSites",
+        "parameters": [
+          {
+            "description": "How many days back",
+            "in": "query",
+            "name": "days",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Search text",
+            "in": "query",
+            "name": "q",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only this server",
+            "in": "query",
+            "name": "server",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Only this user",
+            "in": "query",
+            "name": "user",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "description": "freq (default) | conns | users | last",
+            "in": "query",
+            "name": "sort",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "0 to list addresses without a name too (default 1)",
+            "in": "query",
+            "name": "hide_ip",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "description": "0 to list background names too (default 1)",
+            "in": "query",
+            "name": "hide_noise",
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SiteList"
                 }
               }
             },
@@ -1323,6 +1421,7 @@
             "name": "by",
             "schema": {
               "enum": [
+                "domains",
                 "hosts",
                 "countries",
                 "asns",
@@ -11929,6 +12028,97 @@
           }
         }
       },
+      "SiteList": {
+        "type": "object",
+        "properties": {
+          "days": {
+            "description": "The days the list covers",
+            "type": "integer"
+          },
+          "sites": {
+            "items": {
+              "$ref": "#/components/schemas/Site"
+            },
+            "type": "array"
+          },
+          "more": {
+            "description": "There were more sites than the list holds",
+            "type": "boolean"
+          }
+        }
+      },
+      "Site": {
+        "type": "object",
+        "properties": {
+          "site": {
+            "description": "The website: its registrable domain, with the names it loads from folded in (i.ytimg.com counts for youtube.com); an address when the destination had no name",
+            "type": "string"
+          },
+          "ip": {
+            "description": "The site is an address - the connection had no name",
+            "type": "boolean"
+          },
+          "active_days": {
+            "description": "Days it was reached on",
+            "type": "integer"
+          },
+          "active_hours": {
+            "description": "Hours of those days it was reached in, added up (at most 24 a day)",
+            "type": "integer"
+          },
+          "conns": {
+            "description": "Connections to it, every name, port and protocol together",
+            "format": "int64",
+            "type": "integer"
+          },
+          "bytes": {
+            "description": "Bytes, where measured (WireGuard)",
+            "format": "int64",
+            "type": "integer"
+          },
+          "subdomain_count": {
+            "description": "Different names of the site reached",
+            "type": "integer"
+          },
+          "users": {
+            "description": "Who reached it, most often first",
+            "items": {
+              "$ref": "#/components/schemas/SiteUser"
+            },
+            "type": "array"
+          },
+          "last": {
+            "format": "int64",
+            "type": "integer"
+          }
+        }
+      },
+      "SiteUser": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "conns": {
+            "description": "Connections this user made to the site",
+            "format": "int64",
+            "type": "integer"
+          },
+          "days": {
+            "description": "Days this user reached it on",
+            "type": "integer"
+          },
+          "hours": {
+            "description": "Hours of those days this user reached it in",
+            "type": "integer"
+          },
+          "last": {
+            "format": "int64",
+            "type": "integer"
+          }
+        }
+      },
       "NetOverview": {
         "type": "object",
         "properties": {
@@ -11952,6 +12142,20 @@
               }
             ],
             "description": "What the series holds"
+          },
+          "domains": {
+            "description": "The busiest sites by name (reverse DNS, folded like often visited sites: key the site, label one of its names)",
+            "items": {
+              "$ref": "#/components/schemas/NetUse"
+            },
+            "type": "array"
+          },
+          "asns": {
+            "description": "The busiest networks: key the autonomous system number (0 unknown), label its owner",
+            "items": {
+              "$ref": "#/components/schemas/NetUse"
+            },
+            "type": "array"
           },
           "hosts": {
             "description": "The busiest remote addresses of the connections in the live view",
@@ -20553,7 +20757,7 @@
             "type": "boolean"
           },
           "net_flows": {
-            "description": "The most connections one live report carries, the busiest first (100-5000, default 500); what the rest carried is counted together",
+            "description": "The most connections one live report carries, the busiest first (100-5000, default 200); what the rest carried is counted together",
             "type": "integer"
           }
         }

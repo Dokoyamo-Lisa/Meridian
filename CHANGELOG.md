@@ -1,5 +1,32 @@
 # Changelog
 
+## 1.6.4 - 2026-12-05
+
+**Monitor opens on the sites people visit.** What users reached, folded into websites and ranked by how
+often - the packet-level tools move to the end and are off until you turn them on.
+
+- **Monitor › Visited sites** (the new first tab; also on each user's page): every name a site loads
+  from counts for the site - www.youtube.com, i.ytimg.com and rr3---sn-x.googlevideo.com are
+  youtube.com, pbs.twimg.com is x.com, raw.githubusercontent.com is github.com; bbc.co.uk and
+  example.com.cn stay whole. Sites are ranked by **how often**: on how many days and at how many hours
+  of those days they were visited, then by connections - one page that opens 80 connections at once
+  no longer outranks a site visited every day. Sort by connections, people or the latest visit
+  instead; filter by period, user, server or text. Connectivity checks, clocks, certificate checks,
+  encrypted DNS and push channels, and addresses without a name, are hidden unless you ask for them.
+  A row opens to the site's names and ports and to each person's days, hours and share; a person's
+  name filters the list to them. **Names and ports** keeps the detailed list.
+- **Network monitor**: off by default for new panels, and last on the page (Network, Alerts,
+  Recordings), with a note that says how to turn it on. Network › Now shows **domains** and
+  **networks (AS)** - who the other side is - instead of the hosts, services, servers and protocols
+  tables; connections lead with the name and show the network's owner and number; history groups by
+  domain, network, country or program. A server's monitor settings are by the traffic chart.
+- **Lighter reporting**: agents send the network monitor's history once a minute instead of every few
+  seconds, a connection's program and name only when they are new (and every 5 minutes), the
+  interfaces only when they change, and 200 connections per report by default instead of 500.
+- API: `GET /api/dests/sites`, `GET /api/dests?site=`, `GET /api/net/history?by=domains`, `domains`
+  and `asns` in `GET /api/net/overview`; MCP tool `top_sites`. Old Monitor links (`?tab=dests`,
+  `?tab=users&view=dests`, `?tab=network` ...) still land in the right place.
+
 ## 1.6.3 - 2026-12-05
 
 A **network monitor** on every server: what crosses its network, connection by connection, read from

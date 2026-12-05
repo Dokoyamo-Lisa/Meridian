@@ -375,6 +375,10 @@ func (p *Panel) apiDests(w http.ResponseWriter, r *http.Request, a *Account) err
 		where += " AND host LIKE ?"
 		args = append(args, "%"+q+"%")
 	}
+	if s := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("site"))); s != "" { // one site's names (sites.go)
+		where += " AND " + siteCol + " = ?"
+		args = append(args, s)
+	}
 	rows, err := p.destinations(r.Context(), where, args, 500)
 	if err != nil {
 		return err

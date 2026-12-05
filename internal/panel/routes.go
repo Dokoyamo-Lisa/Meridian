@@ -52,6 +52,7 @@ func (p *Panel) Handler() http.Handler {
 	handle("GET /api/live/speed", p.authed(p.sharedGET(p.apiLiveSpeed)))
 	handle("GET /api/ips", p.authed(p.apiIPs))
 	handle("GET /api/dests", p.authed(p.apiDests))
+	handle("GET /api/dests/sites", p.authed(p.apiDestSites))
 	handle("GET /api/events", p.authed(p.apiEvents))
 	// the network monitor (netmon.go, api_netmon.go, netmon_capture.go)
 	handle("GET /api/net/overview", p.authed(p.apiNetOverview))

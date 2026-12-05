@@ -1025,7 +1025,7 @@ ALTER TABLE dest_log ADD COLUMN node_id INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE dest_log ADD COLUMN ip TEXT NOT NULL DEFAULT '';
 ALTER TABLE dest_log ADD COLUMN names TEXT NOT NULL DEFAULT '';
 `,
-	// 1.7: the network monitor (netmon.go) - traffic per minute, per remote address, service and program
+	// 1.6.3: the network monitor (netmon.go) - traffic per minute, per remote address, service and program
 	// as the servers' agents count it from packet headers; blocklists, favourites, alert rules,
 	// recordings (PCAP files) and imported PCAP files
 	`
@@ -1131,6 +1131,17 @@ CREATE TABLE net_imports (
   packets    INTEGER NOT NULL DEFAULT 0,
   flows      INTEGER NOT NULL DEFAULT 0
 );
+`,
+	// 1.6.4: often visited sites (internal/panel/site.go, sites.go) - the website a destination belongs
+	// to (its registrable domain, folded with the names the site loads from; an address stays itself;
+	// filled in by the panel for older rows) and the hours of the day (panel time zone) it was reached
+	// in, bit 0 = 00:00-00:59 - visits on many days and at many hours tell "often" apart from "many
+	// connections at once"
+	`
+ALTER TABLE dest_log ADD COLUMN site TEXT NOT NULL DEFAULT '';
+ALTER TABLE dest_log ADD COLUMN hours_mask INTEGER NOT NULL DEFAULT 0;
+CREATE INDEX dest_log_day_site ON dest_log(day, site);
+CREATE INDEX dest_log_sub_day_site ON dest_log(sub_id, day, site);
 `,
 }
 

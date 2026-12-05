@@ -84,7 +84,10 @@ Add servers, give each person a link, and see everything that happens - for a te
 ### See what happens
 
 - **A status page,** as your front page, on its own domain, or private: availability, load, bandwidth and charts over 30 days, with a live globe. Never users, prices or IP addresses unless you say so.
-- **A network monitor** on every server: each connection with its program, service, country and network, live and over 30 days; alert rules, blocklists and favourites; packet-header recordings as PCAP files, and your own PCAP files read the same way.
+- **Often visited sites** per user and for everyone: destinations folded into websites
+  (i.ytimg.com and googlevideo.com are YouTube) and ranked by on how many days and at how many hours
+  they were visited, not by connections - background checks and bare addresses left out.
+- **A network monitor** on every server (off until you turn it on): each connection with its program, service, country and network, live and over 30 days; alert rules, blocklists and favourites; packet-header recordings as PCAP files, and your own PCAP files read the same way.
 - **Network profiles:** BGP routes, ASN, usage, an IP score and a look at the /24 around each server, with the address itself masked and never sent to anyone.
 - **Break-in checks:** every few minutes each agent looks for crypto-miners, unknown ports, accounts and SSH keys, password guessing and changed system files. Each finding has a button that says what it does; nothing runs until you press it and confirm.
 

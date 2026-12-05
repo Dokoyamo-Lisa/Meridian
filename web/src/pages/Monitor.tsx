@@ -10,6 +10,7 @@ import { HealthTab } from './Health'
 import { PingTab } from './Ping'
 import { LiveGraph, LiveRow } from './LiveGraph'
 import { AlertsTab, NetworkTab, RecordingsTab } from './Network'
+import { SitesView } from './Sites'
 
 // ---------------------------------------------------------------- shared pieces
 
@@ -117,49 +118,55 @@ export function BlockIPModal(props: { ip?: string; onClose: () => void; onSaved?
 
 // ---------------------------------------------------------------- page
 
-// Seven tabs: what crosses the servers' networks (Network: now, connections, history - read from
-// packet headers), the people on them (Users: live, addresses, destinations, blocked), the network
-// alerts (rules, blocklists, favourites), Recordings (PCAP), Events, Health and Ping. Old links
-// (?tab=live, speed, history, ips, dests, blocks) land where those went.
-type Tab = 'network' | 'users' | 'alerts' | 'recordings' | 'events' | 'health' | 'ping'
-type View = 'live' | 'ips' | 'dests' | 'blocks'
+// What people do first: the sites users visit (the default), the people on the servers (Users: online,
+// addresses, blocked), Events, Health and Ping. The packet-level tools come last - Network (now,
+// connections, history, read from packet headers), its Alerts and Recordings - and are off until the
+// supervisor turns the network monitor on. Old links (?tab=live, speed, history, ips, dests, blocks,
+// network) land where those went.
+type Tab = 'sites' | 'users' | 'events' | 'health' | 'ping' | 'network' | 'alerts' | 'recordings'
+type View = 'live' | 'ips' | 'blocks'
 
-const oldTabs: Record<string, View> = { live: 'live', speed: 'live', history: 'ips', ips: 'ips', dests: 'dests', blocks: 'blocks' }
+const oldTabs: Record<string, View> = { live: 'live', speed: 'live', history: 'ips', ips: 'ips', blocks: 'blocks' }
+const tabNames: Tab[] = ['sites', 'users', 'events', 'health', 'ping', 'network', 'alerts', 'recordings']
 
 export function Monitor() {
   const loc = useLocation()
-  const raw = loc.query.get('tab') || 'network'
+  const raw = loc.query.get('tab') || 'sites'
+  const qview = loc.query.get('view')
   const old = oldTabs[raw]
-  const tab = (old ? 'users' : raw) as Tab
-  // an old ?tab=history keeps its ?view=dests; ?tab=dests becomes the users' destinations
-  const view = (raw === 'history' ? loc.query.get('view') || 'ips' : old || loc.query.get('view') || 'live') as View
+  // destinations moved to Sites: ?tab=dests, and ?tab=users or ?tab=history with ?view=dests
+  const dests = raw === 'dests' || (qview === 'dests' && (raw === 'users' || raw === 'history'))
+  const tab: Tab = dests ? 'sites' : old ? 'users' : tabNames.includes(raw as Tab) ? (raw as Tab) : 'sites'
+  const view = (raw === 'history' ? qview || 'ips' : old || qview || 'live') as View
   const subs = useAsync(() => get<User[]>('/api/users'))
   const servers = useAsync(() => get<Server[]>('/api/servers'))
   const subName = useMemo(() => new Map((subs.data || []).map((s) => [s.id, s])), [subs.data])
   const srvName = useMemo(() => new Map((servers.data || []).map((s) => [s.id, s.name])), [servers.data])
   const go = (next: Tab, v?: View) => {
     const q = new URLSearchParams()
-    if (next !== 'network') q.set('tab', next)
+    if (next !== 'sites') q.set('tab', next)
     if (v && v !== 'live') q.set('view', v)
     const s = q.toString()
     navigate(location.pathname + (s ? `?${s}` : ''), { replace: true })
   }
   return (
     <>
-      <PageHead title={t('Monitor')} sub={t('What crosses the servers’ networks, who is on them, what they reached, and how the servers are.')} />
+      <PageHead title={t('Monitor')} sub={t('The sites people visit, who is online, and how the servers are.')} />
       <Tabs<Tab>
         value={tab}
         onChange={(next) => go(next)}
         tabs={[
-          ['network', t('Network')],
+          ['sites', t('Visited sites')],
           ['users', t('Users')],
-          ['alerts', t('Alerts')],
-          ['recordings', t('Recordings')],
           ['events', t('Events')],
           ['health', t('Health')],
           ['ping', t('Ping')],
+          ['network', t('Network')],
+          ['alerts', t('Alerts')],
+          ['recordings', t('Recordings')],
         ]}
       />
+      {tab === 'sites' && <SitesView subs={subs.data || []} servers={servers.data || []} />}
       {tab === 'network' && <NetworkTab servers={servers.data || []} />}
       {tab === 'users' && (
         <>
@@ -170,7 +177,6 @@ export function Monitor() {
               options={[
                 ['live', t('Online now')],
                 ['ips', t('Addresses')],
-                ['dests', t('Destinations')],
                 ['blocks', t('Blocked')],
               ]}
               label={t('Show')}
@@ -178,7 +184,6 @@ export function Monitor() {
           </div>
           {view === 'live' && <LiveTab servers={servers.data || []} />}
           {view === 'ips' && <IPsTab subName={subName} srvName={srvName} servers={servers.data || []} />}
-          {view === 'dests' && <DestsTab subName={subName} subs={subs.data || []} servers={servers.data || []} />}
           {view === 'blocks' && <BlocksTab />}
         </>
       )}
@@ -580,55 +585,6 @@ export function DestTable(props: { rows: DestRow[]; subName?: Map<number, User>;
         </tbody>
       </table>
     </div>
-  )
-}
-
-function DestsTab(props: { subName: Map<number, User>; subs: User[]; servers: Server[] }) {
-  const [days, setDays] = useState(1)
-  const [q, setQ] = useState('')
-  const [debounced, setDebounced] = useState('')
-  const [sub, setSub] = useState(0)
-  const [server, setServer] = useState(0)
-  useEffect(() => {
-    const timer = window.setTimeout(() => setDebounced(q.trim()), 300)
-    return () => window.clearTimeout(timer)
-  }, [q])
-  const dests = useAsync(
-    () => get<DestRow[]>(`/api/dests?days=${days}&q=${encodeURIComponent(debounced)}${sub ? `&user=${sub}` : ''}${server ? `&server=${server}` : ''}`),
-    [days, debounced, sub, server],
-  )
-  return (
-    <>
-      <div class="row wrap" style="margin-bottom:12px">
-        <Seg value={days} onChange={setDays} options={[[1, t('Today')], [7, t('7 days')], [30, t('30 days')]]} label={t('Period')} />
-        <select class="input" style="width:auto" value={sub} onChange={(e) => setSub(Number(e.currentTarget.value))} aria-label={t('User')}>
-          <option value={0}>{t('All users')}</option>
-          {props.subs.map((s) => (
-            <option value={s.id}>{s.name}</option>
-          ))}
-        </select>
-        {props.servers.length > 1 && (
-          <select class="input" style="width:auto" value={server} onChange={(e) => setServer(Number(e.currentTarget.value))} aria-label={t('Server')}>
-            <option value={0}>{t('All servers')}</option>
-            {props.servers.map((s) => (
-              <option value={s.id}>{s.name}</option>
-            ))}
-          </select>
-        )}
-        <span class="grow" />
-        <Search value={q} onInput={setQ} placeholder={t('Domain or IP')} />
-      </div>
-      {dests.error && <ErrorBox error={dests.error} retry={dests.reload} />}
-      {!dests.data ? (
-        <Loading />
-      ) : dests.data.length === 0 ? (
-        <Empty title={t('No destinations recorded')}>
-          {t('Destination logging can be turned off in Settings; WireGuard needs “Log the names devices look up” to show names.')}
-        </Empty>
-      ) : (
-        <DestTable rows={dests.data} subName={props.subName} showSubs={!sub} />
-      )}
-    </>
   )
 }
 

@@ -73,6 +73,8 @@ export interface NetOverview {
   servers: NetServerState[]
   series: NetPoint[]
   total: NetCounts
+  domains: NetUse[]
+  asns: NetUse[]
   hosts: NetUse[]
   services: NetUse[]
   programs: NetUse[]
@@ -225,7 +227,8 @@ const scopeLabel = (s: string) =>
 const kindLabel = (k: string) => ({ host: t('Address'), service: t('Service'), program: t('Program') })[k as 'host'] || k
 
 // UseTable: a ranked list - hosts, services, programs, countries - with a bar for its share.
-function UseTable(props: { rows: NetUse[]; keyTitle: string; render?: (u: NetUse) => preact.ComponentChildren; limit?: number; onPick?: (u: NetUse) => void }) {
+// compact: for a narrow column - without the connections
+function UseTable(props: { rows: NetUse[]; keyTitle: string; render?: (u: NetUse) => preact.ComponentChildren; limit?: number; onPick?: (u: NetUse) => void; compact?: boolean }) {
   const rows = props.limit ? props.rows.slice(0, props.limit) : props.rows
   const top = Math.max(1, ...rows.map((r) => r.in + r.out))
   if (rows.length === 0) return <div class="muted" style="padding:10px 0">{t('Nothing yet')}</div>
@@ -237,7 +240,7 @@ function UseTable(props: { rows: NetUse[]; keyTitle: string; render?: (u: NetUse
             <th>{props.keyTitle}</th>
             <th class="right">{t('In')}</th>
             <th class="right">{t('Out')}</th>
-            <th class="right hide-sm">{t('Connections')}</th>
+            {!props.compact && <th class="right hide-sm">{t('Connections')}</th>}
             <th class="hide-sm" style="width:90px" />
           </tr>
         </thead>
@@ -255,7 +258,7 @@ function UseTable(props: { rows: NetUse[]; keyTitle: string; render?: (u: NetUse
               </td>
               <td class="right num nowrap">{bytes(u.in)}</td>
               <td class="right num nowrap">{bytes(u.out)}</td>
-              <td class="right num hide-sm">{num(u.conns)}</td>
+              {!props.compact && <td class="right num hide-sm">{num(u.conns)}</td>}
               <td class="hide-sm">
                 <div class="meter">
                   <i style={{ width: `${((u.in + u.out) / top) * 100}%` }} />
@@ -280,6 +283,35 @@ const hostCell = (u: NetUse) => (
     {u.label && <div class="cell-sub ellipsis">{u.label}</div>}
   </>
 )
+
+// a site by name: the site, and one of the names it was reached by
+const domainCell = (u: NetUse) => (
+  <>
+    <span class="site-name">{u.key}</span>
+    {u.country && (
+      <span class="faint" style="margin-left:6px" title={u.country}>
+        {flag(u.country)}
+      </span>
+    )}
+    {u.label && u.label !== u.key && <div class="cell-sub ellipsis mono">{u.label}</div>}
+  </>
+)
+
+// a network: its owner and number
+const asnCell = (u: NetUse) =>
+  u.key === '0' ? (
+    <span class="faint">{t('Unknown network')}</span>
+  ) : (
+    <>
+      <span>{u.label || t('Unknown owner')}</span>
+      {u.country && (
+        <span class="faint" style="margin-left:6px" title={u.country}>
+          {flag(u.country)}
+        </span>
+      )}
+      <div class="cell-sub mono">AS{u.key}</div>
+    </>
+  )
 
 const serviceCell = (u: NetUse) => (
   <>
@@ -360,8 +392,27 @@ function NetNow(props: { server: number; servers: Server[] }) {
   const open = d.servers.reduce((s, x) => s + x.open, 0)
   const drops = d.servers.reduce((s, x) => s + x.drops, 0)
   const packets = d.servers.reduce((s, x) => s + x.packets, 0)
+  // one server's own settings: the one picked, or the only one
+  const one = props.server ? d.servers.find((s) => s.id === props.server) : d.servers.length === 1 ? d.servers[0] : undefined
+  const off = d.servers.length > 0 && watching.length === 0
+  const problems = d.servers.filter((s) => s.error && !(off && s.error.includes('off in Settings')))
   return (
     <>
+      {off && (
+        <div class="callout" style="margin-bottom:14px">
+          <b>{t('The network monitor is off.')}</b> {t('It reads the headers of every packet on the servers, which costs them and the panel some work - turn it on in Settings › Monitoring when you need it. Visited sites works without it.')}{' '}
+          <a href="/settings">{t('Open Settings')}</a>
+        </div>
+      )}
+      {problems.length > 0 && (
+        <div class="callout warn" style="margin-bottom:14px">
+          {problems.map((s) => (
+            <div>
+              <b>{s.name}</b>: {s.error}
+            </div>
+          ))}
+        </div>
+      )}
       <div class="kpis">
         <div class="kpi">
           <div class="v num">{rate(avg((p) => p.bi || 0))}</div>
@@ -397,68 +448,38 @@ function NetNow(props: { server: number; servers: Server[] }) {
             title={t('Traffic')}
             meta={t('last 10 minutes · per second')}
             actions={
-              <Seg
-                value={unit}
-                onChange={setUnit}
-                options={[
-                  ['bytes', t('Bytes')],
-                  ['packets', t('Packets')],
-                ]}
-              />
+              <>
+                <Seg
+                  value={unit}
+                  onChange={setUnit}
+                  options={[
+                    ['bytes', t('Bytes')],
+                    ['packets', t('Packets')],
+                  ]}
+                />
+                {one && (
+                  <button class="btn sm ghost" onClick={() => setEdit(one)} title={t('Monitor settings for {name}', { name: one.name })}>
+                    <Icon name="settings" size="sm" />
+                  </button>
+                )}
+              </>
             }
           >
             <AreaChart points={points} fmt={unit === 'bytes' ? rate : (v) => `${num(Math.round(v))}/s`} labels={[t('In'), t('Out')]} height={170} />
           </Panel>
-          <Panel n="02" title={t('Hosts')} meta={t('busiest remote addresses now')}>
-            <UseTable rows={d.hosts} keyTitle={t('Address')} render={hostCell} limit={12} onPick={(u) => showConns('q', u.key)} />
-          </Panel>
-          <Panel n="03" title={t('Services')} meta={t('named from IANA’s port registry')}>
-            <UseTable rows={d.services} keyTitle={t('Service')} render={serviceCell} limit={12} />
+          <Panel n="02" title={t('Domains')} meta={t('by the names of the other side')}>
+            <UseTable rows={d.domains || []} keyTitle={t('Website')} render={domainCell} limit={15} onPick={(u) => showConns('q', u.key)} />
           </Panel>
         </div>
         <div>
-          <Panel n="04" title={t('Servers')}>
-            <div class="kv-list">
-              {d.servers.map((s) => (
-                <div class="row" style="align-items:flex-start">
-                  <span class={`dot ${s.on ? 'good live' : s.error ? 'warn' : ''}`} style="margin-top:6px" />
-                  <div class="grow" style="min-width:0">
-                    <div class="row">
-                      <b class="ellipsis">{s.name}</b>
-                      <span class="grow" />
-                      {s.on && (
-                        <span class="faint num nowrap">
-                          ↓ {rate(s.rate_in)} ↑ {rate(s.rate_out)}
-                        </span>
-                      )}
-                      <button class="btn sm ghost" onClick={() => setEdit(s)} title={t('Monitor settings for {name}', { name: s.name })}>
-                        <Icon name="settings" size="sm" />
-                      </button>
-                    </div>
-                    <div class="cell-sub">
-                      {s.on
-                        ? t('{ifaces} · {n} connections', { ifaces: s.ifaces.filter((i) => i.watched).map((i) => i.name).join(', ') || '—', n: num(s.open) })
-                        : s.conf.off
-                          ? t('left out of the monitor')
-                          : t('not watching')}
-                    </div>
-                    {s.error && <div class="cell-sub warn-ink">{s.error}</div>}
-                  </div>
-                </div>
-              ))}
-            </div>
+          <Panel n="03" title={t('Networks (AS)')} meta={t('who owns the other side')}>
+            <UseTable rows={d.asns || []} keyTitle={t('Network')} render={asnCell} limit={12} compact onPick={(u) => u.key !== '0' && showConns('q', u.label || 'AS' + u.key)} />
+          </Panel>
+          <Panel n="04" title={t('Countries')}>
+            <UseTable rows={d.countries} keyTitle={t('Country')} render={countryCell} limit={8} compact />
           </Panel>
           <Panel n="05" title={t('Programs')} meta={t('on the servers')}>
-            <UseTable rows={d.programs} keyTitle={t('Program')} limit={8} onPick={(u) => showConns('program', u.key)} />
-          </Panel>
-          <Panel n="06" title={t('Countries')}>
-            <UseTable rows={d.countries} keyTitle={t('Country')} render={countryCell} limit={8} />
-          </Panel>
-          <Panel n="07" title={t('Protocols')}>
-            <UseTable rows={d.protos} keyTitle={t('Protocol')} render={(u) => <span class="mono">{u.key}</span>} limit={8} />
-            <div style="margin-top:10px">
-              <UseTable rows={d.scopes} keyTitle={t('Location')} render={(u) => <span>{scopeLabel(u.key)}</span>} />
-            </div>
+            <UseTable rows={d.programs} keyTitle={t('Program')} limit={8} compact onPick={(u) => showConns('program', u.key)} />
           </Panel>
         </div>
       </div>
@@ -572,7 +593,7 @@ export function FlowTable(props: { rows: NetFlow[]; showServer?: boolean; onPick
           <tr>
             {props.showServer && <th class="hide-sm">{t('Server')}</th>}
             <th>{t('Other side')}</th>
-            <th>{t('Service')}</th>
+            <th>{t('Network')}</th>
             <th class="hide-sm">{t('Program')}</th>
             <th class="right">{t('In')}</th>
             <th class="right">{t('Out')}</th>
@@ -585,12 +606,7 @@ export function FlowTable(props: { rows: NetFlow[]; showServer?: boolean; onPick
             <tr class={props.onPick ? 'click' : ''} onClick={props.onPick ? () => props.onPick!(f) : undefined}>
               {props.showServer && <td class="hide-sm muted ellipsis" style="max-width:120px">{f.server}</td>}
               <td class="ellipsis" style="max-width:320px">
-                <span class="mono">{f.remote}</span>
-                {f.country && (
-                  <span class="faint" style="margin-left:6px" title={f.country}>
-                    {flag(f.country)}
-                  </span>
-                )}
+                {f.name ? <span class="site-name">{f.name}</span> : <span class="mono">{f.remote}</span>}
                 {f.blocklist && (
                   <span class="badge crit" style="margin-left:6px" title={t('On the blocklist {name}', { name: f.blocklist })}>
                     {f.blocklist}
@@ -598,16 +614,29 @@ export function FlowTable(props: { rows: NetFlow[]; showServer?: boolean; onPick
                 )}
                 {f.favorite && <span class="badge accent" style="margin-left:6px">★</span>}
                 {f.scope && f.scope !== 'public' && <span class="chip" style="margin-left:6px">{scopeLabel(f.scope)}</span>}
-                <div class="cell-sub ellipsis">{[f.name, f.org].filter(Boolean).join(' · ') || f.local}</div>
+                <div class="cell-sub ellipsis mono">
+                  {f.name ? f.remote : f.local} · {f.proto}
+                  {f.suspicious && (
+                    <span class="badge warn" style="margin-left:6px" title={t('IANA has reports of unauthorized use of this port')}>
+                      !
+                    </span>
+                  )}
+                </div>
               </td>
-              <td class="nowrap">
-                <span class="mono faint">{f.proto}</span> {f.service || (f.service_port ? '' : '—')}
-                {f.suspicious && (
-                  <span class="badge warn" style="margin-left:6px" title={t('IANA has reports of unauthorized use of this port')}>
-                    !
-                  </span>
+              <td class="ellipsis" style="max-width:220px">
+                {f.asn ? (
+                  <>
+                    <span>{f.org || t('Unknown owner')}</span>
+                    {f.country && (
+                      <span class="faint" style="margin-left:6px" title={f.country}>
+                        {flag(f.country)}
+                      </span>
+                    )}
+                    <div class="cell-sub mono">AS{f.asn}</div>
+                  </>
+                ) : (
+                  <span class="faint">{f.country ? `${flag(f.country)} ${f.country}` : '—'}</span>
                 )}
-                {f.opened_by && <div class="cell-sub">{f.opened_by === 'server' ? t('opened by the server') : t('opened from outside')}</div>}
               </td>
               <td class="hide-sm">{f.program || <span class="faint">—</span>}</td>
               <td class="right num nowrap">{bytes(f.in)}</td>
@@ -747,11 +776,11 @@ function NetConnections(props: { server: number }) {
   )
 }
 
-type HistBy = 'hosts' | 'countries' | 'asns' | 'services' | 'programs' | 'protos'
+type HistBy = 'domains' | 'asns' | 'countries' | 'programs'
 
 function NetHistoryView(props: { server: number }) {
   const [hours, setHours] = useState(24)
-  const [by, setBy] = useState<HistBy>('hosts')
+  const [by, setBy] = useState<HistBy>('domains')
   const [q, setQ] = useState('')
   const srv = props.server ? `&server=${props.server}` : ''
   const days = Math.max(1, Math.ceil(hours / 24))
@@ -765,8 +794,8 @@ function NetHistoryView(props: { server: number }) {
     const list = hist.data?.rows || []
     return s ? list.filter((u) => `${u.key} ${u.label} ${u.country || ''}`.toLowerCase().includes(s)) : list
   }, [hist.data, q])
-  const keyTitle = { hosts: t('Address'), countries: t('Country'), asns: t('Network'), services: t('Service'), programs: t('Program'), protos: t('Protocol') }[by]
-  const render = { hosts: hostCell, countries: countryCell, asns: (u: NetUse) => <span>{u.key === '0' ? t('Unknown') : `AS${u.key} ${u.label}`}</span>, services: serviceCell, programs: undefined, protos: undefined }[by]
+  const keyTitle = { domains: t('Website'), countries: t('Country'), asns: t('Network'), programs: t('Program') }[by]
+  const render = { domains: domainCell, countries: countryCell, asns: asnCell, programs: undefined }[by]
   const tot = hist.data?.total
   return (
     <>
@@ -805,12 +834,10 @@ function NetHistoryView(props: { server: number }) {
               value={by}
               onChange={setBy}
               options={[
-                ['hosts', t('Hosts')],
-                ['countries', t('Countries')],
+                ['domains', t('Domains')],
                 ['asns', t('Networks (AS)')],
-                ['services', t('Services')],
+                ['countries', t('Countries')],
                 ['programs', t('Programs')],
-                ['protos', t('Protocols')],
               ]}
             />
             <Search value={q} onInput={setQ} placeholder={t('Filter')} />

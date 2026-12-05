@@ -123,6 +123,7 @@ func (p *Panel) Run(ctx context.Context) {
 	}
 	go p.compileLoop(ctx)
 	go p.jobs(ctx)
+	go p.backfillSites(ctx) // the site of destinations recorded before 1.6.4 (sites.go)
 	go p.maintainDigests(ctx)
 	go p.geo.Maintain(ctx)
 	go p.telegramBot(ctx)

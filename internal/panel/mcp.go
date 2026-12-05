@@ -842,6 +842,27 @@ var mcpTools = []mcpTool{
 			}
 			return v, err
 		}},
+	{Name: "top_sites", Title: "Often visited sites",
+		Description: "The websites users visited, most often first (on the most days, then at the most hours), each with every name it loads from folded in, its connections and who visited it. Background names and plain addresses are left out.",
+		Props: map[string]any{
+			"days":      pInt("How many days back (default 7)"),
+			"user_id":   pInt("Only this user"),
+			"server_id": pInt("Only this server"),
+			"query":     pStr("Part of a site or domain"),
+		},
+		Run: func(c *mcpCall, a map[string]any) (any, error) {
+			days, _ := argInt(a, "days")
+			sub, _ := argInt(a, "user_id")
+			srv, _ := argInt(a, "server_id")
+			q, _ := argStr(a, "query")
+			v, err := c.api("GET", "/api/dests/sites"+qs("days", days, "user", sub, "server", srv, "q", q), nil)
+			if m, ok := v.(map[string]any); ok {
+				if list, ok := m["sites"].([]any); ok && len(list) > 100 {
+					m["sites"] = list[:100]
+				}
+			}
+			return v, err
+		}},
 	{Name: "network_now", Title: "What crosses the servers' networks now",
 		Description: "The network monitor's overview: per server whether it watches and how busy it is, the last ten minutes second by second (bytes and packets in and out), and the busiest remote hosts, services, programs, countries and protocols now.",
 		Props:       map[string]any{"server_id": pInt("Only this server")},

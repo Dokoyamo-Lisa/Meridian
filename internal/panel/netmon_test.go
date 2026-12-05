@@ -39,6 +39,12 @@ func TestNetMonitor(t *testing.T) {
 	h := newHarness(t)
 	b := h.browser()
 	b.login("owner", "owner-password-1")
+	set := b.must("GET", "/api/settings", nil, 200) // the monitor is off until turned on (1.6.4)
+	if set["net_monitor"] != false {
+		t.Fatalf("the network monitor should be off by default: %v", set["net_monitor"])
+	}
+	set["net_monitor"] = true
+	b.must("PUT", "/api/settings", set, 200)
 	sid := newServer(t, b, "Tokyo")
 	tsec := time.Now().Unix() - 3
 	ms := time.Now().UnixMilli()

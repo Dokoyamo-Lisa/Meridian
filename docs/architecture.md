@@ -416,10 +416,33 @@ revisions always), readable by the supervisor and read-only tokens (`/api/audit/
   what a removed rule was; `dest_log` the protocol a destination was seen through and, for WireGuard,
   the address beside a name from DNS (`DestSeen.IP`) or the names an address shared (`DestSeen.Names`).
 
+## Often visited sites
+
+The Monitor page opens on **Visited sites** (`sites.go`, `site.go`, `web/src/pages/Sites.tsx`; a user's
+page shows the same for that user): the destinations users reached (`dest_log`, recorded from what
+the protocols themselves report - no packet capture), folded into websites and ranked by how often.
+
+- **Folding**: `siteOf` takes the registrable domain (`golang.org/x/net/publicsuffix`: bbc.co.uk,
+  example.com.cn) and folds the names a site loads from into it with a small table (`siteAliases`:
+  googlevideo.com and ytimg.com are youtube.com, twimg.com is x.com, githubusercontent.com is
+  github.com ...; only names that belong to one website - shared CDNs say nothing about the site).
+  An address stays itself. Ingest writes the site with each row; rows from before, or from older rules
+  (`siteRules`, kept in `settings` as `site_rules`), are named again in the background (`backfillSites`).
+- **How often**: each row also keeps `hours_mask`, the hours of the day (panel time zone) it was
+  reached in, OR-ed on every upsert. `/api/dests/sites` ranks by days, then hours (popcount of each
+  day's OR in Go - SQLite has no OR over rows), then connections: one page load opens dozens of
+  connections in a minute, a site visited every evening lights up an hour a day.
+- **Filters**: plain addresses and background names (`noiseSQL`: connectivity checks, clocks,
+  certificate checks, encrypted DNS, push channels - matched on the host, so captive.apple.com is
+  hidden while apple.com is not) are left out unless asked for. Nothing is blocked; it is a view.
+  `/api/dests?site=` lists one site's names and ports; the row in the UI opens to them and to each
+  person's days, hours and share.
+
 ## Network monitor
 
-The Monitor page's Network, Alerts and Recordings tabs show what crosses each server's network, read
-from packet headers by the agent - a rewrite of the ideas in [Sniffnet](https://github.com/GyulyVGC/sniffnet)
+The Monitor page's Network, Alerts and Recordings tabs - last on the page, and off until the
+supervisor turns `net_monitor` on (it costs the servers and the panel) - show what crosses each
+server's network, read from packet headers by the agent - a rewrite of the ideas in [Sniffnet](https://github.com/GyulyVGC/sniffnet)
 (Apache-2.0) for many servers at once.
 
 - **Capture** (`internal/agent/sniff`, Linux): one `AF_PACKET` socket (SOCK_DGRAM, so every link type
@@ -440,11 +463,17 @@ from packet headers by the agent - a rewrite of the ideas in [Sniffnet](https://
   rescanned every 10 seconds in the background; traffic none of the host's addresses is part of is
   "kernel". Names of the other side by reverse DNS through the host's resolver (20 a second at most,
   kept an hour). Country and network (ASN) are added by the panel from DB-IP.
-- **Live and history**: `Live.Net` carries the busiest flows (500 by default, `net_flows` setting),
-  per-second totals and the interfaces; the panel keeps it in memory (`monStore`), never in `p.live`.
-  `Batch.Net` carries counted-once minutes and per-host, per-service, per-program and per-protocol
-  totals through the outbox, stored in `net_minutes`, `net_hosts` and `net_use` and kept for
-  `net_retention` days (30 by default).
+- **Live and history**: `Live.Net` carries the busiest flows that changed (200 by default, `net_flows`
+  setting) and per-second totals; a flow's program and name go only when new or changed and every 5
+  minutes, the interfaces only when they change and once a minute - the panel keeps the last ones
+  (`monStore`, in memory, never in `p.live`). `Batch.Net` carries counted-once minutes and per-host,
+  per-service, per-program and per-protocol totals through the outbox once a minute (and when the
+  agent stops), stored in `net_minutes`, `net_hosts` and `net_use` and kept for `net_retention` days
+  (30 by default).
+- **What the page shows**: who the other side is - its name (folded into sites like above) and its
+  network (ASN and owner, from DB-IP) - rather than kinds of traffic: Network › Now lists domains,
+  networks, countries and programs; connections lead with the name and show the network; history
+  groups by domain, network, country or program.
 - **Alerts** (`netmon.go`): rules on speed, packet rate, a day's data, a blocklisted address, an
   active favourite or a port with reported misuse raise `net_alert` events (notification group
   "Network") with a cool-down. They only tell: nothing is blocked by them. Blocklists (`net_lists`,

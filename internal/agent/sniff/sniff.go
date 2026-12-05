@@ -41,7 +41,9 @@ type Monitor struct {
 	err      string
 	since    time.Time
 	lastIf   time.Time
-	lastLive int64 // the last second handed out in Live
+	lastLive int64     // the last second handed out in Live
+	ifSent   string    // the interfaces the last report carried
+	ifSentAt time.Time // and when
 	agg      aggregator
 
 	recs     atomic.Pointer[[]*recording] // read by every packet; changed under mu
@@ -228,12 +230,19 @@ func (m *Monitor) Live() *proto.NetLive {
 		max = proto.NetMaxFlows
 	}
 	m.progs.refresh()
+	ms := now.UnixMilli()
+	n := 0 // flows are labelled in the order the report keeps them: past max they do not go
 	flows, rest := m.table.Take(0, now, func(f *netmon.Flow) {
+		n++
 		if f.Program == "" {
 			f.Program = m.progs.of(f.Key)
 		}
 		if f.Name == "" {
 			f.Name = m.names.of(f.Remote.Addr())
+		}
+		// the names go when they are new and every few minutes - the panel keeps them in between
+		if l := f.Name + "\x00" + f.Program; n <= max && (l != f.LabelSent || ms-f.LabelAt >= labelEvery.Milliseconds()) {
+			f.LabelSent, f.LabelAt = l, ms
 		}
 	})
 	series := m.table.Series(last)
@@ -250,8 +259,15 @@ func (m *Monitor) Live() *proto.NetLive {
 	m.agg.add(flows, rest, series, now)
 	m.mu.Unlock()
 	st := m.table.Stats()
-	out := &proto.NetLive{On: on, Error: err, Ifaces: ifaces, Open: st.Flows, Packets: m.packets.Load(),
+	out := &proto.NetLive{On: on, Error: err, Open: st.Flows, Packets: m.packets.Load(),
 		Drops: m.drops.Load(), Memory: int64(st.Flows) * 320, Captures: caps}
+	// the interfaces go when they change and once a minute - the panel keeps the last ones
+	if sig := fmt.Sprint(ifaces); sig != m.ifSent || now.Sub(m.ifSentAt) >= time.Minute {
+		out.Ifaces = ifaces
+		m.mu.Lock()
+		m.ifSent, m.ifSentAt = sig, now
+		m.mu.Unlock()
+	}
 	if !since.IsZero() {
 		out.Since = since.Unix()
 	}
@@ -263,7 +279,11 @@ func (m *Monitor) Live() *proto.NetLive {
 			out.Rest.Add(counts(f.Delta))
 			continue
 		}
-		out.Flows = append(out.Flows, wireFlow(f))
+		wf := wireFlow(f)
+		if f.LabelAt != ms { // the panel has these already
+			wf.Prog, wf.Name = "", ""
+		}
+		out.Flows = append(out.Flows, wf)
 	}
 	out.Rest.Add(counts(rest))
 	return out
@@ -328,6 +348,10 @@ func (g *aggregator) reset() {
 
 // the most entries the aggregator keeps between batches; more fold into rest
 const aggMax = 20000
+
+// labelEvery: how often a connection's program and name go again although they did not change, so a
+// panel that started since has them soon
+const labelEvery = 5 * time.Minute
 
 func use(m map[string]*proto.NetUse, k string, c proto.NetCounts, started bool) {
 	u := m[k]

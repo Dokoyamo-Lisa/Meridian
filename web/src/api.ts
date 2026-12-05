@@ -888,6 +888,31 @@ export interface DestRow {
   servers?: number[]
 }
 
+// often visited sites (/api/dests/sites)
+export interface SiteUser {
+  id: number
+  conns: number
+  days: number
+  hours: number
+  last: number
+}
+export interface SiteRow {
+  site: string
+  ip: boolean
+  active_days: number
+  active_hours: number
+  conns: number
+  bytes: number
+  subdomain_count: number
+  users: SiteUser[]
+  last: number
+}
+export interface SiteList {
+  days: number
+  sites: SiteRow[]
+  more: boolean
+}
+
 export interface Settings {
   site_title: string
   public_url: string

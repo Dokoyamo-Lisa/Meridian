@@ -44,6 +44,8 @@ type netOverview struct {
 	Servers   []netServerState `json:"servers"`
 	Series    []proto.NetPoint `json:"series" doc:"The last ten minutes, second by second, of the servers asked for together"`
 	Total     proto.NetCounts  `json:"total" doc:"What the series holds"`
+	Domains   []netUseView     `json:"domains" doc:"The busiest sites by name (reverse DNS, folded like often visited sites: key the site, label one of its names)"`
+	ASNs      []netUseView     `json:"asns" doc:"The busiest networks: key the autonomous system number (0 unknown), label its owner"`
 	Hosts     []netUseView     `json:"hosts" doc:"The busiest remote addresses of the connections in the live view"`
 	Services  []netUseView     `json:"services"`
 	Programs  []netUseView     `json:"programs"`
@@ -159,6 +161,7 @@ func (p *Panel) apiNetOverview(w http.ResponseWriter, r *http.Request, a *Accoun
 	namer := p.netNamer(r.Context(), a.ID, scopeAccount(r, a))
 	hosts, svcs, progs, countries, protos, scopes := map[string]*netUseView{}, map[string]*netUseView{}, map[string]*netUseView{},
 		map[string]*netUseView{}, map[string]*netUseView{}, map[string]*netUseView{}
+	domains, asns := map[string]*netUseView{}, map[string]*netUseView{}
 	recent := time.Now().Add(-netSeriesMax * time.Second).UnixMilli()
 	for id, list := range flows {
 		for i := range list {
@@ -180,6 +183,10 @@ func (p *Panel) apiNetOverview(w http.ResponseWriter, r *http.Request, a *Accoun
 			addUse(progs, nz(v.Program, "?"), v, nil)
 			if v.Scope == "public" {
 				addUse(countries, nz(v.Country, "--"), v, func(u *netUseView) { u.Country = v.Country })
+				addUse(asns, strconv.FormatUint(uint64(v.ASN), 10), v, func(u *netUseView) { u.Label, u.Country = v.Org, v.Country })
+			}
+			if v.Name != "" {
+				addUse(domains, siteOf(v.Name), v, func(u *netUseView) { u.Label, u.Country = v.Name, v.Country })
 			}
 			addUse(protos, v.Proto, v, nil)
 			addUse(scopes, v.Scope, v, nil)
@@ -190,6 +197,7 @@ func (p *Panel) apiNetOverview(w http.ResponseWriter, r *http.Request, a *Accoun
 	}
 	out.Hosts, out.Services, out.Programs = topUses(hosts, 50), topUses(svcs, 50), topUses(progs, 50)
 	out.Countries, out.Protos, out.Scopes = topUses(countries, 100), topUses(protos, 16), topUses(scopes, 4)
+	out.Domains, out.ASNs = topUses(domains, 50), topUses(asns, 50)
 	writeJSON(w, http.StatusOK, out)
 	return nil
 }
@@ -263,7 +271,8 @@ func (p *Panel) apiNetFlows(w http.ResponseWriter, r *http.Request, a *Account) 
 				flag == "suspicious" && !v.Suspicious:
 				continue
 			}
-			if text != "" && !strings.Contains(strings.ToLower(v.Remote+" "+v.Local+" "+v.Name+" "+v.Org+" "+v.Program+" "+v.Service+" "+v.Country+" "+v.Server), text) {
+			if text != "" && !strings.Contains(strings.ToLower(v.Remote+" "+v.Local+" "+v.Name+" "+siteOf(v.Name)+" "+v.Org+" AS"+strconv.FormatUint(uint64(v.ASN), 10)+" "+
+				v.Program+" "+v.Service+" "+v.Country+" "+v.Server), text) {
 				continue
 			}
 			out.Rows = append(out.Rows, v)
@@ -304,7 +313,7 @@ func (p *Panel) apiNetHistory(w http.ResponseWriter, r *http.Request, a *Account
 	out := netHistory{Rows: []netUseView{}}
 	var rows *sql.Rows
 	switch by {
-	case "", "hosts", "countries", "asns":
+	case "", "hosts", "countries", "asns", "domains":
 		rows, err = p.db.QueryContext(r.Context(), `SELECT ip, MAX(name), SUM(conns), SUM(bi), SUM(bo), SUM(pi), SUM(po) FROM net_hosts
 			WHERE server_id IN (`+in+`) AND day >= ? GROUP BY ip ORDER BY SUM(bi) + SUM(bo) DESC LIMIT 20000`, append(args, from)...)
 	case "services", "programs", "protos":
@@ -312,7 +321,7 @@ func (p *Panel) apiNetHistory(w http.ResponseWriter, r *http.Request, a *Account
 		rows, err = p.db.QueryContext(r.Context(), `SELECT key, '', SUM(conns), SUM(bi), SUM(bo), SUM(pi), SUM(po) FROM net_use
 			WHERE server_id IN (`+in+`) AND day >= ? AND kind = ? GROUP BY key ORDER BY SUM(bi) + SUM(bo) DESC LIMIT 5000`, append(args, from, kind)...)
 	default:
-		return errStatus(400, "by must be hosts, countries, asns, services, programs or protos")
+		return errStatus(400, "by must be domains, hosts, countries, asns, services, programs or protos")
 	}
 	if err != nil {
 		return err
@@ -342,6 +351,24 @@ func (p *Panel) apiNetHistory(w http.ResponseWriter, r *http.Request, a *Account
 			if len(out.Rows) < 1000 {
 				out.Rows = append(out.Rows, u)
 			}
+		case "domains": // the sites the names belong to; addresses without a name are under asns
+			if name == "" {
+				continue
+			}
+			k := siteOf(name)
+			g := groups[k]
+			if g == nil {
+				g = &netUseView{Key: k, Label: name}
+				if a, err := netip.ParseAddr(u.Key); err == nil {
+					g.Country = namer.place(a).country
+				}
+				groups[k] = g
+			}
+			g.Conns += u.Conns
+			g.In += u.In
+			g.Out += u.Out
+			g.PktIn += u.PktIn
+			g.PktOut += u.PktOut
 		case "countries", "asns":
 			a, err := netip.ParseAddr(u.Key)
 			if err != nil {
