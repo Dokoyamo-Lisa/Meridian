@@ -74,3 +74,56 @@ func TestDefaultTone(t *testing.T) {
 		t.Errorf("a refused change was kept: %s", p)
 	}
 }
+
+func TestDefaultLang(t *testing.T) {
+	h := newHarness(t)
+	h.p.cfg.WebFS = fstest.MapFS{
+		"index.html":        {Data: []byte(`<!doctype html><html lang="en"><head></head><body>PANEL</body></html>`)},
+		"status/index.html": {Data: []byte(`<!doctype html><html lang="en" data-theme="romance"><head></head><body>STATUS</body></html>`)},
+	}
+	ts := httptest.NewServer(h.p.Handler())
+	t.Cleanup(ts.Close)
+	h.srv = ts
+	b := h.browser()
+	b.login("owner", "owner-password-1")
+	page := func(path string) string {
+		resp, err := http.Get(ts.URL + path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		raw, _ := io.ReadAll(resp.Body)
+		return string(raw)
+	}
+	if p := page("/me"); !strings.Contains(p, `<meta name="meridian-lang" content="en">`) {
+		t.Errorf("a new panel's users' page does not default to en: %s", p)
+	}
+	if p := page("/overview"); !strings.Contains(p, `<meta name="meridian-lang" content="en">`) {
+		t.Errorf("a new panel does not default to en: %s", p)
+	}
+	set := b.must("GET", "/api/settings", nil, 200)
+	if set["default_lang"] != "en" {
+		t.Errorf("a new panel's default_lang: %v", set["default_lang"])
+	}
+	for _, lang := range []string{"zh-Hans", "zh-Hant", "auto"} {
+		set["default_lang"] = lang
+		b.must("PUT", "/api/settings", set, 200)
+		want := fmt.Sprintf(`<meta name="meridian-lang" content="%s">`, lang)
+		if p := page("/me"); !strings.Contains(p, want) {
+			t.Errorf("users' page for %s: %s", lang, p)
+		}
+		if p := page("/overview"); !strings.Contains(p, want) {
+			t.Errorf("panel for %s: %s", lang, p)
+		}
+	}
+	set["default_lang"] = ""
+	if v := b.must("PUT", "/api/settings", set, 200); v["default_lang"] != "auto" {
+		t.Errorf("an empty default_lang changed it: %v", v["default_lang"])
+	}
+	for _, bad := range []string{`"><script>`, "zh-CN", "chinese"} {
+		set["default_lang"] = bad
+		if code, m, _ := b.do("PUT", "/api/settings", set); code != 400 || !strings.Contains(fmt.Sprint(m["error"]), "default_lang is") {
+			t.Errorf("lang %q: %d %v", bad, code, m)
+		}
+	}
+}

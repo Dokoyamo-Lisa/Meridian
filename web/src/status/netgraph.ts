@@ -1,5 +1,7 @@
 // The arithmetic of a server's network profile, with no page around it (web/test/netgraph.test.ts).
 
+import { t } from '../i18n.ts'
+
 export interface NetNode {
   asn: number
   name: string
@@ -73,9 +75,9 @@ export function layoutRoutes(nodes: NetNode[], edges: NetEdge[], width: number):
 
 // scoreLevel words a score; the classes are the page's own (good, warn, crit).
 export function scoreLevel(score: number): { cls: string; text: string } {
-  if (score >= 80) return { cls: 'good', text: 'Clean' }
-  if (score >= 50) return { cls: 'warn', text: 'Some concerns' }
-  return { cls: 'crit', text: 'Poor' }
+  if (score >= 80) return { cls: 'good', text: t('Clean') }
+  if (score >= 50) return { cls: 'warn', text: t('Some concerns') }
+  return { cls: 'crit', text: t('Poor') }
 }
 
 export interface BlockPart {
@@ -89,12 +91,12 @@ export interface BlockPart {
 // up to more than the 256 addresses: shares are of the sum, and the counts stay as they are.
 export function blockParts(b: NetBlock): BlockPart[] {
   const parts = [
-    { key: 'drop', label: 'Spamhaus DROP', count: b.drop },
-    { key: 'abuse', label: 'Reported for abuse', count: b.abuse },
-    { key: 'proxy', label: 'Public proxies', count: b.proxy },
-    { key: 'tor', label: 'Tor exits', count: b.tor },
-    { key: 'vpn', label: 'VPN networks', count: b.vpn },
-    { key: 'clean', label: 'On no list', count: b.clean },
+    { key: 'drop', label: t('Spamhaus DROP'), count: b.drop },
+    { key: 'abuse', label: t('Reported for abuse'), count: b.abuse },
+    { key: 'proxy', label: t('Public proxies'), count: b.proxy },
+    { key: 'tor', label: t('Tor exits'), count: b.tor },
+    { key: 'vpn', label: t('VPN networks'), count: b.vpn },
+    { key: 'clean', label: t('On no list'), count: b.clean },
   ].filter((p) => p.count > 0)
   const sum = parts.reduce((t, p) => t + p.count, 0)
   return parts.map((p) => ({ ...p, share: (p.count / sum) * 100 }))

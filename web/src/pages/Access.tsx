@@ -1,5 +1,6 @@
 import { useState } from 'preact/hooks'
 import { AccessView, CountryRule, SiteAccess, flag, get, put } from '../api'
+import { currentLang, intlLocale, t, tCount } from '../i18n.ts'
 import { Icon } from '../icons'
 import { Ago, Check, Empty, ErrorBox, Field, Loading, PageHead, Seg, ask, errText, toast, useAsync, usePoll } from '../ui'
 
@@ -11,18 +12,35 @@ const CODES = (
   'SY SZ TC TD TF TG TH TJ TK TL TM TN TO TR TT TV TW TZ UA UG UM US UY UZ VA VC VE VG VI VN VU WF WS XK YE YT ZA ZM ZW'
 ).split(' ')
 
-let regionNames: Intl.DisplayNames | null = null
-try {
-  regionNames = new Intl.DisplayNames(['en'], { type: 'region' })
-} catch {
-  regionNames = null
+const REGION_OVERRIDES: Record<string, Record<string, string>> = {
+  'zh-Hans': { HK: '中国香港', TW: '中国台湾', MO: '中国澳门', XK: '科索沃' },
+  'zh-Hant': { HK: '中國香港', TW: '中國台灣', MO: '中國澳門', XK: '科索沃' },
 }
 
-export function countryName(cc: string): string {
-  if (!cc) return 'Unknown'
-  if (cc === 'XK') return 'Kosovo'
+const displayCache = new Map<string, Intl.DisplayNames | null>()
+
+function getDisplayNames(loc: string): Intl.DisplayNames | null {
+  if (displayCache.has(loc)) return displayCache.get(loc) || null
+  let dn: Intl.DisplayNames | null = null
   try {
-    return regionNames?.of(cc) || cc
+    dn = new Intl.DisplayNames([loc], { type: 'region' })
+  } catch {
+    dn = null
+  }
+  displayCache.set(loc, dn)
+  return dn
+}
+
+export function countryName(cc: string, loc?: string): string {
+  if (!cc) return loc === 'en' ? 'Unknown' : t('Unknown')
+  const lang = loc || currentLang()
+  const code = cc.toUpperCase()
+  const override = REGION_OVERRIDES[lang]?.[code]
+  if (override) return override
+  if (lang === 'en' && code === 'XK') return 'Kosovo'
+  const intlLoc = loc || intlLocale()
+  try {
+    return getDisplayNames(intlLoc)?.of(code) || cc
   } catch {
     return cc
   }
@@ -31,20 +49,26 @@ export function countryName(cc: string): string {
 // CountryPicker chooses countries: chips plus a search.
 export function CountryPicker(props: { value: string[]; onChange: (v: string[]) => void }) {
   const [q, setQ] = useState('')
-  const t = q.trim().toLowerCase()
-  const hits = t ? CODES.filter((c) => !props.value.includes(c) && (c.toLowerCase() === t || countryName(c).toLowerCase().includes(t))).slice(0, 8) : []
+  const term = q.trim().toLowerCase()
+  const hits = term
+    ? CODES.filter(
+        (c) =>
+          !props.value.includes(c) &&
+          (c.toLowerCase() === term || countryName(c).toLowerCase().includes(term) || countryName(c, 'en').toLowerCase().includes(term)),
+      ).slice(0, 8)
+    : []
   const add = (c: string) => {
-    props.onChange([...props.value, c].sort((a, b) => countryName(a).localeCompare(countryName(b))))
+    props.onChange([...props.value, c].sort((a, b) => countryName(a).localeCompare(countryName(b), intlLocale())))
     setQ('')
   }
   return (
-    <Field label="Countries">
+    <Field label={t('Countries')}>
       <div class="cc-chips">
-        {props.value.length === 0 && <span class="faint">No countries chosen yet</span>}
+        {props.value.length === 0 && <span class="faint">{t('No countries chosen yet')}</span>}
         {props.value.map((c) => (
           <span class="cc-chip">
             {flag(c)} {countryName(c)} <span class="faint mono">{c}</span>
-            <button type="button" aria-label={`Remove ${countryName(c)}`} onClick={() => props.onChange(props.value.filter((x) => x !== c))}>
+            <button type="button" aria-label={t('Remove {name}', { name: countryName(c) })} onClick={() => props.onChange(props.value.filter((x) => x !== c))}>
               ×
             </button>
           </span>
@@ -53,7 +77,7 @@ export function CountryPicker(props: { value: string[]; onChange: (v: string[]) 
       <input
         class="input"
         value={q}
-        placeholder="Add a country: type a name or a two-letter code"
+        placeholder={t('Add a country: type a name or a two-letter code')}
         onInput={(e) => setQ(e.currentTarget.value)}
         onKeyDown={(e) => {
           if (e.key === 'Enter') {
@@ -138,11 +162,11 @@ export function Access() {
   const v = acc.data
   return (
     <>
-      <PageHead title="Access" sub="Who may connect, by country - to your servers, and to this site." />
+      <PageHead title={t('Access')} sub={t('Who may connect, by country - to your servers, and to this site.')} />
       {!v.country_db && (
         <div class="callout warn">
           <Icon name="alert" size="sm" />
-          <div>The country database is still downloading (it needs internet access to download.db-ip.com). Country rules can be set once it is ready - usually a few minutes after the panel starts.</div>
+          <div>{t('The country database is still downloading (it needs internet access to download.db-ip.com). Country rules can be set once it is ready - usually a few minutes after the panel starts.')}</div>
         </div>
       )}
       <ServerRule view={v} onSaved={acc.reload} />
@@ -163,13 +187,18 @@ function ServerRule(props: { view: AccessView; onSaved: () => void }) {
   const save = async () => {
     if (mode !== 'off' && affectedCount > 0) {
       const ok = await ask({
-        title: 'Cut these connections?',
+        title: t('Cut these connections?'),
         body: (
           <p style="margin-top:0">
-            {affectedCount} device{affectedCount === 1 ? ' is' : 's are'} connected right now from {affected.map((x) => countryName(x.country)).join(', ')}. Saving cuts them off within seconds.
+            {tCount(
+              affectedCount,
+              '{n} device is connected right now from {countries}. Saving cuts them off within seconds.',
+              '{n} devices are connected right now from {countries}. Saving cuts them off within seconds.',
+              { countries: affected.map((x) => countryName(x.country)).join(t(', ')) },
+            )}
           </p>
         ),
-        confirm: 'Save rule',
+        confirm: t('Save rule'),
         danger: true,
       })
       if (!ok) return
@@ -178,7 +207,7 @@ function ServerRule(props: { view: AccessView; onSaved: () => void }) {
     setErr('')
     try {
       await put('/api/access/servers', { mode, countries: mode === 'off' ? [] : ccs, exceptions: parseExceptions(ex) })
-      toast(mode === 'off' ? 'Country rule turned off' : 'Saved - servers apply it within seconds')
+      toast(mode === 'off' ? t('Country rule turned off') : t('Saved - servers apply it within seconds'))
       props.onSaved()
     } catch (e) {
       setErr(errText(e))
@@ -190,39 +219,39 @@ function ServerRule(props: { view: AccessView; onSaved: () => void }) {
     <section class="panel">
       <div class="ph">
         <span class="pn">01</span>
-        <h2 class="h">Country rule for your servers</h2>
-        <span class="pm">every protocol and forward · SSH is never touched</span>
+        <h2 class="h">{t('Country rule for your servers')}</h2>
+        <span class="pm">{t('every protocol and forward · SSH is never touched')}</span>
       </div>
       {err && <ErrorBox error={err} />}
       <Seg<CountryRule['mode']>
         value={mode}
         onChange={setMode}
         options={[
-          ['off', 'Off'],
-          ['block', 'Block these countries'],
-          ['allow', 'Allow only these countries'],
+          ['off', t('Off')],
+          ['block', t('Block these countries')],
+          ['allow', t('Allow only these countries')],
         ]}
       />
       <p class="muted" style="margin:10px 0">
         {mode === 'off'
-          ? 'Every country can connect.'
+          ? t('Every country can connect.')
           : mode === 'block'
-            ? 'Connections from these countries are refused, and ones that are already open are cut. Your servers can always reach each other.'
-            : 'Only these countries can connect; everything else is refused, including open connections. Private networks and your own servers always get in.'}
+            ? t('Connections from these countries are refused, and ones that are already open are cut. Your servers can always reach each other.')
+            : t('Only these countries can connect; everything else is refused, including open connections. Private networks and your own servers always get in.')}
       </p>
       {mode !== 'off' && <CountryPicker value={ccs} onChange={setCcs} />}
       {mode !== 'off' && (
-        <Field label="Exceptions" hint="Addresses or networks that always get in, one per line - e.g. your office.">
+        <Field label={t('Exceptions')} hint={t('Addresses or networks that always get in, one per line - e.g. your office.')}>
           <textarea class="input mono" rows={2} value={ex} onInput={(e) => setEx(e.currentTarget.value)} placeholder="203.0.113.7&#10;198.51.100.0/24" spellcheck={false} />
         </Field>
       )}
       <div class="row wrap" style="gap:10px;margin-top:6px">
         <button class="btn primary" disabled={busy || (mode !== 'off' && ccs.length === 0) || (mode !== 'off' && !v.country_db)} onClick={save}>
-          {busy ? <span class="spin" /> : 'Save'}
+          {busy ? <span class="spin" /> : t('Save')}
         </button>
         {mode !== 'off' && affectedCount > 0 && (
           <span class="warn-ink">
-            {affectedCount} device{affectedCount === 1 ? '' : 's'} connected now would be cut off
+            {tCount(affectedCount, '{n} device connected now would be cut off', '{n} devices connected now would be cut off')}
           </span>
         )}
       </div>
@@ -231,10 +260,10 @@ function ServerRule(props: { view: AccessView; onSaved: () => void }) {
         <table class="t">
           <thead>
             <tr>
-              <th>Server</th>
-              <th>Follows</th>
-              <th>In effect</th>
-              <th class="right">Refused today</th>
+              <th>{t('Server')}</th>
+              <th>{t('Follows')}</th>
+              <th>{t('In effect')}</th>
+              <th class="right">{t('Refused today')}</th>
             </tr>
           </thead>
           <tbody>
@@ -243,9 +272,17 @@ function ServerRule(props: { view: AccessView; onSaved: () => void }) {
                 <td>
                   <a href={`/servers/${r.server_id}`}>{r.name}</a>
                 </td>
-                <td class="muted">{r.follows === 'global' ? 'this rule' : r.follows === 'none' ? 'no rule' : 'its own rule'}</td>
-                <td>{r.mode === 'off' ? <span class="faint">none</span> : `${r.mode === 'block' ? 'blocks' : 'allows only'} ${r.countries.join(', ')}`}</td>
-                <td class="right num">{r.dropped_today ? r.dropped_today.toLocaleString() + ' packets' : '—'}</td>
+                <td class="muted">{r.follows === 'global' ? t('this rule') : r.follows === 'none' ? t('no rule') : t('its own rule')}</td>
+                <td>
+                  {r.mode === 'off' ? (
+                    <span class="faint">{t('none')}</span>
+                  ) : r.mode === 'block' ? (
+                    t('blocks {countries}', { countries: r.countries.join(', ') })
+                  ) : (
+                    t('allows only {countries}', { countries: r.countries.join(', ') })
+                  )}
+                </td>
+                <td class="right num">{r.dropped_today ? tCount(r.dropped_today, '{count} packet', '{count} packets', { count: r.dropped_today.toLocaleString(intlLocale()) }) : '—'}</td>
               </tr>
             ))}
           </tbody>
@@ -253,7 +290,7 @@ function ServerRule(props: { view: AccessView; onSaved: () => void }) {
       </div>
       {v.online_now.length > 0 && (
         <p class="muted" style="margin:12px 0 0">
-          Connected now: {v.online_now.slice(0, 12).map((x) => `${flag(x.country)} ${countryName(x.country)} ${x.count}`).join(' · ')}
+          {t('Connected now: {list}', { list: v.online_now.slice(0, 12).map((x) => `${flag(x.country)} ${countryName(x.country)} ${x.count}`).join(' · ') })}
         </p>
       )}
     </section>
@@ -275,7 +312,7 @@ function SiteRule(props: { view: AccessView; onSaved: () => void }) {
     setErr('')
     try {
       await put('/api/access/site', { ...r, countries: r.mode === 'off' ? [] : r.countries, exceptions: parseExceptions(ex) })
-      toast('Saved')
+      toast(t('Saved'))
       props.onSaved()
     } catch (e) {
       setErr(errText(e))
@@ -287,57 +324,60 @@ function SiteRule(props: { view: AccessView; onSaved: () => void }) {
     <section class="panel">
       <div class="ph">
         <span class="pn">02</span>
-        <h2 class="h">Who may open this site</h2>
-        <span class="pm">servers always reach the panel</span>
+        <h2 class="h">{t('Who may open this site')}</h2>
+        <span class="pm">{t('servers always reach the panel')}</span>
       </div>
       {err && <ErrorBox error={err} />}
       <Seg<SiteAccess['mode']>
         value={r.mode}
         onChange={(m) => set({ mode: m })}
         options={[
-          ['off', 'Anyone'],
-          ['block', 'Block these countries'],
-          ['allow', 'Allow only these countries'],
+          ['off', t('Anyone')],
+          ['block', t('Block these countries')],
+          ['allow', t('Allow only these countries')],
         ]}
       />
       {r.mode !== 'off' && (
         <>
           <div class="label" style="margin:12px 0 4px">
-            Applies to
+            {t('Applies to')}
           </div>
           <div class="areas">
-            <Check checked={r.admin} onChange={(x) => set({ admin: x })} label="This panel and its API" />
-            <Check checked={r.users} onChange={(x) => set({ users: x })} label="Users' own pages" />
-            <Check checked={r.status} onChange={(x) => set({ status: x })} label="The status page" />
-            <Check checked={r.links} onChange={(x) => set({ links: x })} label="Subscription links" hint="Apps refreshing from blocked countries get an error." />
+            <Check checked={r.admin} onChange={(x) => set({ admin: x })} label={t('This panel and its API')} />
+            <Check checked={r.users} onChange={(x) => set({ users: x })} label={t("Users' own pages")} />
+            <Check checked={r.status} onChange={(x) => set({ status: x })} label={t('The status page')} />
+            <Check checked={r.links} onChange={(x) => set({ links: x })} label={t('Subscription links')} hint={t('Apps refreshing from blocked countries get an error.')} />
           </div>
           <CountryPicker value={r.countries} onChange={(c) => set({ countries: c })} />
-          <Field label="Exceptions" hint="Addresses or networks that always get in, one per line.">
+          <Field label={t('Exceptions')} hint={t('Addresses or networks that always get in, one per line.')}>
             <textarea class="input mono" rows={2} value={ex} onInput={(e) => setEx(e.currentTarget.value)} spellcheck={false} />
           </Field>
         </>
       )}
       <p class="muted" style="margin:8px 0">
-        You are connecting from <span class="mono">{v.your_ip}</span>
-        {v.your_country ? ` (${flag(v.your_country)} ${countryName(v.your_country)})` : ''}.
-        {wouldLockOut && <span class="crit-ink"> This rule would lock you out - add your address to the exceptions, or the panel refuses to save it.</span>}
+        {t('You are connecting from')} <span class="mono">{v.your_ip}</span>
+        {v.your_country ? ` (${flag(v.your_country)} ${countryName(v.your_country)})` : ''}
+        {t('.')}
+        {wouldLockOut && <span class="crit-ink"> {t('This rule would lock you out - add your address to the exceptions, or the panel refuses to save it.')}</span>}
       </p>
       <button class="btn primary" disabled={busy || (r.mode !== 'off' && r.countries.length === 0)} onClick={save}>
-        {busy ? <span class="spin" /> : 'Save'}
+        {busy ? <span class="spin" /> : t('Save')}
       </button>
       {v.site_denials_24h > 0 && (
         <>
           <p class="muted" style="margin:16px 0 8px">
-            Refused in the last 24 hours: {v.site_denials_24h} request{v.site_denials_24h === 1 ? '' : 's'} ({v.site_denials_by_country.slice(0, 8).map((x) => `${countryName(x.country)} ${x.count}`).join(', ')})
+            {tCount(v.site_denials_24h, 'Refused in the last 24 hours: {n} request ({countries})', 'Refused in the last 24 hours: {n} requests ({countries})', {
+              countries: v.site_denials_by_country.slice(0, 8).map((x) => `${countryName(x.country)} ${x.count}`).join(t(', ')),
+            })}
           </p>
           <div class="table-wrap">
             <table class="t">
               <thead>
                 <tr>
-                  <th>When</th>
-                  <th>Address</th>
-                  <th>Country</th>
-                  <th>Page</th>
+                  <th>{t('When')}</th>
+                  <th>{t('Address')}</th>
+                  <th>{t('Country')}</th>
+                  <th>{t('Page')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -358,7 +398,7 @@ function SiteRule(props: { view: AccessView; onSaved: () => void }) {
           </div>
         </>
       )}
-      {v.site_denials_24h === 0 && r.mode !== 'off' && <Empty title="Nothing refused in the last 24 hours" />}
+      {v.site_denials_24h === 0 && r.mode !== 'off' && <Empty title={t('Nothing refused in the last 24 hours')} />}
     </section>
   )
 }

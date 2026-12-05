@@ -2,8 +2,10 @@
 // user, a protocol or a page of the panel and opens it.
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { Server, User, flag, get } from '../api'
+import { t } from '../i18n.ts'
 import { Icon } from '../icons'
 import { navigate } from '../router'
+import { useLang } from '../session'
 import { Modal } from '../ui'
 
 interface Hit {
@@ -14,36 +16,42 @@ interface Hit {
   words: string // what it is found by, in lower case
 }
 
-const page = (label: string, href: string, also = ''): Hit => ({ kind: 'Page', label, href, words: (label + ' ' + also).toLowerCase() })
+const page = (label: string, href: string, also = ''): Hit => {
+  const localized = t(label)
+  const extra = also ? ` ${also} ${t(also)}` : ''
+  return { kind: 'Page', label: localized, href, words: (localized + ' ' + label + extra).toLowerCase() }
+}
 
-const pages: Hit[] = [
-  page('Overview', '/overview', 'dashboard home'),
-  page('Servers', '/servers'),
-  page('Add a server', '/servers?add=1', 'new install'),
-  page('Protocols', '/protocols', 'inbounds nodes'),
-  page('Add a protocol', '/protocols?add=1', 'new inbound vless reality hysteria'),
-  page('Routing', '/routing', 'traffic rules balancers'),
-  page('Users', '/users', 'subscriptions'),
-  page('Add a user', '/users?add=1', 'new subscription'),
-  page('Monitor · Online now', '/monitor', 'connected'),
-  page('Monitor · IP history', '/monitor?tab=history'),
-  page('Monitor · Destinations', '/monitor?tab=history&view=dests', 'sites visits'),
-  page('Monitor · Live speed', '/monitor', 'online speed bandwidth now'),
-  page('Monitor · Events', '/monitor?tab=events', 'timeline log'),
-  page('Monitor · Blocked IPs', '/monitor?tab=history&view=blocks', 'ban'),
-  page('Monitor · Health', '/monitor?tab=health', 'risks security miners'),
-  page('Monitor · Ping', '/monitor?tab=ping', 'latency'),
-  page('Access', '/access', 'country rules geo block'),
-  page('Settings', '/settings', 'panel cores versions'),
-  page('Settings · Certificates', '/settings?tab=certs', 'tls lets encrypt'),
-  page('Settings · Notifications', '/settings?tab=notify', 'telegram email alerts'),
-  page('Settings · Dynamic DNS', '/settings?tab=dns', 'cloudflare'),
-  page('Settings · Backups', '/settings?tab=backups', 'restore'),
-  page('Settings · Updates', '/settings?tab=updates', 'upgrade version'),
-  page('Settings · Security', '/settings?tab=security', 'passkeys password two-factor'),
-  page('Settings · API & MCP', '/settings?tab=api', 'tokens assistant'),
-  page('Settings · Plugins', '/settings?tab=plugins'),
-]
+function getPages(): Hit[] {
+  return [
+    page('Overview', '/overview', 'dashboard home'),
+    page('Servers', '/servers'),
+    page('Add a server', '/servers?add=1', 'new install'),
+    page('Protocols', '/protocols', 'inbounds nodes'),
+    page('Add a protocol', '/protocols?add=1', 'new inbound vless reality hysteria'),
+    page('Routing', '/routing', 'traffic rules balancers'),
+    page('Users', '/users', 'subscriptions'),
+    page('Add a user', '/users?add=1', 'new subscription'),
+    page('Monitor · Online now', '/monitor', 'connected'),
+    page('Monitor · IP history', '/monitor?tab=history'),
+    page('Monitor · Destinations', '/monitor?tab=history&view=dests', 'sites visits'),
+    page('Monitor · Live speed', '/monitor', 'online speed bandwidth now'),
+    page('Monitor · Events', '/monitor?tab=events', 'timeline log'),
+    page('Monitor · Blocked IPs', '/monitor?tab=history&view=blocks', 'ban'),
+    page('Monitor · Health', '/monitor?tab=health', 'risks security miners'),
+    page('Monitor · Ping', '/monitor?tab=ping', 'latency'),
+    page('Access', '/access', 'country rules geo block'),
+    page('Settings', '/settings', 'panel cores versions'),
+    page('Settings · Certificates', '/settings?tab=certs', 'tls lets encrypt'),
+    page('Settings · Notifications', '/settings?tab=notify', 'telegram email alerts'),
+    page('Settings · Dynamic DNS', '/settings?tab=dns', 'cloudflare'),
+    page('Settings · Backups', '/settings?tab=backups', 'restore'),
+    page('Settings · Updates', '/settings?tab=updates', 'upgrade version'),
+    page('Settings · Security', '/settings?tab=security', 'passkeys password two-factor'),
+    page('Settings · API & MCP', '/settings?tab=api', 'tokens assistant'),
+    page('Settings · Plugins', '/settings?tab=plugins'),
+  ]
+}
 
 // openers are the quick search windows mounted (one: the shell's)
 let opener: (() => void) | null = null
@@ -58,8 +66,8 @@ export function QuickSearch() {
   useEffect(() => {
     opener = () => setOpen(true)
     const key = (e: KeyboardEvent) => {
-      const t = e.target as HTMLElement | null
-      const typing = !!t && (t.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName))
+      const target = e.target as HTMLElement | null
+      const typing = !!target && (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName))
       if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'k') {
         e.preventDefault()
         setOpen((o) => !o)
@@ -78,6 +86,7 @@ export function QuickSearch() {
 }
 
 function SearchWindow(props: { onClose: () => void }) {
+  const lang = useLang()
   const [q, setQ] = useState('')
   const [at, setAt] = useState(0)
   const [servers, setServers] = useState<Server[]>([])
@@ -87,6 +96,8 @@ function SearchWindow(props: { onClose: () => void }) {
     void get<Server[]>('/api/servers').then(setServers, () => {})
     void get<User[]>('/api/users').then(setUsers, () => {})
   }, [])
+
+  const pages = useMemo(() => getPages(), [lang])
 
   const all = useMemo<Hit[]>(() => {
     const out: Hit[] = []
@@ -102,7 +113,7 @@ function SearchWindow(props: { onClose: () => void }) {
         out.push({
           kind: 'Protocol',
           label: `${s.name} · ${n.name || n.label}`,
-          sub: `port ${n.port}${n.enabled ? '' : ' · turned off'}`,
+          sub: n.enabled ? t('port {port}', { port: n.port }) : t('port {port} · turned off', { port: n.port }),
           href: `/protocols?edit=${n.id}&server=${s.id}`,
           words: [s.name, n.name, n.label, n.kind, String(n.port)].join(' ').toLowerCase(),
         })
@@ -118,13 +129,13 @@ function SearchWindow(props: { onClose: () => void }) {
       })
     }
     return out.concat(pages)
-  }, [servers, users])
+  }, [servers, users, pages, lang])
 
   const hits = useMemo(() => {
     const terms = q.trim().toLowerCase().split(/\s+/).filter(Boolean)
     if (!terms.length) return pages.slice(0, 8)
     const score = (h: Hit) => {
-      if (!terms.every((t) => h.words.includes(t))) return -1
+      if (!terms.every((term) => h.words.includes(term))) return -1
       const l = h.label.toLowerCase()
       return (l.startsWith(terms[0]) ? 4 : 0) + (l.includes(terms[0]) ? 2 : 0) + (h.kind === 'Page' ? 0 : 1)
     }
@@ -134,7 +145,7 @@ function SearchWindow(props: { onClose: () => void }) {
       .sort((a, b) => b.s - a.s)
       .slice(0, 30)
       .map((x) => x.h)
-  }, [q, all])
+  }, [q, all, pages])
 
   useEffect(() => setAt(0), [q])
   useEffect(() => {
@@ -160,27 +171,27 @@ function SearchWindow(props: { onClose: () => void }) {
   }
 
   return (
-    <Modal title="Find" onClose={props.onClose} class="quick-search">
+    <Modal title={t('Find')} onClose={props.onClose} class="quick-search">
       <div class="search qs-input">
         <Icon name="search" size="sm" />
         <input
           class="input"
           type="search"
           value={q}
-          placeholder="A server, user, protocol or page"
+          placeholder={t('A server, user, protocol or page')}
           onInput={(e) => setQ(e.currentTarget.value)}
           onKeyDown={keys}
-          aria-label="Find a server, user, protocol or page"
+          aria-label={t('Find a server, user, protocol or page')}
           aria-controls="qs-list"
           autoComplete="off"
           spellcheck={false}
         />
       </div>
       <div class="qs-list" id="qs-list" role="listbox" ref={list}>
-        {hits.length === 0 && <p class="muted" style="margin:12px 2px">Nothing matches.</p>}
+        {hits.length === 0 && <p class="muted" style="margin:12px 2px">{t('Nothing matches.')}</p>}
         {hits.map((h, i) => (
           <button type="button" role="option" aria-selected={i === at} class="qs-hit" onMouseMove={() => setAt(i)} onClick={() => go(h)}>
-            <span class="badge">{h.kind}</span>
+            <span class="badge">{t(h.kind)}</span>
             <span class="grow">
               <span class="qs-label">{h.label}</span>
               {h.sub && <span class="qs-sub">{h.sub}</span>}
@@ -188,7 +199,7 @@ function SearchWindow(props: { onClose: () => void }) {
           </button>
         ))}
       </div>
-      <p class="faint qs-keys">↑ ↓ to move · Enter to open · Esc to close · Ctrl K or ⌘K anywhere</p>
+      <p class="faint qs-keys">{t('↑ ↓ to move · Enter to open · Esc to close · Ctrl K or ⌘K anywhere')}</p>
     </Modal>
   )
 }

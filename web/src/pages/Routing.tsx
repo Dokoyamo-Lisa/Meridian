@@ -1,5 +1,6 @@
 import { useState } from 'preact/hooks'
-import { Balancer, ExtImport, ExtNode, ExtSource, ExtUse, Route, RouteMatch, Routing as RoutingData, Server, ago, del, get, patch, plural, post, put } from '../api'
+import { Balancer, ExtImport, ExtNode, ExtSource, ExtUse, Route, RouteMatch, Routing as RoutingData, Server, ago, del, get, patch, post, put } from '../api'
+import { t, tCount } from '../i18n.ts'
 import { Icon } from '../icons'
 import { Check, Empty, ErrorBox, Field, Loading, Modal, PageHead, Search, Seg, Toggle, ask, errText, run, toast, useAsync } from '../ui'
 import { SourceCard, SourceEditor } from './Sources'
@@ -17,54 +18,59 @@ const lines = (s: string) =>
     .map((x) => x.trim())
     .filter(Boolean)
 
-function targetName(t: string, data: RoutingData): string {
-  if (t === 'direct') return 'Directly'
-  if (t === 'block') return 'Blocked'
-  if (t.startsWith('lb:')) return 'Load balancer · ' + (data.balancers.find((b) => `lb:${b.id}` === t)?.name || 'removed')
-  if (t.startsWith('src:')) return (data.sources || []).find((x) => x.target === t)?.name || 'A removed subscription link'
-  return data.exits.find((x) => x.target === t)?.name || (t.startsWith('ext:') ? 'A removed external node' : 'A removed protocol')
+function targetName(target: string, data: RoutingData): string {
+  if (target === 'direct') return t('Directly')
+  if (target === 'block') return t('Blocked')
+  if (target.startsWith('lb:')) return t('Load balancer · {name}', { name: data.balancers.find((b) => `lb:${b.id}` === target)?.name || t('removed') })
+  if (target.startsWith('src:')) return (data.sources || []).find((x) => x.target === target)?.name || t('A removed subscription link')
+  return data.exits.find((x) => x.target === target)?.name || (target.startsWith('ext:') ? t('A removed external node') : t('A removed protocol'))
 }
 
-const strategyText: Record<string, string> = { random: 'at random', roundRobin: 'taking turns', leastPing: 'the fastest first' }
+function strategyText(s: string): string {
+  if (s === 'random') return t('at random')
+  if (s === 'roundRobin') return t('taking turns')
+  if (s === 'leastPing') return t('the fastest first')
+  return s
+}
 
 // useName says what uses an external node: a protocol (as 'server · protocol'), a rule, a load balancer.
-const useName = (u: ExtUse) => (u.type === 'rule' ? `rule ${u.name}` : u.type === 'balancer' ? `load balancer ${u.name}` : u.name)
+const useName = (u: ExtUse) => (u.type === 'rule' ? t('rule {name}', { name: u.name }) : u.type === 'balancer' ? t('load balancer {name}', { name: u.name }) : u.name)
 
 // usable says whether a rule's exit can take traffic now (otherwise that traffic is blocked).
-function usable(t: string, data: RoutingData): boolean {
-  if (t === 'direct' || t === 'block') return true
-  if (t.startsWith('lb:')) return data.balancers.some((b) => `lb:${b.id}` === t)
-  return !!data.exits.find((x) => x.target === t)?.enabled
+function usable(target: string, data: RoutingData): boolean {
+  if (target === 'direct' || target === 'block') return true
+  if (target.startsWith('lb:')) return data.balancers.some((b) => `lb:${b.id}` === target)
+  return !!data.exits.find((x) => x.target === target)?.enabled
 }
 
 function matchText(m: RouteMatch): string {
-  if (m.all) return 'Everything'
+  if (m.all) return t('Everything')
   const parts: string[] = []
   if (m.sites?.length) parts.push(m.sites.join(', '))
   if (m.domains?.length) parts.push(m.domains.map((d) => d.replace(/^domain:/, '')).join(', '))
-  if (m.countries?.length) parts.push('in ' + m.countries.map((c) => c.toUpperCase()).join(', '))
+  if (m.countries?.length) parts.push(t('in {countries}', { countries: m.countries.map((c) => c.toUpperCase()).join(', ') }))
   if (m.ips?.length) parts.push(m.ips.join(', '))
-  if (m.ports) parts.push('port ' + m.ports)
-  if (m.network) parts.push(m.network.toUpperCase() + ' only')
+  if (m.ports) parts.push(t('port {ports}', { ports: m.ports }))
+  if (m.network) parts.push(t('{net} only', { net: m.network.toUpperCase() }))
   if (m.bittorrent) parts.push('BitTorrent')
   return parts.join(' · ')
 }
 
 function scopeText(r: Route, servers: Server[]): string {
-  const list = (names: string[]) => (names.length > 2 ? `${names.slice(0, 2).join(', ')} and ${names.length - 2} more` : names.join(', '))
+  const list = (names: string[]) => (names.length > 2 ? t('{items} and {n} more', { items: names.slice(0, 2).join(', '), n: names.length - 2 }) : names.join(', '))
   if (r.nodes.length) {
     const names = r.nodes.flatMap((id) => {
       const s = servers.find((x) => x.nodes.some((n) => n.id === id))
       const n = s?.nodes.find((x) => x.id === id)
       return s && n ? [`${s.name} · ${n.name || n.label}`] : []
     })
-    return names.length ? list(names) : 'Nowhere - its protocols were removed'
+    return names.length ? list(names) : t('Nowhere - its protocols were removed')
   }
   if (r.servers.length) {
     const names = r.servers.flatMap((id) => servers.find((s) => s.id === id)?.name || [])
-    return names.length ? list(names) : 'Nowhere - its servers were removed'
+    return names.length ? list(names) : t('Nowhere - its servers were removed')
   }
-  return 'Every server'
+  return t('Every server')
 }
 
 export function Routing() {
@@ -100,47 +106,50 @@ export function Routing() {
     if (await run(() => put('/api/routing/order', { ids }))) void data.reload()
   }
   const toggleRule = async (r: Route, on: boolean) => {
-    if (await run(() => patch(`/api/routing/rules/${r.id}`, { enabled: on }), on ? 'Rule on - applied live' : 'Rule off')) void data.reload()
+    if (await run(() => patch(`/api/routing/rules/${r.id}`, { enabled: on }), on ? t('Rule on - applied live') : t('Rule off'))) void data.reload()
   }
   const removeRule = async (r: Route) => {
-    if (await ask({ title: 'Remove this rule?', body: <p style="margin-top:0">Its traffic then follows the next rule that matches, or leaves as it did before.</p>, confirm: 'Remove', danger: true }))
-      if (await run(() => del(`/api/routing/rules/${r.id}`), 'Rule removed')) reload()
+    if (await ask({ title: t('Remove this rule?'), body: <p style="margin-top:0">{t('Its traffic then follows the next rule that matches, or leaves as it did before.')}</p>, confirm: t('Remove'), danger: true }))
+      if (await run(() => del(`/api/routing/rules/${r.id}`), t('Rule removed'))) reload()
   }
   const removeBal = async (b: Balancer) => {
-    if (await ask({ title: `Remove ${b.name}?`, body: <p style="margin-top:0">No rule sends traffic to it.</p>, confirm: 'Remove', danger: true }))
-      if (await run(() => del(`/api/routing/balancers/${b.id}`), `${b.name} removed`)) reload()
+    if (await ask({ title: t('Remove {name}?', { name: b.name }), body: <p style="margin-top:0">{t('No rule sends traffic to it.')}</p>, confirm: t('Remove'), danger: true }))
+      if (await run(() => del(`/api/routing/balancers/${b.id}`), t('{name} removed', { name: b.name }))) reload()
   }
   const toggleExt = async (x: ExtNode, on: boolean) => {
     if (!on && x.used_by.some((u) => u.type !== 'balancer')) {
       const ok = await ask({
-        title: `Turn ${x.name} off?`,
+        title: t('Turn {name} off?', { name: x.name }),
         body: (
           <p style="margin-top:0">
-            <b>{x.used_by.filter((u) => u.type !== 'balancer').map(useName).join(', ')}</b> send traffic there: it is blocked until the node is on again - it never leaves from their own server instead.
+            <b>{x.used_by.filter((u) => u.type !== 'balancer').map(useName).join(', ')}</b>{' '}
+            {t('send traffic there: it is blocked until the node is on again - it never leaves from their own server instead.')}
           </p>
         ),
-        confirm: 'Turn off',
+        confirm: t('Turn off'),
         danger: true,
       })
       if (!ok) return
     }
-    if (await run(() => patch(`/api/external-nodes/${x.id}`, { enabled: on }), on ? `${x.name} on` : `${x.name} off`)) reload()
+    if (await run(() => patch(`/api/external-nodes/${x.id}`, { enabled: on }), on ? t('{name} on', { name: x.name }) : t('{name} off', { name: x.name }))) reload()
   }
   const removeExt = async (x: ExtNode) => {
     const users = x.used_by.filter((u) => u.type !== 'balancer')
     const ok = await ask({
-      title: `Remove ${x.name}?`,
+      title: t('Remove {name}?', { name: x.name }),
       body: users.length ? (
         <p style="margin-top:0">
-          <b>{users.map(useName).join(', ')}</b> send traffic there: it is blocked until they get another exit. Load balancers just lose it as a member.
+          <b>{users.map(useName).join(', ')}</b> {t('send traffic there: it is blocked until they get another exit. Load balancers just lose it as a member.')}
         </p>
       ) : (
-        <p style="margin-top:0">Nothing sends traffic to it{x.used_by.length ? ' except load balancers, which lose a member' : ''}.</p>
+        <p style="margin-top:0">
+          {x.used_by.length ? t('Nothing sends traffic to it except load balancers, which lose a member.') : t('Nothing sends traffic to it.')}
+        </p>
       ),
-      confirm: 'Remove',
+      confirm: t('Remove'),
       danger: true,
     })
-    if (ok && (await run(() => del(`/api/external-nodes/${x.id}`), `${x.name} removed`))) reload()
+    if (ok && (await run(() => del(`/api/external-nodes/${x.id}`), t('{name} removed', { name: x.name })))) reload()
   }
   // what uses a node: itself, and - for a subscription link's node - the load balancers with the whole link as a member
   const usesOf = (x: ExtNode) => {
@@ -160,33 +169,33 @@ export function Routing() {
               <td>
                 <b>{x.name}</b>
                 {x.missing_since > 0 && (
-                  <span class="badge warn" style="margin-left:8px" title={`Gone from its subscription link ${ago(x.missing_since)} - kept while something still sends traffic there`}>
-                    left the subscription
+                  <span class="badge warn" style="margin-left:8px" title={t('Gone from its subscription link {ago} - kept while something still sends traffic there', { ago: ago(x.missing_since) })}>
+                    {t('left the subscription')}
                   </span>
                 )}
                 <div class="cell-sub">
                   {x.label} · <span class="mono">{x.host}:{x.port}</span>
-                  {x.enabled ? '' : ' · off'}
+                  {x.enabled ? '' : ` · ${t('off')}`}
                   {x.note ? ` · ${x.note}` : ''}
                 </div>
               </td>
-              <td class="faint hide-sm">{usesOf(x).length ? 'Used by ' + usesOf(x).map(useName).join(', ') : 'Not used yet'}</td>
+              <td class="faint hide-sm">{usesOf(x).length ? t('Used by {uses}', { uses: usesOf(x).map(useName).join(', ') }) : t('Not used yet')}</td>
               <td class="actions">
-                <Toggle on={x.enabled} onChange={(v) => toggleExt(x, v)} label="On" />
+                <Toggle on={x.enabled} onChange={(v) => toggleExt(x, v)} label={t('On')} />
                 <button
                   class="btn sm ghost"
                   disabled={udpKinds.includes(x.kind)}
-                  title={udpKinds.includes(x.kind) ? 'Hysteria2 and WireGuard nodes speak UDP: a server cannot check them this way' : 'Can a server reach it?'}
+                  title={udpKinds.includes(x.kind) ? t('Hysteria2 and WireGuard nodes speak UDP: a server cannot check them this way') : t('Can a server reach it?')}
                   onClick={() => setChecking(x)}
                 >
-                  Check
+                  {t('Check')}
                 </button>
                 <button class="btn sm" onClick={() => setExt(x)}>
-                  Edit
+                  {t('Edit')}
                 </button>
                 {(!x.source_id || x.missing_since > 0) && (
                   <button class="btn sm ghost" onClick={() => removeExt(x)}>
-                    Remove
+                    {t('Remove')}
                   </button>
                 )}
               </td>
@@ -199,26 +208,28 @@ export function Routing() {
 
   return (
     <>
-      <PageHead title="Routing" sub="Traffic splitting, load balancers and external nodes" />
+      <PageHead title={t('Routing')} sub={t('Traffic splitting, load balancers and external nodes')} />
       <section class="panel">
         <div class="ph">
           <span class="pn">01</span>
-          <h2 class="h">Traffic rules</h2>
+          <h2 class="h">{t('Traffic rules')}</h2>
           <span class="pm">
             <button class="btn sm primary" onClick={() => setRule('new')}>
               <Icon name="plus" size="sm" />
-              Add rule
+              {t('Add rule')}
             </button>
           </span>
         </div>
         <p class="muted" style="margin-top:0">
-          The first rule that matches decides where traffic goes: directly from its server, through a proxy pass - a protocol on another server or an external node -, to a load balancer, or nowhere. What no rule takes leaves as before. Rules split the traffic of the Xray protocols (VLESS, VMess, Trojan, Shadowsocks, SOCKS5, HTTP - not Hysteria2 or WireGuard) and apply live: nothing restarts. Traffic passing through a server from other servers never follows its rules.
+          {t(
+            'The first rule that matches decides where traffic goes: directly from its server, through a proxy pass - a protocol on another server or an external node -, to a load balancer, or nowhere. What no rule takes leaves as before. Rules split the traffic of the Xray protocols (VLESS, VMess, Trojan, Shadowsocks, SOCKS5, HTTP - not Hysteria2 or WireGuard) and apply live: nothing restarts. Traffic passing through a server from other servers never follows its rules.',
+          )}
         </p>
         {d.problems.length > 0 && (
           <div class="callout warn">
             <Icon name="alert" size="sm" />
             <div>
-              <b>What does not work as written</b>
+              <b>{t('What does not work as written')}</b>
               <ul style="margin:4px 0 0;padding-left:18px">
                 {d.problems.map((p) => (
                   <li>{p}</li>
@@ -228,8 +239,8 @@ export function Routing() {
           </div>
         )}
         {d.rules.length === 0 ? (
-          <Empty title="No rules yet">
-            Traffic leaves each server directly, or through its protocol's proxy pass. Add a rule to send some sites elsewhere - AI sites through Tokyo, Chinese sites directly, ads nowhere.
+          <Empty title={t('No rules yet')}>
+            {t("Traffic leaves each server directly, or through its protocol's proxy pass. Add a rule to send some sites elsewhere - AI sites through Tokyo, Chinese sites directly, ads nowhere.")}
           </Empty>
         ) : (
           <div class="table-wrap">
@@ -245,26 +256,26 @@ export function Routing() {
                       <div class="cell-sub">
                         {r.name ? matchText(r.match) + ' · ' : ''}
                         {scopeText(r, srvs)}
-                        {r.enabled ? '' : ' · off'}
+                        {r.enabled ? '' : ` · ${t('off')}`}
                       </div>
                     </td>
-                    <td class={usable(r.target, d) ? '' : 'crit-ink'} title={usable(r.target, d) ? undefined : 'Its exit cannot be used now: this traffic is blocked'}>
+                    <td class={usable(r.target, d) ? '' : 'crit-ink'} title={usable(r.target, d) ? undefined : t('Its exit cannot be used now: this traffic is blocked')}>
                       <Icon name="forward" size="sm" /> {targetName(r.target, d)}
-                      {!usable(r.target, d) && ' · blocked'}
+                      {!usable(r.target, d) && ` · ${t('blocked')}`}
                     </td>
                     <td class="actions">
-                      <Toggle on={r.enabled} onChange={(v) => toggleRule(r, v)} label="On" />
-                      <button class="btn sm ghost" disabled={i === 0} onClick={() => move(i, -1)} title="Earlier">
+                      <Toggle on={r.enabled} onChange={(v) => toggleRule(r, v)} label={t('On')} />
+                      <button class="btn sm ghost" disabled={i === 0} onClick={() => move(i, -1)} title={t('Earlier')}>
                         ↑
                       </button>
-                      <button class="btn sm ghost" disabled={i === d.rules.length - 1} onClick={() => move(i, 1)} title="Later">
+                      <button class="btn sm ghost" disabled={i === d.rules.length - 1} onClick={() => move(i, 1)} title={t('Later')}>
                         ↓
                       </button>
                       <button class="btn sm" onClick={() => setRule(r)}>
-                        Edit
+                        {t('Edit')}
                       </button>
                       <button class="btn sm ghost" onClick={() => removeRule(r)}>
-                        Remove
+                        {t('Remove')}
                       </button>
                     </td>
                   </tr>
@@ -278,19 +289,19 @@ export function Routing() {
       <section class="panel">
         <div class="ph">
           <span class="pn">02</span>
-          <h2 class="h">Load balancers</h2>
+          <h2 class="h">{t('Load balancers')}</h2>
           <span class="pm">
             <button class="btn sm" onClick={() => setBal('new')}>
               <Icon name="plus" size="sm" />
-              Add load balancer
+              {t('Add load balancer')}
             </button>
           </span>
         </div>
         <p class="muted" style="margin-top:0">
-          Several exits sharing the traffic a rule sends them: at random, taking turns, or the fastest first. Members can be protocols on your servers, external nodes, or the server itself.
+          {t('Several exits sharing the traffic a rule sends them: at random, taking turns, or the fastest first. Members can be protocols on your servers, external nodes, or the server itself.')}
         </p>
         {d.balancers.length === 0 ? (
-          <Empty title="No load balancers">Add one, then choose it as where a rule sends traffic - streaming spread over three exits, say.</Empty>
+          <Empty title={t('No load balancers')}>{t('Add one, then choose it as where a rule sends traffic - streaming spread over three exits, say.')}</Empty>
         ) : (
           <div class="table-wrap">
             <table class="t">
@@ -300,18 +311,18 @@ export function Routing() {
                     <td>
                       <b>{b.name}</b>
                       <div class="cell-sub">
-                        {strategyText[b.strategy]} ·{' '}
-                        {b.members.length ? b.members.map((m) => (m === 'direct' ? 'the server itself' : targetName(m, d))).join(', ') : 'no members left - choose some'}
-                        {b.strategy === 'leastPing' && (b.fallback === 'direct' ? ' · when none answers: directly' : ' · when none answers: blocked')}
+                        {strategyText(b.strategy)} ·{' '}
+                        {b.members.length ? b.members.map((m) => (m === 'direct' ? t('the server itself') : targetName(m, d))).join(', ') : t('no members left - choose some')}
+                        {b.strategy === 'leastPing' && (b.fallback === 'direct' ? ` · ${t('when none answers: directly')}` : ` · ${t('when none answers: blocked')}`)}
                       </div>
                     </td>
-                    <td class="faint hide-sm">{b.used_by.length ? `Used by ${b.used_by.join(', ')}` : 'No rule uses it yet'}</td>
+                    <td class="faint hide-sm">{b.used_by.length ? t('Used by {uses}', { uses: b.used_by.join(', ') }) : t('No rule uses it yet')}</td>
                     <td class="actions">
                       <button class="btn sm" onClick={() => setBal(b)}>
-                        Edit
+                        {t('Edit')}
                       </button>
-                      <button class="btn sm ghost" disabled={b.used_by.length > 0} title={b.used_by.length ? 'A rule sends traffic to it: send that rule elsewhere first' : undefined} onClick={() => removeBal(b)}>
-                        Remove
+                      <button class="btn sm ghost" disabled={b.used_by.length > 0} title={b.used_by.length ? t('A rule sends traffic to it: send that rule elsewhere first') : undefined} onClick={() => removeBal(b)}>
+                        {t('Remove')}
                       </button>
                     </td>
                   </tr>
@@ -325,28 +336,32 @@ export function Routing() {
       <section class="panel">
         <div class="ph">
           <span class="pn">03</span>
-          <h2 class="h">External nodes</h2>
+          <h2 class="h">{t('External nodes')}</h2>
           <span class="pm">
             <button class="btn sm" onClick={() => setSrc('new')}>
               <Icon name="plus" size="sm" />
-              Add subscription link
+              {t('Add subscription link')}
             </button>
             <button class="btn sm" onClick={() => setImporting(true)}>
               <Icon name="plus" size="sm" />
-              Import nodes
+              {t('Import nodes')}
             </button>
           </span>
         </div>
         <p class="muted" style="margin-top:0">
-          Proxies elsewhere - a provider's, a friend's - as exits: a protocol can pass through one (its users then appear there), and rules and load balancers can send traffic to them. A subscription link keeps a provider's nodes up to date by itself, and can give them to your users as well. Shadowsocks (also 2022), VLESS, VMess, Trojan, Hysteria2, WireGuard and HTTPS proxies.
+          {t(
+            "Proxies elsewhere - a provider's, a friend's - as exits: a protocol can pass through one (its users then appear there), and rules and load balancers can send traffic to them. A subscription link keeps a provider's nodes up to date by itself, and can give them to your users as well. Shadowsocks (also 2022), VLESS, VMess, Trojan, Hysteria2, WireGuard and HTTPS proxies.",
+          )}
         </p>
         {exts.data.length > 8 && (
           <div style="margin-bottom:12px;max-width:340px">
-            <Search value={q} onInput={setQ} placeholder="Find a node" />
+            <Search value={q} onInput={setQ} placeholder={t('Find a node')} />
           </div>
         )}
         {srcs.data.length === 0 && exts.data.length === 0 && (
-          <Empty title="No external nodes">Add a provider's subscription link - its nodes then follow the provider by themselves - or import nodes once from their share links or a Clash or sing-box file.</Empty>
+          <Empty title={t('No external nodes')}>
+            {t("Add a provider's subscription link - its nodes then follow the provider by themselves - or import nodes once from their share links or a Clash or sing-box file.")}
+          </Empty>
         )}
         {srcs.data.map((s) => {
           const mine = shownExts(exts.data!.filter((x) => x.source_id === s.id))
@@ -365,10 +380,10 @@ export function Routing() {
         })}
         {(() => {
           const once = shownExts(exts.data.filter((x) => !x.source_id))
-          if (once.length === 0) return q && srcs.data.length === 0 ? <p class="muted">No node matches.</p> : null
+          if (once.length === 0) return q && srcs.data.length === 0 ? <p class="muted">{t('No node matches.')}</p> : null
           return (
             <>
-              {srcs.data.length > 0 && <div class="label" style="margin-top:18px">Imported once</div>}
+              {srcs.data.length > 0 && <div class="label" style="margin-top:18px">{t('Imported once')}</div>}
               {extTable(once)}
             </>
           )
@@ -400,10 +415,10 @@ function RuleEditor(props: { rule?: Route; data: RoutingData; servers: Server[];
   const [ports, setPorts] = useState(m.ports || '')
   const [network, setNetwork] = useState<'' | 'tcp' | 'udp'>(m.network || '')
   const [bt, setBT] = useState(!!m.bittorrent)
-  const t = r?.target || 'direct'
-  const [kind, setKind] = useState<'direct' | 'pass' | 'lb' | 'block'>(t === 'direct' || t === 'block' ? t : t.startsWith('lb:') ? 'lb' : 'pass')
-  const [exit, setExit] = useState(t.startsWith('node:') || t.startsWith('ext:') ? t : props.data.exits[0]?.target || '')
-  const [lb, setLB] = useState(t.startsWith('lb:') ? t : props.data.balancers[0] ? `lb:${props.data.balancers[0].id}` : '')
+  const initTarget = r?.target || 'direct'
+  const [kind, setKind] = useState<'direct' | 'pass' | 'lb' | 'block'>(initTarget === 'direct' || initTarget === 'block' ? initTarget : initTarget.startsWith('lb:') ? 'lb' : 'pass')
+  const [exit, setExit] = useState(initTarget.startsWith('node:') || initTarget.startsWith('ext:') ? initTarget : props.data.exits[0]?.target || '')
+  const [lb, setLB] = useState(initTarget.startsWith('lb:') ? initTarget : props.data.balancers[0] ? `lb:${props.data.balancers[0].id}` : '')
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
   const toggle = (list: number[], set: (v: number[]) => void, id: number) => set(list.includes(id) ? list.filter((x) => x !== id) : [...list, id])
@@ -417,9 +432,9 @@ function RuleEditor(props: { rule?: Route; data: RoutingData; servers: Server[];
     e.preventDefault()
     setErr('')
     const target = kind === 'pass' ? exit : kind === 'lb' ? lb : kind
-    if (!target) return setErr(kind === 'lb' ? 'Add a load balancer first.' : 'There is no exit to choose yet: add a protocol on another server, or import an external node.')
-    if (scope === 'servers' && servers.length === 0) return setErr('Tick at least one server, or choose Every server.')
-    if (scope === 'nodes' && nodes.length === 0) return setErr('Tick at least one protocol, or choose Every server.')
+    if (!target) return setErr(kind === 'lb' ? t('Add a load balancer first.') : t('There is no exit to choose yet: add a protocol on another server, or import an external node.'))
+    if (scope === 'servers' && servers.length === 0) return setErr(t('Tick at least one server, or choose Every server.'))
+    if (scope === 'nodes' && nodes.length === 0) return setErr(t('Tick at least one protocol, or choose Every server.'))
     const body = {
       name: name.trim(),
       servers: scope === 'servers' ? servers : [],
@@ -433,7 +448,7 @@ function RuleEditor(props: { rule?: Route; data: RoutingData; servers: Server[];
     try {
       if (r) await patch(`/api/routing/rules/${r.id}`, body)
       else await post('/api/routing/rules', body)
-      toast(r ? 'Saved - applied live' : 'Rule added - applied live')
+      toast(r ? t('Saved - applied live') : t('Rule added - applied live'))
       props.onSaved()
     } catch (e) {
       setErr(errText(e))
@@ -444,33 +459,33 @@ function RuleEditor(props: { rule?: Route; data: RoutingData; servers: Server[];
 
   return (
     <Modal
-      title={r ? 'Edit traffic rule' : 'Add traffic rule'}
+      title={r ? t('Edit traffic rule') : t('Add traffic rule')}
       onClose={props.onClose}
       wide
       footer={
         <>
           <button class="btn ghost" onClick={props.onClose}>
-            Cancel
+            {t('Cancel')}
           </button>
           <button class="btn primary" form="rule-form" disabled={busy}>
-            {busy ? <span class="spin" /> : r ? 'Save' : 'Add rule'}
+            {busy ? <span class="spin" /> : r ? t('Save') : t('Add rule')}
           </button>
         </>
       }
     >
       <form id="rule-form" onSubmit={save}>
         {err && <ErrorBox error={err} />}
-        <Field label="Name" hint="Optional - e.g. AI sites, Streaming, Ads.">
+        <Field label={t('Name')} hint={t('Optional - e.g. AI sites, Streaming, Ads.')}>
           <input class="input" value={name} maxLength={60} onInput={(e) => setName(e.currentTarget.value)} />
         </Field>
-        <Field label="Applies to">
+        <Field label={t('Applies to')}>
           <Seg
             value={scope}
             onChange={setScope}
             options={[
-              ['all', 'Every server'],
-              ['servers', 'Some servers'],
-              ['nodes', 'Some protocols'],
+              ['all', t('Every server')],
+              ['servers', t('Some servers')],
+              ['nodes', t('Some protocols')],
             ]}
           />
         </Field>
@@ -480,7 +495,7 @@ function RuleEditor(props: { rule?: Route; data: RoutingData; servers: Server[];
               <Check checked={servers.includes(s.id)} onChange={() => toggle(servers, setServers, s.id)} label={s.name} />
             ))}
             {goneServers.map((id) => (
-              <Check checked={servers.includes(id)} onChange={() => toggle(servers, setServers, id)} label={`A removed server (#${id})`} />
+              <Check checked={servers.includes(id)} onChange={() => toggle(servers, setServers, id)} label={t('A removed server (#{id})', { id })} />
             ))}
           </div>
         )}
@@ -493,86 +508,88 @@ function RuleEditor(props: { rule?: Route; data: RoutingData; servers: Server[];
                   .map((n) => <Check checked={nodes.includes(n.id)} onChange={() => toggle(nodes, setNodes, n.id)} label={`${s.name} · ${n.name || n.label}`} />),
               )}
               {goneNodes.map((id) => (
-                <Check checked={nodes.includes(id)} onChange={() => toggle(nodes, setNodes, id)} label={`A removed protocol (#${id})`} />
+                <Check checked={nodes.includes(id)} onChange={() => toggle(nodes, setNodes, id)} label={t('A removed protocol (#{id})', { id })} />
               ))}
             </div>
-            <p class="muted" style="margin-top:-4px">Only Xray protocols are listed: Hysteria2 and WireGuard traffic is not split.</p>
+            <p class="muted" style="margin-top:-4px">{t('Only Xray protocols are listed: Hysteria2 and WireGuard traffic is not split.')}</p>
           </>
         )}
         <div class="label" style="margin-top:12px">
-          When traffic goes to
+          {t('When traffic goes to')}
         </div>
-        <Check checked={all} onChange={setAll} label="Everything" hint="All traffic of the protocols it applies to - e.g. as the last rule." />
+        <Check checked={all} onChange={setAll} label={t('Everything')} hint={t('All traffic of the protocols it applies to - e.g. as the last rule.')} />
         {!all && (
           <>
-            <Field label="Sites" hint={<>Site lists by name, separated by commas: {props.data.sites.join(', ')} …</>}>
+            <Field label={t('Sites')} hint={t('Site lists by name, separated by commas: {sites} …', { sites: props.data.sites.join(', ') })}>
               <input class="input" value={sites} placeholder="openai, netflix" onInput={(e) => setSites(e.currentTarget.value)} spellcheck={false} />
             </Field>
             <div class="inline-fields">
-              <Field label="Domains" hint="One per line: example.com covers its subdomains; full:, keyword:, regexp: also work.">
+              <Field label={t('Domains')} hint={t('One per line: example.com covers its subdomains; full:, keyword:, regexp: also work.')}>
                 <textarea class="input mono" rows={4} value={domains} onInput={(e) => setDomains(e.currentTarget.value)} spellcheck={false} />
               </Field>
-              <Field label="Addresses" hint="IPs or ranges, one per line. Private addresses are always blocked.">
+              <Field label={t('Addresses')} hint={t('IPs or ranges, one per line. Private addresses are always blocked.')}>
                 <textarea class="input mono" rows={4} value={ips} onInput={(e) => setIPs(e.currentTarget.value)} spellcheck={false} />
               </Field>
             </div>
             <div class="inline-fields">
-              <Field label="Countries" hint="Two-letter codes, e.g. CN, RU. They match addresses: most apps send names, so add the country's site list too (e.g. cn).">
+              <Field label={t('Countries')} hint={t("Two-letter codes, e.g. CN, RU. They match addresses: most apps send names, so add the country's site list too (e.g. cn).")}>
                 <input class="input" value={countries} onInput={(e) => setCountries(e.currentTarget.value)} spellcheck={false} />
               </Field>
-              <Field label="Ports" hint="e.g. 443 or 80,443,8000-9000">
+              <Field label={t('Ports')} hint={t('e.g. 443 or 80,443,8000-9000')}>
                 <input class="input mono" value={ports} onInput={(e) => setPorts(e.currentTarget.value)} spellcheck={false} />
               </Field>
             </div>
-            <Field label="Network">
+            <Field label={t('Network')}>
               <Seg
                 value={network}
                 onChange={setNetwork}
                 options={[
-                  ['', 'TCP and UDP'],
+                  ['', t('TCP and UDP')],
                   ['tcp', 'TCP'],
                   ['udp', 'UDP'],
                 ]}
               />
             </Field>
-            <Check checked={bt} onChange={setBT} label="BitTorrent" hint="Recognized by its first bytes." />
+            <Check checked={bt} onChange={setBT} label="BitTorrent" hint={t('Recognized by its first bytes.')} />
           </>
         )}
         <div class="label" style="margin-top:12px">
-          Send it
+          {t('Send it')}
         </div>
         <Seg
           value={kind}
           onChange={setKind}
           options={[
-            ['direct', 'Directly'],
-            ['pass', 'Proxy pass'],
-            ['lb', 'Load balancer'],
-            ['block', 'Block'],
+            ['direct', t('Directly')],
+            ['pass', t('Proxy pass')],
+            ['lb', t('Load balancer')],
+            ['block', t('Block')],
           ]}
         />
         {kind === 'pass' &&
           (props.data.exits.length || exitGone ? (
             <Field
-              label="Through"
-              hint="A protocol on one of your servers - the traffic leaves there, or wherever that protocol passes on to - or an external node. On the exit's own server it leaves the way that protocol's own traffic does. While the exit is turned off or gone, this traffic is blocked: it never leaves directly instead."
+              label={t('Through')}
+              hint={t(
+                "A protocol on one of your servers - the traffic leaves there, or wherever that protocol passes on to - or an external node. On the exit's own server it leaves the way that protocol's own traffic does. While the exit is turned off or gone, this traffic is blocked: it never leaves directly instead.",
+              )}
             >
               <select class="input" value={exit} onChange={(e) => setExit(e.currentTarget.value)}>
-                {exitGone && <option value={exit}>{targetName(exit, props.data)} - cannot be used, traffic blocked</option>}
+                {exitGone && <option value={exit}>{t('{name} - cannot be used, traffic blocked', { name: targetName(exit, props.data) })}</option>}
                 {props.data.exits.map((x) => (
                   <option value={x.target}>
                     {x.name}
-                    {x.enabled ? '' : ' (turned off - traffic blocked)'}
+                    {x.enabled ? '' : ` (${t('turned off - traffic blocked')})`}
                   </option>
                 ))}
               </select>
             </Field>
           ) : (
-            <p class="muted">There is no exit yet: add a protocol on another server, or import an external node below.</p>
+            <p class="muted">{t('There is no exit yet: add a protocol on another server, or import an external node below.')}</p>
           ))}
         {kind === 'lb' &&
           (props.data.balancers.length ? (
-            <Field label="Load balancer">
+            <Field label={t('Load balancer')}>
               <select class="input" value={lb} onChange={(e) => setLB(e.currentTarget.value)}>
                 {props.data.balancers.map((b) => (
                   <option value={`lb:${b.id}`}>{b.name}</option>
@@ -580,10 +597,10 @@ function RuleEditor(props: { rule?: Route; data: RoutingData; servers: Server[];
               </select>
             </Field>
           ) : (
-            <p class="muted">Add a load balancer first (below the rules).</p>
+            <p class="muted">{t('Add a load balancer first (below the rules).')}</p>
           ))}
-        {kind === 'direct' && <p class="muted">It leaves from the server itself (from a protocol's own address, when it has one) - also for protocols that pass through another server.</p>}
-        {kind === 'block' && <p class="muted">The connection is refused. Private addresses are always blocked anyway.</p>}
+        {kind === 'direct' && <p class="muted">{t("It leaves from the server itself (from a protocol's own address, when it has one) - also for protocols that pass through another server.")}</p>}
+        {kind === 'block' && <p class="muted">{t('The connection is refused. Private addresses are always blocked anyway.')}</p>}
       </form>
     </Modal>
   )
@@ -597,10 +614,10 @@ function BalancerEditor(props: { bal?: Balancer; data: RoutingData; onClose: () 
   const [fallback, setFallback] = useState<Balancer['fallback']>(b?.fallback || 'block')
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
-  const toggle = (t: string) => setMembers(members.includes(t) ? members.filter((x) => x !== t) : [...members, t])
+  const toggle = (target: string) => setMembers(members.includes(target) ? members.filter((x) => x !== target) : [...members, target])
   const save = async (e: Event) => {
     e.preventDefault()
-    if (!members.length) return setErr('Tick at least one member.')
+    if (!members.length) return setErr(t('Tick at least one member.'))
     setBusy(true)
     setErr('')
     try {
@@ -609,8 +626,8 @@ function BalancerEditor(props: { bal?: Balancer; data: RoutingData; onClose: () 
       else await post('/api/routing/balancers', body)
       toast(
         strategy === 'leastPing' && b?.strategy !== 'leastPing'
-          ? 'Saved - each server that uses it waits for one Xray restart to measure latency (until then it picks at random)'
-          : 'Saved - applied live',
+          ? t('Saved - each server that uses it waits for one Xray restart to measure latency (until then it picks at random)')
+          : t('Saved - applied live'),
       )
       props.onSaved()
     } catch (e) {
@@ -621,65 +638,65 @@ function BalancerEditor(props: { bal?: Balancer; data: RoutingData; onClose: () 
   }
   return (
     <Modal
-      title={b ? `Edit ${b.name}` : 'Add load balancer'}
+      title={b ? t('Edit {name}', { name: b.name }) : t('Add load balancer')}
       onClose={props.onClose}
       footer={
         <>
           <button class="btn ghost" onClick={props.onClose}>
-            Cancel
+            {t('Cancel')}
           </button>
           <button class="btn primary" form="lb-form" disabled={busy}>
-            {busy ? <span class="spin" /> : b ? 'Save' : 'Add'}
+            {busy ? <span class="spin" /> : b ? t('Save') : t('Add')}
           </button>
         </>
       }
     >
       <form id="lb-form" onSubmit={save}>
         {err && <ErrorBox error={err} />}
-        <Field label="Name">
+        <Field label={t('Name')}>
           <input class="input" value={name} maxLength={60} onInput={(e) => setName(e.currentTarget.value)} />
         </Field>
         <Field
-          label="Picks"
+          label={t('Picks')}
           hint={
             strategy === 'leastPing'
-              ? 'Xray checks every member each minute and uses the fastest. That needs one Xray restart on each server that uses it (shown as restart needed, done on a click) - until then it picks at random.'
+              ? t('Xray checks every member each minute and uses the fastest. That needs one Xray restart on each server that uses it (shown as restart needed, done on a click) - until then it picks at random.')
               : strategy === 'roundRobin'
-                ? 'Each connection goes to the next member.'
-                : 'Each connection goes to a member at random.'
+                ? t('Each connection goes to the next member.')
+                : t('Each connection goes to a member at random.')
           }
         >
           <Seg
             value={strategy}
             onChange={setStrategy}
             options={[
-              ['random', 'At random'],
-              ['roundRobin', 'Taking turns'],
-              ['leastPing', 'The fastest'],
+              ['random', t('At random')],
+              ['roundRobin', t('Taking turns')],
+              ['leastPing', t('The fastest')],
             ]}
           />
         </Field>
-        <div class="label">Members</div>
+        <div class="label">{t('Members')}</div>
         <div class="checks">
-          <Check checked={members.includes('direct')} onChange={() => toggle('direct')} label="The server itself (directly)" />
+          <Check checked={members.includes('direct')} onChange={() => toggle('direct')} label={t('The server itself (directly)')} />
           {(props.data.sources || []).map((x) => (
-            <Check checked={members.includes(x.target)} onChange={() => toggle(x.target)} label={x.name + (x.enabled ? '' : ' (turned off)')} hint="All of its nodes, as they come and go" />
+            <Check checked={members.includes(x.target)} onChange={() => toggle(x.target)} label={x.name + (x.enabled ? '' : ` (${t('turned off')})`)} hint={t('All of its nodes, as they come and go')} />
           ))}
           {props.data.exits.map((x) => (
-            <Check checked={members.includes(x.target)} onChange={() => toggle(x.target)} label={x.name + (x.enabled ? '' : ' (turned off)')} />
+            <Check checked={members.includes(x.target)} onChange={() => toggle(x.target)} label={x.name + (x.enabled ? '' : ` (${t('turned off')})`)} />
           ))}
         </div>
         <p class="muted" style="margin-top:-4px">
-          On a member protocol's own server, that member leaves the way the protocol's own traffic does. A member turned off is skipped while it is off.
+          {t("On a member protocol's own server, that member leaves the way the protocol's own traffic does. A member turned off is skipped while it is off.")}
         </p>
         {strategy === 'leastPing' && (
-          <Field label="When no member answers the latency checks">
+          <Field label={t('When no member answers the latency checks')}>
             <Seg
               value={fallback}
               onChange={setFallback}
               options={[
-                ['block', 'Block'],
-                ['direct', 'Leave directly'],
+                ['block', t('Block')],
+                ['direct', t('Leave directly')],
               ]}
             />
           </Field>
@@ -703,7 +720,7 @@ function ImportNodes(props: { onClose: () => void; onDone: () => void }) {
     try {
       const r = await post<ExtImport>('/api/external-nodes', mode === 'text' ? { text } : { url: url.trim() })
       setRes(r)
-      if (r.added.length) toast(`${plural(r.added.length, 'node')} imported`)
+      if (r.added.length) toast(t('{nodes} imported', { nodes: tCount(r.added.length, '{n} node', '{n} nodes') }))
     } catch (e) {
       setErr(errText(e))
     } finally {
@@ -712,21 +729,21 @@ function ImportNodes(props: { onClose: () => void; onDone: () => void }) {
   }
   return (
     <Modal
-      title="Import external nodes"
+      title={t('Import external nodes')}
       onClose={res?.added.length ? props.onDone : props.onClose}
       wide
       footer={
         res ? (
           <button class="btn primary" onClick={props.onDone}>
-            Done
+            {t('Done')}
           </button>
         ) : (
           <>
             <button class="btn ghost" onClick={props.onClose}>
-              Cancel
+              {t('Cancel')}
             </button>
             <button class="btn primary" form="import-form" disabled={busy || (mode === 'text' ? !text.trim() : !url.trim())}>
-              {busy ? <span class="spin" /> : 'Import'}
+              {busy ? <span class="spin" /> : t('Import')}
             </button>
           </>
         )
@@ -735,17 +752,17 @@ function ImportNodes(props: { onClose: () => void; onDone: () => void }) {
       {res ? (
         <>
           <p style="margin-top:0">
-            <b>{plural(res.added.length, 'node')} imported</b>
-            {res.added.length ? ': ' + res.added.map((x) => x.name).join(', ') : '.'} Nothing uses them until a protocol passes through one or a rule sends traffic there.
+            <b>{t('{nodes} imported', { nodes: tCount(res.added.length, '{n} node', '{n} nodes') })}</b>
+            {res.added.length ? ': ' + res.added.map((x) => x.name).join(', ') : '.'} {t('Nothing uses them until a protocol passes through one or a rule sends traffic there.')}
           </p>
           {res.skipped.length > 0 && (
             <>
-              <div class="label">Left out</div>
+              <div class="label">{t('Left out')}</div>
               <table class="t">
                 <tbody>
                   {res.skipped.map((s) => (
                     <tr>
-                      <td class="nowrap">{s.name || (s.line ? `line ${s.line}` : '')}</td>
+                      <td class="nowrap">{s.name || (s.line ? t('line {n}', { n: s.line }) : '')}</td>
                       <td class="faint">{s.reason}</td>
                     </tr>
                   ))}
@@ -761,27 +778,27 @@ function ImportNodes(props: { onClose: () => void; onDone: () => void }) {
             value={mode}
             onChange={setMode}
             options={[
-              ['text', 'Paste links'],
-              ['url', 'Subscription address'],
+              ['text', t('Paste links')],
+              ['url', t('Subscription address')],
             ]}
           />
           {mode === 'text' ? (
             <Field
-              label="Links, a subscription's content or a Clash file"
-              hint="vless://, vmess://, trojan://, ss:// (also Shadowsocks 2022), hysteria2:// or hy2://, wireguard://, https:// - one per line; base64 lists and Clash / mihomo YAML work too (up to 4 MB, 2000 nodes)."
+              label={t("Links, a subscription's content or a Clash file")}
+              hint={t('vless://, vmess://, trojan://, ss:// (also Shadowsocks 2022), hysteria2:// or hy2://, wireguard://, https:// - one per line; base64 lists and Clash / mihomo YAML work too (up to 4 MB, 2000 nodes).')}
             >
               <textarea class="input mono" rows={8} value={text} onInput={(e) => setText(e.currentTarget.value)} spellcheck={false} />
             </Field>
           ) : (
             <Field
-              label="Subscription address"
-              hint="Fetched once, over HTTPS only and only from a public address. Its nodes are copied here - later changes at the provider are not followed: import again to add new ones."
+              label={t('Subscription address')}
+              hint={t('Fetched once, over HTTPS only and only from a public address. Its nodes are copied here - later changes at the provider are not followed: import again to add new ones.')}
             >
               <input class="input mono" value={url} placeholder="https://" onInput={(e) => setURL(e.currentTarget.value)} spellcheck={false} />
             </Field>
           )}
           <p class="muted" style="margin:0">
-            Nodes that turn certificate checks off or send traffic unencrypted are left out, and so are kinds the servers' Xray cannot connect to (TUIC, AnyTLS, …) - each with the reason. Their passwords and keys are never shown again: only your servers get them.
+            {t("Nodes that turn certificate checks off or send traffic unencrypted are left out, and so are kinds the servers' Xray cannot connect to (TUIC, AnyTLS, …) - each with the reason. Their passwords and keys are never shown again: only your servers get them.")}
           </p>
         </form>
       )}
@@ -805,7 +822,7 @@ function ExtEditor(props: { node: ExtNode; onClose: () => void; onSaved: () => v
       const body: Record<string, unknown> = follows ? { note } : { name: name.trim(), note }
       if (link.trim() && !follows) body.link = link.trim()
       await patch(`/api/external-nodes/${x.id}`, body)
-      toast(link.trim() ? 'Saved - servers that use it switch to the new link' : 'Saved')
+      toast(link.trim() ? t('Saved - servers that use it switch to the new link') : t('Saved'))
       props.onSaved()
     } catch (e) {
       setErr(errText(e))
@@ -815,15 +832,15 @@ function ExtEditor(props: { node: ExtNode; onClose: () => void; onSaved: () => v
   }
   return (
     <Modal
-      title={`Edit ${x.name}`}
+      title={t('Edit {name}', { name: x.name })}
       onClose={props.onClose}
       footer={
         <>
           <button class="btn ghost" onClick={props.onClose}>
-            Cancel
+            {t('Cancel')}
           </button>
           <button class="btn primary" form="ext-form" disabled={busy}>
-            {busy ? <span class="spin" /> : 'Save'}
+            {busy ? <span class="spin" /> : t('Save')}
           </button>
         </>
       }
@@ -832,18 +849,18 @@ function ExtEditor(props: { node: ExtNode; onClose: () => void; onSaved: () => v
         {err && <ErrorBox error={err} />}
         {follows ? (
           <p class="muted" style="margin-top:0">
-            {x.label} at <span class="mono">{x.host}:{x.port}</span>. Its name and link come from its subscription link at each refresh - change the link's prefix or filters to change them.
+            {t("{label} at {addr}. Its name and link come from its subscription link at each refresh - change the link's prefix or filters to change them.", { label: x.label, addr: `${x.host}:${x.port}` })}
           </p>
         ) : (
-          <Field label="Name">
+          <Field label={t('Name')}>
             <input class="input" value={name} maxLength={60} onInput={(e) => setName(e.currentTarget.value)} />
           </Field>
         )}
-        <Field label="Note">
+        <Field label={t('Note')}>
           <input class="input" value={note} maxLength={500} onInput={(e) => setNote(e.currentTarget.value)} />
         </Field>
         {!follows && (
-          <Field label="New link" hint={`Only when its address or credentials changed: now ${x.label} at ${x.host}:${x.port}.`}>
+          <Field label={t('New link')} hint={t('Only when its address or credentials changed: now {label} at {addr}.', { label: x.label, addr: `${x.host}:${x.port}` })}>
             <input class="input mono" value={link} onInput={(e) => setLink(e.currentTarget.value)} spellcheck={false} />
           </Field>
         )}
@@ -866,7 +883,7 @@ function CheckExt(props: { node: ExtNode; servers: Server[]; onClose: () => void
   const [server, setServer] = useState(online[0]?.id || 0)
   const [busy, setBusy] = useState(false)
   const [res, setRes] = useState<{ ok: boolean; text: string } | null>(null)
-  const name = online.find((s) => s.id === server)?.name || 'The server'
+  const name = online.find((s) => s.id === server)?.name || t('The server')
   const go = async (e: Event) => {
     e.preventDefault()
     setBusy(true)
@@ -878,14 +895,21 @@ function CheckExt(props: { node: ExtNode; servers: Server[]; onClose: () => void
       else if (out.status !== 'done')
         setRes({
           ok: false,
-          text: out.output.includes('unknown action') ? `${name}'s agent is too old for this check - upgrade it on the server's page (More actions › Upgrade agent).` : out.output,
+          text: out.output.includes('unknown action')
+            ? t("{name}'s agent is too old for this check - upgrade it on the server's page (More actions › Upgrade agent).", { name })
+            : out.output,
         })
       else {
         const x = JSON.parse(out.output) as ExitResult
         setRes(
           x.ok
-            ? { ok: true, text: `${name} reaches it at ${x.addr} in ${x.ms} ms${x.tls ? ', with a valid certificate for its server name' : ''}.` }
-            : { ok: false, text: `${name} cannot use it: ${x.error}.` },
+            ? {
+                ok: true,
+                text: x.tls
+                  ? t('{name} reaches it at {addr} in {ms} ms, with a valid certificate for its server name.', { name, addr: x.addr || '', ms: x.ms || 0 })
+                  : t('{name} reaches it at {addr} in {ms} ms.', { name, addr: x.addr || '', ms: x.ms || 0 }),
+              }
+            : { ok: false, text: t('{name} cannot use it: {error}.', { name, error: x.error || '' }) },
         )
       }
     } catch (e) {
@@ -896,26 +920,27 @@ function CheckExt(props: { node: ExtNode; servers: Server[]; onClose: () => void
   }
   return (
     <Modal
-      title={`Check ${props.node.name}`}
+      title={t('Check {name}', { name: props.node.name })}
       onClose={props.onClose}
       footer={
         <>
           <button class="btn ghost" onClick={props.onClose}>
-            Close
+            {t('Close')}
           </button>
           <button class="btn primary" form="check-form" disabled={busy || !server}>
-            {busy ? <span class="spin" /> : 'Check'}
+            {busy ? <span class="spin" /> : t('Check')}
           </button>
         </>
       }
     >
       <form id="check-form" onSubmit={go}>
         <p style="margin-top:0">
-          The server opens a connection to {props.node.host}:{props.node.port}
-          {/TLS|REALITY|HTTPS/.test(props.node.label) ? " and checks the certificate for the node's server name" : ''}. Nothing is sent through the node.
+          {/TLS|REALITY|HTTPS/.test(props.node.label)
+            ? t("The server opens a connection to {addr} and checks the certificate for the node's server name. Nothing is sent through the node.", { addr: `${props.node.host}:${props.node.port}` })
+            : t('The server opens a connection to {addr}. Nothing is sent through the node.', { addr: `${props.node.host}:${props.node.port}` })}
         </p>
         {online.length ? (
-          <Field label="From">
+          <Field label={t('From')}>
             <select class="input" value={server} onChange={(e) => setServer(Number(e.currentTarget.value))}>
               {online.map((s) => (
                 <option value={s.id}>{s.name}</option>
@@ -923,7 +948,7 @@ function CheckExt(props: { node: ExtNode; servers: Server[]; onClose: () => void
             </select>
           </Field>
         ) : (
-          <p class="muted">No server is online to check from.</p>
+          <p class="muted">{t('No server is online to check from.')}</p>
         )}
         {res && (
           <div class={'callout ' + (res.ok ? 'good' : 'crit')}>

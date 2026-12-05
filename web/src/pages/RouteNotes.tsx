@@ -1,3 +1,4 @@
+import { t } from '../i18n.ts'
 import { Icon } from '../icons'
 import { navigate } from '../router'
 
@@ -9,7 +10,7 @@ export function RouteNotes(props: { notes?: string[] }) {
     <div class="callout warn">
       <Icon name="route" size="sm" />
       <div class="grow">
-        <b>Traffic rules that do not work here as written</b>
+        <b>{t('Traffic rules that do not work here as written')}</b>
         <ul style="margin:4px 0 0;padding-left:18px">
           {props.notes.map((n) => (
             <li>{n}</li>
@@ -17,7 +18,7 @@ export function RouteNotes(props: { notes?: string[] }) {
         </ul>
       </div>
       <button class="btn sm" onClick={() => navigate('/routing')}>
-        Open Routing
+        {t('Open Routing')}
       </button>
     </div>
   )

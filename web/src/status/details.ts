@@ -6,6 +6,7 @@
 // arrive later and fill theirs in. Hovering one chart shows the same moment on
 // all of them. What a viewer picks is kept in this browser only.
 
+import { t } from '../i18n.ts'
 import { append, clear, h, icon } from './dom'
 import { C, TipRow, blocky, hideTip, monoPath, pixelColumns, rgba, segment, showTip, tangents, tokenSource } from './chart'
 import { bparts, clamp, hm, md, now } from './fmt'
@@ -216,7 +217,8 @@ function niceTop(v: number, u: Unit): number {
   return u === 'pct' ? Math.min(100, top) : top
 }
 
-const stepText = (s: number) => (s <= 60 ? 'a point a minute' : s < 3600 ? `a point every ${Math.round(s / 60)} minutes` : `a point every ${Math.round(s / 3600)} hours`)
+const stepText = (s: number) =>
+  s <= 60 ? t('a point a minute') : s < 3600 ? t('a point every {n} minutes', { n: Math.round(s / 60) }) : t('a point every {n} hours', { n: Math.round(s / 3600) })
 
 function when(t: number, span: number) {
   return span > 86400 ? `${md(t)}, ${hm(t)}` : hm(t)
@@ -601,9 +603,9 @@ class TimeChart {
     }
 
     // the moment hovered, here and on the other charts
-    const t = this.hub.t
-    if (t == null || t < this.from || t > this.to) return
-    const hx = Math.round(X(t)) + 0.5
+    const ht = this.hub.t
+    if (ht == null || ht < this.from || ht > this.to) return
+    const hx = Math.round(X(ht)) + 0.5
     ctx.strokeStyle = C.baseline
     ctx.lineWidth = 1
     ctx.beginPath()
@@ -613,7 +615,7 @@ class TimeChart {
     const rows: TipRow[] = []
     let any = false
     on.forEach((tr, k) => {
-      const i = atStep(tr.t, t, this.step) // its value in this step only: "—" for a round not measured then
+      const i = atStep(tr.t, ht, this.step) // its value in this step only: "—" for a round not measured then
       const lost = i >= 0 && tr.loss ? tr.loss[i] : 0
       if (i < 0) {
         rows.push([tr.label, '—', '', tr.color])
@@ -621,7 +623,7 @@ class TimeChart {
       }
       any = true
       if (lost >= 0.999) {
-        rows.push([tr.label, 'every probe lost', 'crit', tr.color])
+        rows.push([tr.label, t('every probe lost'), 'crit', tr.color])
         return
       }
       if (this.tpl !== 'bars') {
@@ -635,14 +637,14 @@ class TimeChart {
         ctx.fillStyle = tr.color
         ctx.fill()
       }
-      const v = fmtVal(tr.v[i], this.unit) + (lost > 0 ? ` · ${Math.round(lost * 100)}% lost` : '')
+      const v = fmtVal(tr.v[i], this.unit) + (lost > 0 ? ` · ${t('{pct}% lost', { pct: Math.round(lost * 100) })}` : '')
       rows.push([tr.label, v, lost > 0 ? 'warn' : '', tr.color])
     })
     if (this.hub.owner === this && this.pointer) {
-      const key = `${t}|${rows.map((r) => r[1]).join('|')}`
+      const key = `${ht}|${rows.map((r) => r[1]).join('|')}`
       if (key !== this.tipKey) {
         this.tipKey = key
-        showTip(this.pointer[0], this.pointer[1], when(t, span), any ? undefined : 'No data at this moment', rows)
+        showTip(this.pointer[0], this.pointer[1], when(ht, span), any ? undefined : t('No data at this moment'), rows)
       }
     }
   }
@@ -726,15 +728,15 @@ export function serverHistory(sid: number, name: string, index: number): ServerH
   const hub: Hub = { t: null, owner: null, charts: new Set() }
   const rangeSeg = h(
     'div.seg',
-    { role: 'group', 'aria-label': 'Time range' },
-    RANGES.map(([v, label]) => h('button', { type: 'button', 'data-v': v, 'aria-pressed': String(v === prefs.range) }, label)),
+    { role: 'group', 'aria-label': t('Time range') },
+    RANGES.map(([v, label]) => h('button', { type: 'button', 'data-v': v, 'aria-pressed': String(v === prefs.range) }, t(label))),
     h('span.ind', { 'aria-hidden': 'true' }),
   )
-  const custom = h('button.icon-btn.tc-cust', { type: 'button', 'aria-label': 'Choose the charts', title: 'Choose the charts', 'aria-expanded': 'false' }, icon('sliders', 'sm'))
+  const custom = h('button.icon-btn.tc-cust', { type: 'button', 'aria-label': t('Choose the charts'), title: t('Choose the charts'), 'aria-expanded': 'false' }, icon('sliders', 'sm'))
   const pick = h('div.tc-pick.hidden')
   const grid = h('div.tc-grid')
   const note = h('div.tc-note', { role: 'status' })
-  const el = h('section.d-sec.hist', { style: { '--i': String(index) } }, h('h4', 'History', h('div.tc-ctl', rangeSeg, custom)), pick, grid, note)
+  const el = h('section.d-sec.hist', { style: { '--i': String(index) } }, h('h4', t('History'), h('div.tc-ctl', rangeSeg, custom)), pick, grid, note)
 
   let data: SeriesPayload | null = null
   let failed = false
@@ -779,27 +781,27 @@ export function serverHistory(sid: number, name: string, index: number): ServerH
   const pickChips = h('div.tc-chips')
   const tplSeg = h(
     'div.seg',
-    { role: 'group', 'aria-label': 'Chart style' },
+    { role: 'group', 'aria-label': t('Chart style') },
     (
       [
         ['area', 'Area'],
         ['line', 'Line'],
         ['bars', 'Bars'],
       ] as const
-    ).map(([v, label]) => h('button', { type: 'button', 'data-v': v, 'aria-pressed': String(prefs.tpl === v) }, label)),
+    ).map(([v, label]) => h('button', { type: 'button', 'data-v': v, 'aria-pressed': String(prefs.tpl === v) }, t(label))),
     h('span.ind', { 'aria-hidden': 'true' }),
   )
   const smoothSeg = h(
     'div.seg',
-    { role: 'group', 'aria-label': 'Smoothing' },
-    h('button', { type: 'button', 'data-v': 'on', 'aria-pressed': String(prefs.smooth) }, 'Smooth'),
-    h('button', { type: 'button', 'data-v': 'off', 'aria-pressed': String(!prefs.smooth) }, 'As measured'),
+    { role: 'group', 'aria-label': t('Smoothing') },
+    h('button', { type: 'button', 'data-v': 'on', 'aria-pressed': String(prefs.smooth) }, t('Smooth')),
+    h('button', { type: 'button', 'data-v': 'off', 'aria-pressed': String(!prefs.smooth) }, t('As measured')),
     h('span.ind', { 'aria-hidden': 'true' }),
   )
   append(pick, [
-    h('div.tc-row', h('small', 'Charts'), pickChips),
-    h('div.tc-row', h('small', 'Style'), tplSeg),
-    h('div.tc-row', h('small', 'Lines'), smoothSeg),
+    h('div.tc-row', h('small', t('Charts')), pickChips),
+    h('div.tc-row', h('small', t('Style')), tplSeg),
+    h('div.tc-row', h('small', t('Lines')), smoothSeg),
   ])
   const restyle = () => {
     for (const c of cards.values()) c.chart.style(prefs.tpl, prefs.smooth)
@@ -829,8 +831,8 @@ export function serverHistory(sid: number, name: string, index: number): ServerH
     const meta = def || PING
     const head = h('b.tc-now')
     const legend = h('div.tc-legend')
-    const cv = h('canvas', { role: 'img', 'aria-label': `${meta.title} of ${name}` }) as HTMLCanvasElement
-    const el = h('div.tc-card', { 'data-kind': kind }, h('div.tc-head', h('div.tc-t', h('b', meta.title), h('small', meta.desc)), head), legend, h('div.tc-plot', cv))
+    const cv = h('canvas', { role: 'img', 'aria-label': t('{title} of {name}', { title: t(meta.title), name }) }) as HTMLCanvasElement
+    const el = h('div.tc-card', { 'data-kind': kind }, h('div.tc-head', h('div.tc-t', h('b', t(meta.title)), h('small', t(meta.desc))), head), legend, h('div.tc-plot', cv))
     const chart = new TimeChart(cv, meta.unit, hub)
     chart.style(prefs.tpl, prefs.smooth)
     const off = new Set<string>() // tracks the legend turned off
@@ -842,7 +844,7 @@ export function serverHistory(sid: number, name: string, index: number): ServerH
       if (def) {
         tracks = def.lines
           .filter((l, i) => d.metrics[l.key] && (i === 0 || d.metrics[l.key].some((v) => v > 0)))
-          .map((l) => ({ id: l.key, label: l.label, color: pal[l.color - 1], t: d.t, v: d.metrics[l.key], on: !off.has(l.key) }))
+          .map((l) => ({ id: l.key, label: t(l.label), color: pal[l.color - 1], t: d.t, v: d.metrics[l.key], on: !off.has(l.key) }))
       } else {
         tracks = d.ping.map((p, i) => ({ id: 'p' + p.id, label: p.name, color: pal[i % pal.length], t: p.t, v: p.avg, loss: p.loss, summary: pingLegend(p), every: p.every_secs, on: !off.has('p' + p.id) }))
       }
@@ -856,7 +858,7 @@ export function serverHistory(sid: number, name: string, index: number): ServerH
       if (def && first && first.v.length) {
         const v = first.v[first.v.length - 1]
         const top = def.top ? def.top(d) : 0
-        head.textContent = fmtVal(v, def.unit) + (top ? ` of ${fmtVal(top, def.unit)}` : '')
+        head.textContent = top ? t('{val} of {total}', { val: fmtVal(v, def.unit), total: fmtVal(top, def.unit) }) : fmtVal(v, def.unit)
       }
       clear(legend)
       if (tracks.length > 1 || !def) {
@@ -864,7 +866,7 @@ export function serverHistory(sid: number, name: string, index: number): ServerH
           const extra = tr.summary ?? ''
           const b = h(
             'button.tc-lg',
-            { type: 'button', 'aria-pressed': String(tr.on), title: tr.on ? `Hide ${tr.label}` : `Show ${tr.label}` },
+            { type: 'button', 'aria-pressed': String(tr.on), title: tr.on ? t('Hide {name}', { name: tr.label }) : t('Show {name}', { name: tr.label }) },
             h('i', { style: { background: tr.color } }),
             tr.label,
             extra ? h('small', extra) : null,
@@ -877,7 +879,7 @@ export function serverHistory(sid: number, name: string, index: number): ServerH
           legend.append(b)
         }
       }
-      if (!def && !tracks.length) legend.append(h('small.muted', 'No ping monitors measured from this server'))
+      if (!def && !tracks.length) legend.append(h('small.muted', t('No ping monitors measured from this server')))
     }
     return { kind, el, chart, update, destroy: () => chart.destroy() }
   }
@@ -885,7 +887,7 @@ export function serverHistory(sid: number, name: string, index: number): ServerH
   const render = () => {
     if (!data) {
       if (failed) {
-        clear(grid).append(h('div.hint', icon('alert', 'sm'), 'The history could not be loaded - trying again in a minute'))
+        clear(grid).append(h('div.hint', icon('alert', 'sm'), t('The history could not be loaded - trying again in a minute')))
       } else if (!grid.childElementCount) {
         for (let i = 0; i < 4; i++) grid.append(h('div.tc-skel', { 'aria-hidden': 'true' }))
       }
@@ -897,7 +899,7 @@ export function serverHistory(sid: number, name: string, index: number): ServerH
     clear(pickChips)
     for (const k of kinds) {
       const shown = !prefs.hidden.includes(k)
-      const b = h('button.chip.tc-pc', { type: 'button', 'aria-pressed': String(shown) }, NAMES[k] || k)
+      const b = h('button.chip.tc-pc', { type: 'button', 'aria-pressed': String(shown) }, NAMES[k] ? t(NAMES[k]) : k)
       b.addEventListener('click', () => {
         prefs.hidden = shown ? [...prefs.hidden, k] : prefs.hidden.filter((x) => x !== k)
         savePrefs(prefs)
@@ -924,13 +926,16 @@ export function serverHistory(sid: number, name: string, index: number): ServerH
       c.update(d)
     }
     clear(note)
-    const rangeLabel = (r: string) => RANGES.find((x) => x[0] === r)?.[1] || r
+    const rangeLabel = (r: string) => {
+      const raw = RANGES.find((x) => x[0] === r)?.[1]
+      return raw ? t(raw) : r
+    }
     const hn = historyNote(d.range, prefs.range, failed, rangeLabel)
     grid.classList.toggle('stale', hn.stale)
     if (hn.text) note.append(h('span.tc-stale', icon('alert', 'sm'), hn.text), h('br'))
-    if (!kinds.length) note.append('No history yet: it builds up while the server reports.')
-    else if (!want.length) note.append('Every chart is hidden - pick some with the button next to the range.')
-    else note.append(`${stepText(d.step)} · hatched: no data came in (a ping chart: no rounds, at each monitor's own interval) · times are this device's`)
+    if (!kinds.length) note.append(t('No history yet: it builds up while the server reports.'))
+    else if (!want.length) note.append(t('Every chart is hidden - pick some with the button next to the range.'))
+    else note.append(t("{step} · hatched: no data came in (a ping chart: no rounds, at each monitor's own interval) · times are this device's", { step: stepText(d.step) }))
   }
 
   render()

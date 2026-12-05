@@ -1,5 +1,27 @@
 # Changelog
 
+## 1.6.2 - 2026-12-05
+
+Rosélune now speaks **English, Simplified Chinese and Traditional Chinese**. Choose a language
+from the globe menu on the panel, status page or users' page; your browser remembers the choice.
+English remains the default for new and existing panels.
+
+- **Chinese interfaces** across the panel, status page and users' own pages, including forms,
+  confirmations, charts, forwarding rules and navigation. Dates, durations and region names follow
+  the chosen language. API errors, agent reports and plugin-provided text may still be in English.
+- **A site-wide default language** in Settings: English, Simplified Chinese, Traditional Chinese,
+  or Follow browser. A visitor's saved choice takes priority. The settings API exposes this as
+  `default_lang` (`en`, `zh-Hans`, `zh-Hant` or `auto`).
+- **Subscription pages** have a language picker, translated usage and import instructions, and
+  support `?lang=en`, `?lang=zh-Hans` and `?lang=zh-Hant`. Region-denied notices follow the site's
+  language setting, including browser detection when it is set to auto.
+- **Chinese typography for all eleven looks**, using local system fonts, adjusted spacing and
+  upright Chinese headings. Chinese translation catalogs load only when needed.
+- **Translation checks** cover catalog keys, placeholders, language switching and regional
+  terminology; panel tests cover saving and serving the default language.
+
+This release changes the panel and its web pages; it requires no new agent capabilities.
+
 ## 1.6.1 - 2026-12-05
 
 **Port forwarding for users**, an **audit trail** of what changed and what the servers did with it,

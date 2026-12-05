@@ -1,5 +1,6 @@
 import { useState } from 'preact/hooks'
 import { dateTime, get, post, put } from '../api'
+import { t } from '../i18n.ts'
 import { Icon } from '../icons'
 import { Ago, Check, ErrorBox, Field, Loading, ask, errText, toast, useAsync } from '../ui'
 import { TelegramLinks } from './TelegramLinks'
@@ -40,13 +41,15 @@ interface BotEdit {
   panel?: boolean
 }
 
-const groupList: [string, string, string][] = [
-  ['servers', 'Servers', 'Offline and back online, a machine that restarted, a configuration a server refused, a core that crashed.'],
-  ['users', 'Users', 'Data used up (the servers stop serving that user until their data starts over), access ended or ending within 3 days, more devices than allowed. A notification only tells.'],
-  ['certificates', 'Certificates', 'Shared certificates that expire within 14 days.'],
-  ['security', 'Sign-ins and security', 'Every sign-in and failed sign-in, networks blocked after failed sign-ins, passkeys added or removed, password and two-factor changes, new API tokens.'],
-  ['health', 'Health risks', "High and critical findings of the servers' health checks: a crypto-miner, a new account or SSH key, a program run from a temporary folder, Rosélune's own programs changed. Nothing is stopped by them."],
-]
+function getGroupList(): [string, string, string][] {
+  return [
+    ['servers', t('Servers'), t('Offline and back online, a machine that restarted, a configuration a server refused, a core that crashed.')],
+    ['users', t('Users'), t('Data used up (the servers stop serving that user until their data starts over), access ended or ending within 3 days, more devices than allowed. A notification only tells.')],
+    ['certificates', t('Certificates'), t('Shared certificates that expire within 14 days.')],
+    ['security', t('Sign-ins and security'), t('Every sign-in and failed sign-in, networks blocked after failed sign-ins, passkeys added or removed, password and two-factor changes, new API tokens.')],
+    ['health', t('Health risks'), t("High and critical findings of the servers' health checks: a crypto-miner, a new account or SSH key, a program run from a temporary folder, Rosélune's own programs changed. Nothing is stopped by them.")],
+  ]
+}
 
 const hours = Array.from({ length: 24 }, (_, h) => h)
 
@@ -111,25 +114,25 @@ export function Notifications() {
     if (bot.users !== undefined) {
       const ids = bot.users.split(/[\s,]+/).filter(Boolean)
       if (ids.some((x) => !/^[0-9]{1,16}$/.test(x))) {
-        setErr('Allowed users are Telegram user ids: numbers, separated by commas (ask @userinfobot for yours).')
+        setErr(t('Allowed users are Telegram user ids: numbers, separated by commas (ask @userinfobot for yours).'))
         return
       }
       body.telegram_users = ids.map(Number)
     }
-    void store(body, 'Notifications saved')
+    void store(body, t('Notifications saved'))
   }
   const remove = async (which: 'telegram' | 'webhook') => {
     const ok = await ask({
-      title: which === 'telegram' ? 'Stop notifying Telegram?' : 'Remove the webhook?',
+      title: which === 'telegram' ? t('Stop notifying Telegram?') : t('Remove the webhook?'),
       body: (
         <p style="margin-top:0">
-          {which === 'telegram' ? 'The bot token and chat are deleted from the panel. The bot stops answering commands, and the daily report stops.' : 'The webhook address is deleted from the panel.'}
+          {which === 'telegram' ? t('The bot token and chat are deleted from the panel. The bot stops answering commands, and the daily report stops.') : t('The webhook address is deleted from the panel.')}
         </p>
       ),
-      confirm: 'Remove',
+      confirm: t('Remove'),
       danger: true,
     })
-    if (ok) void store(which === 'telegram' ? { telegram_token: '', telegram_chat: '' } : { webhook_url: '' }, which === 'telegram' ? 'Telegram removed' : 'Webhook removed')
+    if (ok) void store(which === 'telegram' ? { telegram_token: '', telegram_chat: '' } : { webhook_url: '' }, which === 'telegram' ? t('Telegram removed') : t('Webhook removed'))
   }
   const findChats = () =>
     act('chats', async () => {
@@ -153,38 +156,37 @@ export function Notifications() {
     if (
       on &&
       !(await ask({
-        title: 'Allow changes from Telegram?',
+        title: t('Allow changes from Telegram?'),
         body: (
           <>
             <p style="margin-top:0">
-              The Telegram users listed below - and your own linked Telegram accounts - can then acknowledge health risks or mark them as expected, and pause or resume users, each only after
-              pressing a confirmation button, which only the person who asked can press.
+              {t('The Telegram users listed below - and your own linked Telegram accounts - can then acknowledge health risks or mark them as expected, and pause or resume users, each only after pressing a confirmation button, which only the person who asked can press.')}
             </p>
             <p style="margin-bottom:0">
-              {users.trim() ? 'Others in the chat can still read, never change.' : 'Nobody is listed yet: add your own Telegram user id below (or link your Telegram account), or nobody can make changes.'} A new
-              chat or bot turns this off again.
+              {users.trim() ? t('Others in the chat can still read, never change.') : t('Nobody is listed yet: add your own Telegram user id below (or link your Telegram account), or nobody can make changes.')}{' '}
+              {t('A new chat or bot turns this off again.')}
             </p>
           </>
         ),
-        confirm: 'Allow changes',
+        confirm: t('Allow changes'),
       }))
     )
       return
     setBot({ ...bot, changes: on })
   }
   const botState = !v.telegram_commands
-    ? 'commands off'
+    ? t('commands off')
     : v.telegram_bot_status === 'listening'
-      ? `listening${v.telegram_bot ? ' as @' + v.telegram_bot : ''}`
+      ? v.telegram_bot ? t('listening as @{bot}', { bot: v.telegram_bot }) : t('listening')
       : v.telegram_bot_status === 'starting' || v.telegram_bot_status === 'off'
-        ? 'starting…'
+        ? t('starting…')
         : ''
 
   return (
     <form onSubmit={save}>
       {err && <ErrorBox error={err} />}
       <p class="muted" style="margin-top:0">
-        Problems that need you, sent as they happen - to a Telegram chat, a webhook, or both. Turning notifications on never sends the past. They only tell: nothing is paused or changed by them.
+        {t('Problems that need you, sent as they happen - to a Telegram chat, a webhook, or both. Turning notifications on never sends the past. They only tell: nothing is paused or changed by them.')}
       </p>
       <div class="grid two">
         <section class="panel">
@@ -194,33 +196,33 @@ export function Notifications() {
             {v.telegram_token && (
               <span class="pm">
                 <button type="button" class="btn sm ghost" onClick={() => void remove('telegram')}>
-                  Remove
+                  {t('Remove')}
                 </button>
               </span>
             )}
           </div>
           <ol class="muted" style="margin:0 0 12px;padding-left:18px;font-size:12.5px;line-height:1.55">
             <li>
-              In Telegram, open <b>@BotFather</b>, send <span class="mono">/newbot</span> and copy the token it gives you.
+              {t('In Telegram, open')} <b>@BotFather</b>{t(', send')} <span class="mono">/newbot</span> {t('and copy the token it gives you.')}
             </li>
-            <li>Send your new bot a message - or add it to a group or channel.</li>
-            <li>Paste the token here and press Find chats.</li>
+            <li>{t('Send your new bot a message - or add it to a group or channel.')}</li>
+            <li>{t('Paste the token here and press Find chats.')}</li>
           </ol>
-          <Field label="Bot token" hint={v.telegram_token ? `Saved: ${v.telegram_token} - paste a new one to replace it.` : 'Kept secret: it is never shown again.'}>
+          <Field label={t('Bot token')} hint={v.telegram_token ? t('Saved: {token} - paste a new one to replace it.', { token: v.telegram_token }) : t('Kept secret: it is never shown again.')}>
             <input class="input mono" type="password" autoComplete="off" value={token} placeholder={v.telegram_token || '123456789:AAE…'} onInput={(e) => setToken(e.currentTarget.value)} spellcheck={false} />
           </Field>
-          <Field label="Chat" hint="A person's or a group's numeric id (a group's starts with -), or a public @channel.">
+          <Field label={t('Chat')} hint={t("A person's or a group's numeric id (a group's starts with -), or a public @channel.")}>
             <div class="row" style="gap:8px">
               <input class="input mono grow" value={chatValue} placeholder="-1001234567890" onInput={(e) => setChat(e.currentTarget.value)} spellcheck={false} />
               <button type="button" class="btn" onClick={() => void findChats()} disabled={busy !== '' || (!token.trim() && !v.telegram_token)}>
-                {busy === 'chats' ? <span class="spin" /> : 'Find chats'}
+                {busy === 'chats' ? <span class="spin" /> : t('Find chats')}
               </button>
             </div>
           </Field>
           {chats && (
             <div class="chat-pick">
               {chats.length === 0 ? (
-                <p class="muted" style="margin:0">Nobody wrote to the bot yet - send it a message, then press Find chats again.</p>
+                <p class="muted" style="margin:0">{t('Nobody wrote to the bot yet - send it a message, then press Find chats again.')}</p>
               ) : (
                 chats.map((c) => (
                   <button type="button" class={'btn sm' + (chatValue === c.id ? ' primary' : '')} onClick={() => setChat(c.id)}>
@@ -238,15 +240,15 @@ export function Notifications() {
             {v.webhook_url && (
               <span class="pm">
                 <button type="button" class="btn sm ghost" onClick={() => void remove('webhook')}>
-                  Remove
+                  {t('Remove')}
                 </button>
               </span>
             )}
           </div>
           <p class="muted" style="margin-top:0;font-size:12.5px">
-            Slack, Discord and Mattermost incoming webhooks work as they are. Anything else receives JSON: <span class="mono">text</span>, and <span class="mono">events</span> with each event's time, level, kind and message. HTTPS only.
+            {t('Slack, Discord and Mattermost incoming webhooks work as they are. Anything else receives JSON:')} <span class="mono">text</span>{t(', and')} <span class="mono">events</span> {t("with each event's time, level, kind and message. HTTPS only.")}
           </p>
-          <Field label="Address" hint={v.webhook_url ? `Saved: ${v.webhook_url} - paste a new one to replace it.` : 'Kept secret: it is never shown again in full.'}>
+          <Field label={t('Address')} hint={v.webhook_url ? t('Saved: {token} - paste a new one to replace it.', { token: v.webhook_url }) : t('Kept secret: it is never shown again in full.')}>
             <input class="input mono" type="url" autoComplete="off" value={hook} placeholder={v.webhook_url || 'https://hooks.slack.com/services/…'} onInput={(e) => setHook(e.currentTarget.value)} spellcheck={false} />
           </Field>
         </section>
@@ -255,59 +257,59 @@ export function Notifications() {
         <section class="panel">
           <div class="ph">
             <span class="pn">03</span>
-            <h2 class="h">What is sent</h2>
+            <h2 class="h">{t('What is sent')}</h2>
           </div>
-          {groupList.map(([g, label, hint]) => (
+          {getGroupList().map(([g, label, hint]) => (
             <Check checked={chosen.includes(g)} onChange={(on) => toggleGroup(g, on)} label={label} hint={hint} />
           ))}
         </section>
         <section class="panel">
           <div class="ph">
             <span class="pn">04</span>
-            <h2 class="h">Telegram bot</h2>
+            <h2 class="h">{t('Telegram bot')}</h2>
             {v.telegram_token && <span class="pm">{botState || <span class="crit-ink">{v.telegram_bot_status}</span>}</span>}
           </div>
           {!v.telegram_token ? (
-            <p class="muted" style="margin:0">Set up Telegram first: the bot answers commands in that chat and sends its daily report there.</p>
+            <p class="muted" style="margin:0">{t('Set up Telegram first: the bot answers commands in that chat and sends its daily report there.')}</p>
           ) : (
             <>
               <Check
                 checked={commands}
                 onChange={(on) => setBot({ ...bot, commands: on, ...(on ? {} : { changes: false }) })}
-                label="Answer commands in the chat"
-                hint="/status, /servers, /server name, /traffic, /users, /user name, /online, /top, /events, /risks, /expiring, /report - /help lists them. Only this chat is answered; links, passwords, keys and the servers' addresses are never sent."
+                label={t('Answer commands in the chat')}
+                hint={t("/status, /servers, /server name, /traffic, /users, /user name, /online, /top, /events, /risks, /expiring, /report - /help lists them. Only this chat is answered; links, passwords, keys and the servers' addresses are never sent.")}
               />
               <Check
                 checked={report}
                 onChange={(on) => setBot({ ...bot, report: on })}
-                label="Send a daily report"
-                hint="Traffic today and this month per server and the top users, availability, servers offline, paid periods and access ending soon, data running out, open health risks."
+                label={t('Send a daily report')}
+                hint={t('Traffic today and this month per server and the top users, availability, servers offline, paid periods and access ending soon, data running out, open health risks.')}
               />
               <div class="row wrap" style="gap:8px;align-items:center;margin:0 0 12px 26px">
-                <select class="input" style="width:auto" value={hour} disabled={!report} onChange={(e) => setBot({ ...bot, hour: Number(e.currentTarget.value) })} aria-label="Hour of the daily report">
+                <select class="input" style="width:auto" value={hour} disabled={!report} onChange={(e) => setBot({ ...bot, hour: Number(e.currentTarget.value) })} aria-label={t('Hour of the daily report')}>
                   {hours.map((h) => (
-                    <option value={h}>at {String(h).padStart(2, '0')}:00</option>
+                    <option value={h}>{t('at {hour}:00', { hour: String(h).padStart(2, '0') })}</option>
                   ))}
                 </select>
-                <span class="faint" style="font-size:12px">the panel's time zone</span>
+                <span class="faint" style="font-size:12px">{t("the panel's time zone")}</span>
                 <span class="grow" />
-                <button type="button" class="btn sm" onClick={() => void sendReport()} disabled={busy !== '' || changed} title={changed ? 'Save first' : undefined}>
-                  {busy === 'report' ? <span class="spin" /> : 'Send it now'}
+                <button type="button" class="btn sm" onClick={() => void sendReport()} disabled={busy !== '' || changed} title={changed ? t('Save first') : undefined}>
+                  {busy === 'report' ? <span class="spin" /> : t('Send it now')}
                 </button>
               </div>
               {v.telegram_report_sent > 0 && (
                 <p class="faint" style="margin:-6px 0 12px 26px;font-size:12px">
-                  Last report sent <Ago ts={v.telegram_report_sent} />
+                  {t('Last report sent')} <Ago ts={v.telegram_report_sent} />
                 </p>
               )}
               <Check
                 checked={changes}
                 disabled={!commands}
                 onChange={(on) => void allowChanges(on)}
-                label="Allow changes from Telegram"
-                hint="Buttons under health risks (Acknowledge, Expected) and /pause, /resume of users. Every change waits for a confirmation button. Off by default; only allowed here, never with an API token."
+                label={t('Allow changes from Telegram')}
+                hint={t('Buttons under health risks (Acknowledge, Expected) and /pause, /resume of users. Every change waits for a confirmation button. Off by default; only allowed here, never with an API token.')}
               />
-              <Field label="Only these Telegram users" hint="Telegram user ids (numbers), separated by commas - ask @userinfobot for yours. Empty: everyone in the chat may read; changes need someone listed here (or your own linked account).">
+              <Field label={t('Only these Telegram users')} hint={t('Telegram user ids (numbers), separated by commas - ask @userinfobot for yours. Empty: everyone in the chat may read; changes need someone listed here (or your own linked account).')}>
                 <input class="input mono" value={users} placeholder="123456789" onInput={(e) => setBot({ ...bot, users: e.currentTarget.value })} spellcheck={false} />
               </Field>
             </>
@@ -326,20 +328,18 @@ export function Notifications() {
             if (
               on &&
               !(await ask({
-                title: 'Open the panel from Telegram?',
+                title: t('Open the panel from Telegram?'),
                 body: (
                   <>
                     <p style="margin-top:0">
-                      Up to two Telegram accounts of yours can then be linked - by signing in once in the bot's app with your password (and two-factor code), or with a code from here. A linked
-                      account opens the panel in Telegram and uses the bot's commands in a private chat.
+                      {t("Up to two Telegram accounts of yours can then be linked - by signing in once in the bot's app with your password (and two-factor code), or with a code from here. A linked account opens the panel in Telegram and uses the bot's commands in a private chat.")}
                     </p>
                     <p style="margin-bottom:0">
-                      Whoever has that Telegram account then has your panel: keep Telegram's own two-step verification on. A sign-in from Telegram cannot change passwords, two-factor, API tokens or
-                      the site rule.
+                      {t("Whoever has that Telegram account then has your panel: keep Telegram's own two-step verification on. A sign-in from Telegram cannot change passwords, two-factor, API tokens or the site rule.")}
                     </p>
                   </>
                 ),
-                confirm: 'Allow it',
+                confirm: t('Allow it'),
               }))
             )
               return
@@ -349,15 +349,15 @@ export function Notifications() {
       )}
       <div class="row wrap" style="gap:10px;align-items:center;margin-top:4px">
         <button class="btn primary" disabled={busy !== '' || !changed}>
-          {busy === 'save' ? <span class="spin" /> : 'Save'}
+          {busy === 'save' ? <span class="spin" /> : t('Save')}
         </button>
-        <button type="button" class="btn" onClick={() => void sendTest()} disabled={busy !== '' || !v.active || changed} title={changed ? 'Save first' : !v.active ? 'Set up Telegram or a webhook first' : undefined}>
+        <button type="button" class="btn" onClick={() => void sendTest()} disabled={busy !== '' || !v.active || changed} title={changed ? t('Save first') : !v.active ? t('Set up Telegram or a webhook first') : undefined}>
           {busy === 'test' ? <span class="spin" /> : <Icon name="zap" size="sm" />}
-          Send a test message
+          {t('Send a test message')}
         </button>
         <span class="grow" />
         <span class="faint" style="font-size:12px">
-          {v.last_error ? <span class="crit-ink">Last attempt failed: {v.last_error}</span> : v.last_sent_at ? `Last sent ${dateTime(v.last_sent_at)}` : v.active ? 'Nothing sent yet' : 'Off'}
+          {v.last_error ? <span class="crit-ink">{t('Last attempt failed: {err}', { err: v.last_error })}</span> : v.last_sent_at ? t('Last sent {time}', { time: dateTime(v.last_sent_at) }) : v.active ? t('Nothing sent yet') : t('Off')}
         </span>
       </div>
       {test && (
@@ -366,12 +366,12 @@ export function Notifications() {
           <div>
             {test.telegram !== undefined && (
               <div>
-                Telegram: <b class={test.telegram === 'ok' ? 'good-ink' : 'crit-ink'}>{test.telegram === 'ok' ? 'sent - check the chat' : test.telegram}</b>
+                Telegram: <b class={test.telegram === 'ok' ? 'good-ink' : 'crit-ink'}>{test.telegram === 'ok' ? t('sent - check the chat') : test.telegram}</b>
               </div>
             )}
             {test.webhook !== undefined && (
               <div>
-                Webhook: <b class={test.webhook === 'ok' ? 'good-ink' : 'crit-ink'}>{test.webhook === 'ok' ? 'delivered' : test.webhook}</b>
+                Webhook: <b class={test.webhook === 'ok' ? 'good-ink' : 'crit-ink'}>{test.webhook === 'ok' ? t('delivered') : test.webhook}</b>
               </div>
             )}
           </div>

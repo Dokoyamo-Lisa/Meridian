@@ -3,6 +3,8 @@
 // answer from the person - otherwise the page shows nothing of Cloudflare, just its own quiet line
 // while the check runs. With a widget made "Invisible" in Cloudflare, nothing of it ever shows.
 
+import { t } from './i18n'
+
 interface TurnstileAPI {
   render(el: HTMLElement, opts: Record<string, unknown>): string
   reset(id: string): void
@@ -24,10 +26,10 @@ function load(): Promise<TurnstileAPI> {
       const s = document.createElement('script')
       s.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit'
       s.async = true
-      s.onload = () => (window.turnstile ? ok(window.turnstile) : fail(new Error('Cloudflare Turnstile did not start - reload the page')))
+      s.onload = () => (window.turnstile ? ok(window.turnstile) : fail(new Error(t('Cloudflare Turnstile did not start - reload the page'))))
       s.onerror = () => {
         loading = null
-        fail(new Error('Cloudflare Turnstile could not be loaded - check the connection and reload the page'))
+        fail(new Error(t('Cloudflare Turnstile could not be loaded - check the connection and reload the page')))
       }
       document.head.appendChild(s)
     })
@@ -72,7 +74,7 @@ export async function startCheck(el: HTMLElement, sitekey: string, onState: (s: 
     },
     'error-callback': (code: string) => {
       current = ''
-      onState('failed', `the check that you are a person failed (${code || 'no answer'}) - reload the page`)
+      onState('failed', t('The check that you are a person failed ({code}) - reload the page', { code: code || t('no answer') }))
       return true
     },
   })

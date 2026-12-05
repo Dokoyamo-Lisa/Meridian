@@ -1,4 +1,5 @@
 import { RestartedAll, post } from '../api'
+import { t, tCount } from '../i18n.ts'
 import { Icon } from '../icons'
 import { ask, toast, toastError } from '../ui'
 
@@ -7,20 +8,21 @@ import { ask, toast, toastError } from '../ui'
 // upgraded). Nothing restarts without it.
 export async function restartEverywhere() {
   const ok = await ask({
-    title: 'Restart everything on every server?',
+    title: t('Restart everything on every server?'),
     body: (
       <>
         <p style="margin-top:0">
-          On each online server, Xray, Hysteria2, every user's own server (mieru, Snell, AnyTLS) and the realm forwards restart once - with everything that waited for a restart - and then the
-          agent restarts too. Use it after upgrading agents, so strict mode counts long connections as they happen and cuts users the moment their data runs out.
+          {t(
+            "On each online server, Xray, Hysteria2, every user's own server (mieru, Snell, AnyTLS) and the realm forwards restart once - with everything that waited for a restart - and then the agent restarts too. Use it after upgrading agents, so strict mode counts long connections as they happen and cuts users the moment their data runs out.",
+          )}
         </p>
         <div class="callout warn">
           <Icon name="alert" size="sm" />
-          <div>Everyone connected to any server is disconnected for a few seconds; their apps reconnect by themselves. Servers whose agent is older than 1.3.1 are left out.</div>
+          <div>{t('Everyone connected to any server is disconnected for a few seconds; their apps reconnect by themselves. Servers whose agent is older than 1.3.1 are left out.')}</div>
         </div>
       </>
     ),
-    confirm: 'Restart everything',
+    confirm: t('Restart everything'),
     danger: true,
   })
   if (!ok) return
@@ -35,6 +37,6 @@ export async function restartEverywhere() {
 export function restartedText(r: RestartedAll): string {
   const n = r.servers.length
   const left = (r.skipped || []).map((s) => `${s.name} (${s.why})`).join(', ')
-  const done = n ? `Restarting everything on ${n} server${n === 1 ? '' : 's'}` : 'No server could restart everything'
-  return left ? `${done}; left out: ${left}` : done
+  const done = n ? tCount(n, 'Restarting everything on {n} server', 'Restarting everything on {n} servers') : t('No server could restart everything')
+  return left ? t('{done}; left out: {left}', { done, left }) : done
 }

@@ -9,14 +9,16 @@ import './stranding.css'
 import './drawbridge.css'
 import './explorer.css'
 import './mark.css'
+import './cjk.css'
 import { setUnauthorizedHandler } from './api'
+import { langs, loadLang, setLang, t } from './i18n.ts'
 import { startMcWorld } from './mcworld'
 import { startStrandingWorld } from './strandingworld'
 import { startTimeDial } from './timedial'
 import { Icon, Logo } from './icons'
 import { PluginEvents, PluginMenuItems, PluginPage, isPluginPath, loadPluginScripts, usePluginNav } from './plugins'
 import { match, navigate, onLinkClick, useLocation } from './router'
-import { loadSession, setTone, signOut, signedOut, tones, useSession, useTone } from './session'
+import { loadSession, setTone, signOut, signedOut, tones, useLang, useSession, useTone } from './session'
 import { DialogHost, Empty, Loading, Menu, Toasts } from './ui'
 import { Access } from './pages/Access'
 import { ConsoleDock } from './pages/Console'
@@ -38,17 +40,19 @@ startTimeDial()
 startMcWorld()
 startStrandingWorld()
 
-const nav: { href: string; label: string }[] = [
-  { href: '/overview', label: 'Overview' },
-  { href: '/servers', label: 'Servers' },
-  { href: '/protocols', label: 'Protocols' },
-  { href: '/routing', label: 'Routing' },
-  { href: '/users', label: 'Users' },
-  { href: '/monitor', label: 'Monitor' },
-  { href: '/audit', label: 'Audit' },
-  { href: '/access', label: 'Access' },
-  { href: '/settings', label: 'Settings' },
-]
+function navItems(): { href: string; label: string }[] {
+  return [
+    { href: '/overview', label: t('Overview') },
+    { href: '/servers', label: t('Servers') },
+    { href: '/protocols', label: t('Protocols') },
+    { href: '/routing', label: t('Routing') },
+    { href: '/users', label: t('Users') },
+    { href: '/monitor', label: t('Monitor') },
+    { href: '/audit', label: t('Audit') },
+    { href: '/access', label: t('Access') },
+    { href: '/settings', label: t('Settings') },
+  ]
+}
 
 // The front page and /status belong to the status page when it is on; signed in, they lead here.
 const home = (p: string) => p === '/' || p === '/status'
@@ -73,22 +77,38 @@ function Routes() {
   if (p === '/settings') return <Settings />
   if (isPluginPath(p)) return <PluginPage path={p} />
   return (
-    <Empty title="Page not found" action={<a class="btn" href="/overview">Go to the overview</a>}>
-      There is nothing at this address.
+    <Empty title={t('Page not found')} action={<a class="btn" href="/overview">{t('Go to the overview')}</a>}>
+      {t('There is nothing at this address.')}
     </Empty>
   )
 }
 
 function ToneMenu() {
   const tone = useTone()
+  useLang()
   return (
-    <Menu label="Look" icon="palette">
-      <div class="who">Look</div>
-      {tones.map((t) => (
-        <button role="menuitemradio" aria-checked={tone === t.id} onClick={() => setTone(t.id)}>
-          <span class="sw" style={{ '--sw-a': t.a, '--sw-b': t.b } as any} />
-          {t.name}
-          {tone === t.id && <Icon name="check" size="sm" class="push" />}
+    <Menu label={t('Look')} icon="palette">
+      <div class="who">{t('Look')}</div>
+      {tones.map((toneItem) => (
+        <button role="menuitemradio" aria-checked={tone === toneItem.id} onClick={() => setTone(toneItem.id)}>
+          <span class="sw" style={{ '--sw-a': toneItem.a, '--sw-b': toneItem.b } as any} />
+          {t(toneItem.name)}
+          {tone === toneItem.id && <Icon name="check" size="sm" class="push" />}
+        </button>
+      ))}
+    </Menu>
+  )
+}
+
+function LangMenu() {
+  const lang = useLang()
+  return (
+    <Menu label={t('Language')} icon="globe">
+      <div class="who">{t('Language')}</div>
+      {langs.map((l) => (
+        <button role="menuitemradio" aria-checked={lang === l.id} onClick={() => void setLang(l.id)}>
+          {l.name}
+          {lang === l.id && <Icon name="check" size="sm" class="push" />}
         </button>
       ))}
     </Menu>
@@ -97,15 +117,17 @@ function ToneMenu() {
 
 function Shell() {
   const s = useSession()
+  const lang = useLang()
   const loc = useLocation()
   const a = s.account!
   const title = s.meta?.site_title || 'Rosélune'
+  const nav = navItems()
   const links = [...nav.slice(0, -1), ...usePluginNav(), ...nav.slice(-1)] // plugins' pages go before Settings
   useEffect(() => void loadPluginScripts(), [])
   useEffect(() => {
     const section = links.find((n) => n.href !== '/overview' && loc.path.startsWith(n.href))
     document.title = (section ? section.label + ' · ' : '') + title
-  }, [loc.path, title, links.length])
+  }, [loc.path, title, links.length, lang])
   const current = (href: string) => loc.path === href || loc.path.startsWith(href + '/') || (href === '/overview' && home(loc.path))
   return (
     <div onClick={onLinkClick as any}>
@@ -114,7 +136,7 @@ function Shell() {
           <Logo />
           <span>{title}</span>
         </a>
-        <nav class="nav" aria-label="Main">
+        <nav class="nav" aria-label={t('Main')}>
           {links.map((n) => (
             <a href={n.href} aria-current={current(n.href) ? 'page' : undefined}>
               {n.label}
@@ -122,30 +144,31 @@ function Shell() {
           ))}
         </nav>
         <div class="tools">
-          <button type="button" class="icon-btn" aria-label="Find (Ctrl K)" title="Find a server, user, protocol or page (Ctrl K or ⌘K)" onClick={openQuickSearch}>
+          <button type="button" class="icon-btn" aria-label={t('Find (Ctrl K)')} title={t('Find a server, user, protocol or page (Ctrl K or ⌘K)')} onClick={openQuickSearch}>
             <Icon name="search" />
           </button>
           <ToneMenu />
-          <Menu label="Account" icon="users">
+          <LangMenu />
+          <Menu label={t('Account')} icon="users">
             <div class="who">
-              Signed in as <b>{a.display_name || a.username}</b>
+              {t('Signed in as')} <b>{a.display_name || a.username}</b>
               <br />
-              Supervisor
+              {t('Supervisor')}
             </div>
             <div class="sep" />
             <button onClick={() => navigate('/settings?tab=security')}>
               <Icon name="shield" size="sm" />
-              Passkeys &amp; password
+              {t('Passkeys & password')}
             </button>
             <button onClick={() => navigate('/settings?tab=api')}>
               <Icon name="key" size="sm" />
-              API &amp; MCP
+              {t('API & MCP')}
             </button>
             <PluginMenuItems />
             <div class="sep" />
             <button onClick={() => void signOut()}>
               <Icon name="logout" size="sm" />
-              Sign out
+              {t('Sign out')}
             </button>
           </Menu>
         </div>
@@ -163,9 +186,9 @@ function Shell() {
           {s.meta?.version || ''} · AGPL-3.0
         </span>
         <span>
-          IP locations:{' '}
+          {t('IP locations:')}{' '}
           <a href="https://db-ip.com" target="_blank" rel="noopener noreferrer">
-            IP Geolocation by DB-IP
+            {t('IP Geolocation by DB-IP')}
           </a>{' '}
           (CC BY 4.0)
         </span>
@@ -176,6 +199,7 @@ function Shell() {
 
 function App() {
   const s = useSession()
+  useLang()
   useEffect(() => {
     void loadSession()
   }, [])
@@ -194,4 +218,4 @@ function App() {
   )
 }
 
-render(<App />, document.getElementById('app')!)
+void loadLang().then(() => render(<App />, document.getElementById('app')!))

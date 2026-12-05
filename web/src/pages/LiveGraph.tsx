@@ -7,6 +7,7 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { mergeByAddress } from '../livegroup'
 import { OnlineIP, Server, SpeedView, bits, flag } from '../api'
+import { intlLocale, t, tCount } from '../i18n.ts'
 import { Icon } from '../icons'
 import { Ago } from '../ui'
 
@@ -117,15 +118,15 @@ export function LiveGraph(props: { rows: LiveRow[]; speed?: SpeedView; servers: 
     return [...m.values()]
   }, [props.rows, props.speed])
 
-  const t = q.trim().toLowerCase()
+  const term = q.trim().toLowerCase()
   const matches = (u: UNode) =>
-    !t ||
-    u.name.toLowerCase().includes(t) ||
-    u.rows.some((r) => [r.ip, r.server, r.protocol, r.country, r.city, r.org, r.asn ? `as${r.asn}` : ''].some((x) => (x || '').toLowerCase().includes(t)))
+    !term ||
+    u.name.toLowerCase().includes(term) ||
+    u.rows.some((r) => [r.ip, r.server, r.protocol, r.country, r.city, r.org, r.asn ? `as${r.asn}` : ''].some((x) => (x || '').toLowerCase().includes(term)))
   const total = (u: UNode) => u.up + u.down
   const shown = users
     .filter((u) => matches(u) && (!active || total(u) > 0))
-    .sort((a, b) => (order === 'speed' ? total(b) - total(a) : order === 'ips' ? b.ips - a.ips : 0) || a.name.localeCompare(b.name))
+    .sort((a, b) => (order === 'speed' ? total(b) - total(a) : order === 'ips' ? b.ips - a.ips : 0) || a.name.localeCompare(b.name, intlLocale()))
   const list = shown.slice(0, limit)
   const maxV = Math.max(1, ...list.flatMap((u) => [...u.servers.values()].map((x) => x.up + x.down)))
 
@@ -164,6 +165,9 @@ export function LiveGraph(props: { rows: LiveRow[]; speed?: SpeedView; servers: 
   const lit = (uid: number, sid: number) => (focusUser ? focusUser === uid : hs ? hs === sid : true)
   const chosen = users.find((u) => u.id === sel)
 
+  const formatIpLabel = (ips: number, lim: number) =>
+    lim ? t('{ips} of {limit} allowed', { ips: tCount(ips, '{n} address', '{n} addresses'), limit: lim }) : tCount(ips, '{n} address', '{n} addresses')
+
   return (
     <div class={'lg' + (chosen ? ' with-card' : '')}>
       <div class="lg-tools">
@@ -173,8 +177,8 @@ export function LiveGraph(props: { rows: LiveRow[]; speed?: SpeedView; servers: 
             class="input"
             type="search"
             value={q}
-            placeholder="Find a user, address, place or network"
-            aria-label="Find a user"
+            placeholder={t('Find a user, address, place or network')}
+            aria-label={t('Find a user')}
             onInput={(e) => {
               setQ(e.currentTarget.value)
               setLimit(24)
@@ -184,29 +188,37 @@ export function LiveGraph(props: { rows: LiveRow[]; speed?: SpeedView; servers: 
               if (e.key === 'Escape') setQ('')
             }}
           />
-          {t && <small>{shown.length === 1 ? '1 user' : `${shown.length} users`} · Enter opens the first</small>}
+          {term && (
+            <small>
+              {tCount(shown.length, '{n} user', '{n} users')} · {t('Enter opens the first')}
+            </small>
+          )}
         </div>
-        <div class="pm-kinds" role="group" aria-label="Order">
+        <div class="pm-kinds" role="group" aria-label={t('Order')}>
           <button type="button" class={order === 'speed' ? 'on' : ''} onClick={() => setOrder('speed')}>
-            Busiest first
+            {t('Busiest first')}
           </button>
           <button type="button" class={order === 'ips' ? 'on' : ''} onClick={() => setOrder('ips')}>
-            Most addresses
+            {t('Most addresses')}
           </button>
           <button type="button" class={order === 'name' ? 'on' : ''} onClick={() => setOrder('name')}>
-            A–Z
+            {t('A–Z')}
           </button>
         </div>
         <label class="pp-off">
-          <input type="checkbox" checked={active} onChange={(e) => setActive(e.currentTarget.checked)} /> Moving data only
+          <input type="checkbox" checked={active} onChange={(e) => setActive(e.currentTarget.checked)} /> {t('Moving data only')}
         </label>
       </div>
       <div class="lg-body">
         <div class="lg-scroll">
           <div class="lg-chart" ref={box} style={{ height: height + 'px' }}>
             <div class="lg-cols" aria-hidden="true">
-              <span style={{ left: '0px' }}>Users · {shown.length}</span>
-              <span style={{ left: x2 + 'px' }}>Servers · {srv.length}</span>
+              <span style={{ left: '0px' }}>
+                {t('Users')} · {shown.length}
+              </span>
+              <span style={{ left: x2 + 'px' }}>
+                {t('Servers')} · {srv.length}
+              </span>
             </div>
             <svg class="lg-wires" width={w} height={height} aria-hidden="true">
               {list.flatMap((u, i) =>
@@ -240,12 +252,12 @@ export function LiveGraph(props: { rows: LiveRow[]; speed?: SpeedView; servers: 
                   onFocus={() => setHU(u.id)}
                   onBlur={() => setHU(0)}
                   onClick={() => setSel(sel === u.id ? 0 : u.id)}
-                  title={`${u.name}: ${u.ips} address${u.ips === 1 ? '' : 'es'}${u.limit ? ` of ${u.limit} allowed` : ''}`}
+                  title={t('{name}: {ips}', { name: u.name, ips: formatIpLabel(u.ips, u.limit) })}
                 >
                   <span class="lg-rank">{order === 'speed' && total(u) > 0 ? i + 1 : ''}</span>
                   <b>{u.name}</b>
                   <Spark values={props.history.get(u.id) || [total(u)]} w={42} h={16} />
-                  <span class="lg-v">{total(u) ? bits(u.down) : 'idle'}</span>
+                  <span class="lg-v">{total(u) ? bits(u.down) : t('idle')}</span>
                 </button>
               )
             })}
@@ -259,22 +271,24 @@ export function LiveGraph(props: { rows: LiveRow[]; speed?: SpeedView; servers: 
                 onFocus={() => setHS(s.id)}
                 onBlur={() => setHS(0)}
                 onClick={() => setQ(s.name)}
-                title={`Only the users on ${s.name}`}
+                title={t('Only the users on {name}', { name: s.name })}
               >
                 <i class="lg-dia" />
                 <b>
                   {flag(s.country)} {s.name}
                 </b>
                 <small>
-                  {s.users} user{s.users === 1 ? '' : 's'} · ↓ {bits(s.down)} ↑ {bits(s.up)}
+                  {tCount(s.users, '{n} user', '{n} users')} · ↓ {bits(s.down)} ↑ {bits(s.up)}
                 </small>
               </button>
             ))}
-            {list.length === 0 && <p class="lg-none">{users.length ? 'Nobody matches.' : 'Nobody is connected right now.'}</p>}
+            {list.length === 0 && <p class="lg-none">{users.length ? t('Nobody matches.') : t('Nobody is connected right now.')}</p>}
           </div>
           {shown.length > list.length && (
             <button type="button" class="btn sm ghost lg-more" onClick={() => setLimit(shown.length)}>
-              Show all {shown.length} users ({shown.length - list.length} more{order === 'speed' ? ', the quietest' : ''})
+              {order === 'speed'
+                ? t('Show all {total} users ({more} more, the quietest)', { total: shown.length, more: shown.length - list.length })
+                : t('Show all {total} users ({more} more)', { total: shown.length, more: shown.length - list.length })}
             </button>
           )}
         </div>
@@ -290,16 +304,17 @@ function UserCard(props: { u: UNode; history: number[]; speed?: SpeedView; srvIn
   const addresses = mergeByAddress(u.rows, sp?.ips || [])
   const over = u.limit > 0 && u.ips > u.limit
   return (
-    <aside class="lg-card" aria-label={`${u.name} now`}>
+    <aside class="lg-card" aria-label={t('{name} now', { name: u.name })}>
       <header>
         <div>
           <a href={`/users/${u.id}`}>{u.name}</a>
           <small class={over ? 'crit-ink' : ''}>
-            {u.ips} address{u.ips === 1 ? '' : 'es'}
-            {u.limit ? ` of ${u.limit} allowed` : ''}
+            {u.limit
+              ? t('{ips} of {limit} allowed', { ips: tCount(u.ips, '{n} address', '{n} addresses'), limit: u.limit })
+              : tCount(u.ips, '{n} address', '{n} addresses')}
           </small>
         </div>
-        <button type="button" class="icon-btn sm" onClick={props.onClose} aria-label="Close">
+        <button type="button" class="icon-btn sm" onClick={props.onClose} aria-label={t('Close')}>
           <Icon name="close" size="sm" />
         </button>
       </header>
@@ -310,34 +325,34 @@ function UserCard(props: { u: UNode; history: number[]; speed?: SpeedView; srvIn
         </div>
         <Spark values={props.history.length ? props.history : [u.up + u.down]} w={150} h={34} />
       </div>
-      <h5>Servers</h5>
+      <h5>{t('Servers')}</h5>
       {[...u.servers.entries()].map(([sid, x]) => (
         <div class="lg-card-row">
           <a href={`/servers/${sid}`}>
             {flag(props.srvInfo.get(sid)?.country)} {props.srvInfo.get(sid)?.name || u.rows.find((r) => r.server_id === sid)?.server}
           </a>
           <small>{x.protocols.join(', ')}</small>
-          <span class="num">{x.up + x.down ? `↓ ${bits(x.down)} ↑ ${bits(x.up)}` : 'idle'}</span>
+          <span class="num">{x.up + x.down ? `↓ ${bits(x.down)} ↑ ${bits(x.up)}` : t('idle')}</span>
         </div>
       ))}
-      <h5>Addresses</h5>
+      <h5>{t('Addresses')}</h5>
       {addresses.map((a) => (
         <div class="lg-card-row addr">
           <span class="mono">
             {a.ip}
             {a.shared > 0 && (
-              <span class="badge warn" title={`${a.shared} other user${a.shared === 1 ? ' is' : 's are'} online from this address`}>
-                shared
+              <span class="badge warn" title={tCount(a.shared, '{n} other user is online from this address', '{n} other users are online from this address')}>
+                {t('shared')}
               </span>
             )}
           </span>
           <small>
-            {[a.first.city, a.first.country].filter(Boolean).join(', ') || 'unknown place'}
-            {a.first.org ? ` · ${a.first.org}` : ''} · since <Ago ts={a.since} />
+            {[a.first.city, a.first.country].filter(Boolean).join(', ') || t('unknown place')}
+            {a.first.org ? ` · ${a.first.org}` : ''} · {t('since')} <Ago ts={a.since} />
           </small>
           <span class="lg-card-act">
             <span class="num">{a.up || a.down ? `↓ ${bits(a.down)}` : ''}</span>
-            <button type="button" class="btn sm ghost" onClick={() => props.onBlock(a.first)} title={`Block ${a.ip}`}>
+            <button type="button" class="btn sm ghost" onClick={() => props.onBlock(a.first)} title={t('Block {ip}', { ip: a.ip })}>
               <Icon name="ban" size="sm" />
             </button>
           </span>

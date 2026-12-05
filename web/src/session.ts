@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'preact/hooks'
 import { Account, Meta, get, post } from './api'
+import { Lang, currentLang, onLangChange } from './i18n'
 import { setBrand } from './mark'
 
 export interface Session {
@@ -141,4 +142,11 @@ export function useTone(): string {
     return () => window.removeEventListener('meridian:tone', on)
   }, [])
   return tone
+}
+
+// useLang is the active UI language, kept current whenever the user switches languages.
+export function useLang(): Lang {
+  const [lang, setL] = useState<Lang>(currentLang())
+  useEffect(() => onLangChange(() => setL(currentLang())), [])
+  return lang
 }

@@ -2,6 +2,7 @@
 // and the passkey's answer back to the panel as JSON (internal/panel/passkeys.go).
 
 import { Account, post } from './api'
+import { t } from './i18n.ts'
 import { errText } from './ui'
 
 function fromB64url(s: string): ArrayBuffer {
@@ -64,7 +65,7 @@ function answer(c: PublicKeyCredential): unknown {
 export async function addPasskey(name: string) {
   const begun = await post<{ ceremony: string; options: { publicKey: any } }>('/api/me/passkeys/begin')
   const cred = (await navigator.credentials.create({ publicKey: creationOptions(begun.options.publicKey) })) as PublicKeyCredential | null
-  if (!cred) throw new Error('No passkey was made.')
+  if (!cred) throw new Error(t('No passkey was made.'))
   return post('/api/me/passkeys/finish', { ceremony: begun.ceremony, name, credential: answer(cred) })
 }
 
@@ -72,7 +73,7 @@ export async function addPasskey(name: string) {
 export async function passkeySignIn() {
   const begun = await post<{ ceremony: string; options: { publicKey: any } }>('/api/login/passkey/begin')
   const cred = (await navigator.credentials.get({ publicKey: requestOptions(begun.options.publicKey) })) as PublicKeyCredential | null
-  if (!cred) throw new Error('No passkey was used.')
+  if (!cred) throw new Error(t('No passkey was used.'))
   return post<{ kind?: 'admin' | 'user'; account?: Account }>('/api/login/passkey/finish', { ceremony: begun.ceremony, credential: answer(cred) })
 }
 
@@ -80,13 +81,13 @@ export async function passkeySignIn() {
 export function passkeyError(e: unknown): string {
   switch ((e as { name?: string })?.name) {
     case 'NotAllowedError':
-      return 'No passkey was used - it was cancelled, or it took too long. Try again.'
+      return t('No passkey was used - it was cancelled, or it took too long. Try again.')
     case 'InvalidStateError':
-      return 'This device has a passkey for this panel already.'
+      return t('This device has a passkey for this panel already.')
     case 'SecurityError':
-      return 'Passkeys work only at the panel’s own address (its domain, over HTTPS).'
+      return t('Passkeys work only at the panel’s own address (its domain, over HTTPS).')
     case 'NotSupportedError':
-      return 'This browser or device cannot make passkeys.'
+      return t('This browser or device cannot make passkeys.')
   }
   return errText(e)
 }

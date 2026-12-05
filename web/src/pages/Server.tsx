@@ -1,5 +1,6 @@
 import { useState } from 'preact/hooks'
 import { AccessView, PanelEvent, Forward, Place, Server, bits, bytes, size, date, del, duration, flag, get, patch, pct, post } from '../api'
+import { intlLocale, t, tCount } from '../i18n.ts'
 import { Icon } from '../icons'
 import { navigate, setQuery, useLocation } from '../router'
 import {
@@ -54,12 +55,12 @@ interface Metric {
   online: number
 }
 
-const disruptive = (what: string, who = 'Everyone connected through Xray on this server') => (
+const disruptive = (what: string, who = t('Everyone connected through Xray on this server')) => (
   <>
     <p style="margin-top:0">{what}</p>
     <div class="callout warn">
       <Icon name="alert" size="sm" />
-      <div>{who} is disconnected for a moment and their apps reconnect by themselves.</div>
+      <div>{t('{who} is disconnected for a moment and their apps reconnect by themselves.', { who })}</div>
     </div>
   </>
 )
@@ -80,7 +81,7 @@ export function ServerPage(props: { id: number }) {
   }, useLivePace(10000), [props.id])
   usePoll(() => void metrics.reload(), 60000, [props.id])
 
-  if (!res.data) return res.error ? <><Crumb href="/servers" label="Servers" /><ErrorBox error={res.error} retry={res.reload} /></> : <Loading />
+  if (!res.data) return res.error ? <><Crumb href="/servers" label={t('Servers')} /><ErrorBox error={res.error} retry={res.reload} /></> : <Loading />
   const srv = res.data.server
   const sys = srv.sys
   const xray = srv.cores?.xray
@@ -89,10 +90,10 @@ export function ServerPage(props: { id: number }) {
     if (!(await ask({ title, body, confirm: label, danger }))) return
     try {
       const r = await post<{ id: number }>(`/api/servers/${srv.id}/actions`, { kind })
-      toast('Sent to the server')
+      toast(t('Sent to the server'))
       const out = await waitAction(r.id, 180000)
-      if (out.status === 'done') toast(out.output || 'Done')
-      else toast((out.status === 'failed' ? 'Failed: ' : '') + (out.output || out.status))
+      if (out.status === 'done') toast(out.output || t('Done'))
+      else toast((out.status === 'failed' ? t('Failed: ') : '') + (out.output || out.status))
       void res.reload()
     } catch (e) {
       toast(errText(e))
@@ -102,9 +103,9 @@ export function ServerPage(props: { id: number }) {
   const rotate = async () => {
     if (srv.guest) {
       const ok = await ask({
-        title: 'Make a new share code?',
-        body: <p style="margin-top:0">The old code - and the share its owner made with it - stop working: they must share {srv.name} with you again, with the new code.</p>,
-        confirm: 'New share code',
+        title: t('Make a new share code?'),
+        body: <p style="margin-top:0">{t('The old code - and the share its owner made with it - stop working: they must share {name} with you again, with the new code.', { name: srv.name })}</p>,
+        confirm: t('New share code'),
         danger: true,
       })
       if (!ok) return
@@ -115,14 +116,13 @@ export function ServerPage(props: { id: number }) {
       return
     }
     const ok = await ask({
-      title: 'Rotate the agent token?',
+      title: t('Rotate the agent token?'),
       body: (
         <p style="margin-top:0">
-          The agent on {srv.name} stops being able to talk to the panel until you run the new install command on it. Traffic keeps flowing in the meantime - only management pauses. Use this if the
-          old command leaked.
+          {t('The agent on {name} stops being able to talk to the panel until you run the new install command on it. Traffic keeps flowing in the meantime - only management pauses. Use this if the old command leaked.', { name: srv.name })}
         </p>
       ),
-      confirm: 'Rotate token',
+      confirm: t('Rotate token'),
       danger: true,
     })
     if (!ok) return
@@ -135,33 +135,31 @@ export function ServerPage(props: { id: number }) {
   const remove = async () => {
     if (srv.guest) {
       const ok = await ask({
-        title: `Leave ${srv.name}?`,
+        title: t('Leave {name}?', { name: srv.name }),
         body: (
           <p style="margin-top:0">
-            Everything this panel runs on {srv.name} - your protocols, users and forwards there - is removed, and your users on it are disconnected. The server stays its owner's; to use it again they
-            must share it with you again.
+            {t("Everything this panel runs on {name} - your protocols, users and forwards there - is removed, and your users on it are disconnected. The server stays its owner's; to use it again they must share it with you again.", { name: srv.name })}
           </p>
         ),
-        confirm: 'Leave server',
+        confirm: t('Leave server'),
         danger: true,
         typed: srv.name,
       })
-      if (ok && (await run(() => del(`/api/servers/${srv.id}`), `You left ${srv.name}`))) navigate('/servers')
+      if (ok && (await run(() => del(`/api/servers/${srv.id}`), t('You left {name}', { name: srv.name })))) navigate('/servers')
       return
     }
     const ok = await ask({
-      title: `Delete ${srv.name}?`,
+      title: t('Delete {name}?', { name: srv.name }),
       body: (
         <p style="margin-top:0">
-          The agent removes everything Rosélune set up on the server (protocols, forwards, firewall rules) and uninstalls itself. Everyone using this server is disconnected. History stays in
-          the panel.
+          {t('The agent removes everything Rosélune set up on the server (protocols, forwards, firewall rules) and uninstalls itself. Everyone using this server is disconnected. History stays in the panel.')}
         </p>
       ),
-      confirm: 'Delete server',
+      confirm: t('Delete server'),
       danger: true,
       typed: srv.name,
     })
-    if (ok && (await run(() => del(`/api/servers/${srv.id}`), `${srv.name} deleted`))) navigate('/servers')
+    if (ok && (await run(() => del(`/api/servers/${srv.id}`), t('{name} deleted', { name: srv.name })))) navigate('/servers')
   }
 
   const rates = (srv.rates || []).map((r) => ({ t: r.t, a: r.tx, b: r.rx }))
@@ -170,7 +168,7 @@ export function ServerPage(props: { id: number }) {
   return (
     <>
       <PageHead
-        crumb={<Crumb href="/servers" label="Servers" />}
+        crumb={<Crumb href="/servers" label={t('Servers')} />}
         title={srv.name}
         sub={
           <span class="row wrap" style="gap:14px">
@@ -182,8 +180,8 @@ export function ServerPage(props: { id: number }) {
             )}
             <span class="mono">{srv.address || srv.ipv4 || srv.ipv6 || '—'}</span>
             {srv.guest && (
-              <span class="badge accent" title="Its owner's panel keeps the console, the upgrades, the country rule and relaying">
-                shared with you
+              <span class="badge accent" title={t("Its owner's panel keeps the console, the upgrades, the country rule and relaying")}>
+                {t('shared with you')}
               </span>
             )}
           </span>
@@ -191,47 +189,47 @@ export function ServerPage(props: { id: number }) {
         actions={
           <>
             {srv.status === 'online' && srv.caps?.console && (
-              <button class="btn" onClick={() => openConsole({ id: srv.id, name: srv.name })} title="A root shell on this server, in the panel">
+              <button class="btn" onClick={() => openConsole({ id: srv.id, name: srv.name })} title={t('A root shell on this server, in the panel')}>
                 <Icon name="terminal" size="sm" />
-                Console
+                {t('Console')}
               </button>
             )}
             <button class="btn" onClick={() => setEditing(true)}>
               <Icon name="edit" size="sm" />
-              Edit
+              {t('Edit')}
             </button>
-            <Menu label="More actions">
+            <Menu label={t('More actions')}>
               {srv.status === 'online' && (
                 <>
-                  <button onClick={() => action('restart_xray', 'Restart Xray?', disruptive('Xray restarts on ' + srv.name + '. Only needed when the panel says a restart is pending.'), 'Restart Xray', true)}>
+                  <button onClick={() => action('restart_xray', t('Restart Xray?'), disruptive(t('Xray restarts on {name}. Only needed when the panel says a restart is pending.', { name: srv.name })), t('Restart Xray'), true)}>
                     <Icon name="refresh" size="sm" />
-                    Restart Xray…
+                    {t('Restart Xray…')}
                   </button>
                   {!srv.guest && (
                     <button
                       disabled={!srv.caps?.restart_all}
-                      title={srv.caps?.restart_all ? undefined : 'Needs agent 1.3.1 or later - upgrade the agent first (nobody is disconnected by that)'}
+                      title={srv.caps?.restart_all ? undefined : t('Needs agent 1.3.1 or later - upgrade the agent first (nobody is disconnected by that)')}
                       onClick={() =>
                         action(
                           'restart_all',
-                          `Restart everything on ${srv.name}?`,
+                          t('Restart everything on {name}?', { name: srv.name }),
                           disruptive(
-                            "Xray, Hysteria2, every user's own server (mieru, Snell, AnyTLS) and the realm forwards restart once - with everything that waited for a restart - and then the agent restarts too. Use it after upgrading the agent, so strict mode counts long connections as they happen.",
-                            'Everyone connected to this server',
+                            t("Xray, Hysteria2, every user's own server (mieru, Snell, AnyTLS) and the realm forwards restart once - with everything that waited for a restart - and then the agent restarts too. Use it after upgrading the agent, so strict mode counts long connections as they happen."),
+                            t('Everyone connected to this server'),
                           ),
-                          'Restart everything',
+                          t('Restart everything'),
                           true,
                         )
                       }
                     >
                       <Icon name="refresh" size="sm" />
-                      Restart everything…
+                      {t('Restart everything…')}
                     </button>
                   )}
                   {!srv.guest && (
-                  <button onClick={() => action('upgrade_xray', 'Upgrade Xray?', disruptive(`${srv.name} switches to the Xray version set in Settings. Xray restarts once.`), 'Upgrade Xray', true)}>
+                  <button onClick={() => action('upgrade_xray', t('Upgrade Xray?'), disruptive(t('{name} switches to the Xray version set in Settings. Xray restarts once.', { name: srv.name })), t('Upgrade Xray'), true)}>
                     <Icon name="download" size="sm" />
-                    Upgrade Xray…
+                    {t('Upgrade Xray…')}
                   </button>
                   )}
                   {!srv.guest && srv.nodes.some((n) => n.kind === 'hysteria2') && (
@@ -239,36 +237,36 @@ export function ServerPage(props: { id: number }) {
                       onClick={() =>
                         action(
                           'upgrade_hysteria',
-                          'Upgrade Hysteria?',
-                          disruptive(`${srv.name} switches to the Hysteria version set in Settings. Each Hysteria2 protocol restarts once.`, 'Everyone connected through Hysteria2 on this server'),
-                          'Upgrade Hysteria',
+                          t('Upgrade Hysteria?'),
+                          disruptive(t('{name} switches to the Hysteria version set in Settings. Each Hysteria2 protocol restarts once.', { name: srv.name }), t('Everyone connected through Hysteria2 on this server')),
+                          t('Upgrade Hysteria'),
                           true,
                         )
                       }
                     >
                       <Icon name="download" size="sm" />
-                      Upgrade Hysteria…
+                      {t('Upgrade Hysteria…')}
                     </button>
                   )}
                   {!srv.guest && srv.nodes.some((n) => n.kind === 'mieru' || n.kind === 'snell' || n.kind === 'anytls') && (
                     <button
                       disabled={!srv.caps?.upgrade_solo}
-                      title={srv.caps?.upgrade_solo ? undefined : 'Needs agent 1.5.3 or later - upgrade the agent first (nobody is disconnected by that)'}
+                      title={srv.caps?.upgrade_solo ? undefined : t('Needs agent 1.5.3 or later - upgrade the agent first (nobody is disconnected by that)')}
                       onClick={() =>
                         action(
                           'upgrade_solo',
-                          "Upgrade the users' own servers?",
+                          t("Upgrade the users' own servers?"),
                           disruptive(
-                            `${srv.name} switches mieru, Snell and AnyTLS to the versions set in Settings. Each user's own server of a program that changes restarts once; one already on that version is left alone.`,
-                            'Everyone connected through mieru, Snell or AnyTLS on this server',
+                            t("{name} switches mieru, Snell and AnyTLS to the versions set in Settings. Each user's own server of a program that changes restarts once; one already on that version is left alone.", { name: srv.name }),
+                            t('Everyone connected through mieru, Snell or AnyTLS on this server'),
                           ),
-                          'Upgrade them',
+                          t('Upgrade them'),
                           true,
                         )
                       }
                     >
                       <Icon name="download" size="sm" />
-                      Upgrade mieru, Snell, AnyTLS…
+                      {t('Upgrade mieru, Snell, AnyTLS…')}
                     </button>
                   )}
                   {!srv.guest && srv.forwards.some((f) => f.engine === 'realm') && (
@@ -276,15 +274,15 @@ export function ServerPage(props: { id: number }) {
                       onClick={() =>
                         action(
                           'upgrade_realm',
-                          'Upgrade realm?',
-                          disruptive(`${srv.name} switches to the realm version set in Settings. Each realm forward restarts once.`, 'Every connection through a realm forward'),
-                          'Upgrade realm',
+                          t('Upgrade realm?'),
+                          disruptive(t('{name} switches to the realm version set in Settings. Each realm forward restarts once.', { name: srv.name }), t('Every connection through a realm forward')),
+                          t('Upgrade realm'),
                           true,
                         )
                       }
                     >
                       <Icon name="download" size="sm" />
-                      Upgrade realm…
+                      {t('Upgrade realm…')}
                     </button>
                   )}
                   {!srv.guest && (
@@ -292,34 +290,34 @@ export function ServerPage(props: { id: number }) {
                     onClick={() =>
                       action(
                         'upgrade_agent',
-                        'Upgrade the agent?',
-                        <p style="margin-top:0">The agent replaces itself with the panel's version and restarts. Cores keep running - nobody is disconnected.</p>,
-                        'Upgrade agent',
+                        t('Upgrade the agent?'),
+                        <p style="margin-top:0">{t("The agent replaces itself with the panel's version and restarts. Cores keep running - nobody is disconnected.")}</p>,
+                        t('Upgrade agent'),
                       )
                     }
                   >
                     <Icon name="download" size="sm" />
-                    Upgrade agent
+                    {t('Upgrade agent')}
                   </button>
                   )}
                   {!srv.guest && (
                     <>
                       <button
                         disabled={!srv.caps?.reinstall}
-                        title={srv.caps?.reinstall ? 'Download the cores again and set every proxy up again from the panel' : 'Needs agent 1.4 or later - upgrade the agent first (nobody is disconnected by that)'}
+                        title={srv.caps?.reinstall ? t('Download the cores again and set every proxy up again from the panel') : t('Needs agent 1.4 or later - upgrade the agent first (nobody is disconnected by that)')}
                         onClick={() => setReinstall('keep')}
                       >
                         <Icon name="refresh" size="sm" />
-                        Reinstall…
+                        {t('Reinstall…')}
                       </button>
                       <button
                         class="danger-item"
                         disabled={!srv.caps?.reinstall}
-                        title={srv.caps?.reinstall ? 'Start the server over as if just added' : 'Needs agent 1.4 or later - upgrade the agent first (nobody is disconnected by that)'}
+                        title={srv.caps?.reinstall ? t('Start the server over as if just added') : t('Needs agent 1.4 or later - upgrade the agent first (nobody is disconnected by that)')}
                         onClick={() => setReinstall('clean')}
                       >
                         <Icon name="trash" size="sm" />
-                        Clean reinstall…
+                        {t('Clean reinstall…')}
                       </button>
                     </>
                   )}
@@ -328,11 +326,11 @@ export function ServerPage(props: { id: number }) {
               )}
               <button onClick={rotate}>
                 <Icon name="key" size="sm" />
-                {srv.guest ? 'New share code…' : 'Rotate agent token…'}
+                {srv.guest ? t('New share code…') : t('Rotate agent token…')}
               </button>
               <button onClick={remove} class="danger-item">
                 <Icon name="trash" size="sm" />
-                {srv.guest ? 'Leave server…' : 'Delete server…'}
+                {srv.guest ? t('Leave server…') : t('Delete server…')}
               </button>
             </Menu>
           </>
@@ -346,9 +344,9 @@ export function ServerPage(props: { id: number }) {
         <div class="callout warn">
           <Icon name="key" size="sm" />
           <div class="grow">
-            New token issued. Run this on {srv.name} to reconnect the agent:
+            {t('New token issued. Run this on {name} to reconnect the agent:', { name: srv.name })}
             <div style="margin-top:8px">
-              <Code text={install} label="Copy install command" />
+              <Code text={install} label={t('Copy install command')} />
             </div>
           </div>
         </div>
@@ -357,8 +355,11 @@ export function ServerPage(props: { id: number }) {
         <div class="callout crit">
           <Icon name="alert" size="sm" />
           <div>
-            The panel has not heard from this server since <Ago ts={srv.last_seen_at} />. Its protocols keep running if the server itself is up - only reporting stopped. Check that the server is
-            reachable and that <span class="mono">meridian-agent</span> is running.
+            {t('The panel has not heard from this server since ')}
+            <Ago ts={srv.last_seen_at} />
+            {t('. Its protocols keep running if the server itself is up - only reporting stopped. Check that the server is reachable and that ')}
+            <span class="mono">meridian-agent</span>
+            {t(' is running.')}
           </div>
         </div>
       )}
@@ -366,10 +367,12 @@ export function ServerPage(props: { id: number }) {
         <div class="callout warn">
           <Icon name="refresh" size="sm" />
           <div class="grow">
-            Waiting for a restart: <b>{srv.pending_restart}</b>. Nothing restarts until you say so.
+            {t('Waiting for a restart: ')}
+            <b>{srv.pending_restart}</b>
+            {t('. Nothing restarts until you say so.')}
           </div>
-          <button class="btn sm" onClick={() => action('restart_pending', 'Restart now?', disruptive('Only what waits restarts: ' + srv.pending_restart, 'Everyone connected through it'), 'Restart now', true)}>
-            Restart now
+          <button class="btn sm" onClick={() => action('restart_pending', t('Restart now?'), disruptive(t('Only what waits restarts: {what}', { what: srv.pending_restart }), t('Everyone connected through it')), t('Restart now'), true)}>
+            {t('Restart now')}
           </button>
         </div>
       )}
@@ -377,7 +380,7 @@ export function ServerPage(props: { id: number }) {
         <div class="callout crit">
           <Icon name="alert" size="sm" />
           <div class="grow">
-            The server could not apply the latest configuration. It keeps running the last working one.
+            {t('The server could not apply the latest configuration. It keeps running the last working one.')}
             <pre class="code" style="margin-top:8px;max-height:160px">{srv.apply_errors}</pre>
           </div>
         </div>
@@ -397,34 +400,36 @@ export function ServerPage(props: { id: number }) {
           <div class="kpi">
             <div class="v">
               {sys.cpu.toFixed(0)}
-              <span class="unit">% CPU</span>
+              <span class="unit">{t('% CPU')}</span>
             </div>
-            <div class="l">load {sys.load1.toFixed(2)} · {srv.cpu_cores} cores</div>
-            <Meter pct={sys.cpu} label="CPU" />
+            <div class="l">{t('load {load} · {cores}', { load: sys.load1.toFixed(2), cores: tCount(srv.cpu_cores, '{n} core', '{n} cores') })}</div>
+            <Meter pct={sys.cpu} label={t('CPU')} />
           </div>
           <div class="kpi">
             <div class="v">
               {pct(sys.mem_used, sys.mem_total).toFixed(0)}
-              <span class="unit">% memory</span>
+              <span class="unit">{t('% memory')}</span>
             </div>
             <div class="l">
-              {bytes(sys.mem_used)} of {bytes(sys.mem_total)} · disk {pct(sys.disk_used, sys.disk_total).toFixed(0)}%
+              {t('{used} of {total} · disk {pct}%', { used: bytes(sys.mem_used), total: bytes(sys.mem_total), pct: pct(sys.disk_used, sys.disk_total).toFixed(0) })}
             </div>
-            <Meter pct={pct(sys.mem_used, sys.mem_total)} label="Memory" />
+            <Meter pct={pct(sys.mem_used, sys.mem_total)} label={t('Memory')} />
           </div>
           <div class="kpi">
             <div class="v">{bits(sys.tx_rate)}</div>
-            <div class="l">out now · in {bits(sys.rx_rate)}</div>
+            <div class="l">{t('out now · in {rate}', { rate: bits(sys.rx_rate) })}</div>
             <div class="s">
-              {srv.online_ips} IPs of {srv.online_subs} users
+              {t('{ips} IPs of {users} users', { ips: srv.online_ips, users: srv.online_subs })}
             </div>
           </div>
           <div class="kpi">
             <div class="v">{bytes(srv.bw_used)}</div>
             <div class="l">
-              this cycle{srv.bw_limit > 0 ? ` of ${size(srv.bw_limit)}` : ''} · resets day {srv.bw_reset_day || 1}
+              {srv.bw_limit > 0
+                ? t('this cycle of {limit} · resets day {day}', { limit: size(srv.bw_limit), day: srv.bw_reset_day || 1 })
+                : t('this cycle · resets day {day}', { day: srv.bw_reset_day || 1 })}
             </div>
-            {srv.bw_limit > 0 && <Meter pct={pct(srv.bw_used, srv.bw_limit)} label="Bandwidth" />}
+            {srv.bw_limit > 0 && <Meter pct={pct(srv.bw_used, srv.bw_limit)} label={t('Bandwidth')} />}
           </div>
         </div>
       )}
@@ -433,18 +438,18 @@ export function ServerPage(props: { id: number }) {
       <section class="panel">
         <div class="ph">
           <span class="pn">01</span>
-          <h2 class="h">Protocols</h2>
+          <h2 class="h">{t('Protocols')}</h2>
           <span class="pm row" style="gap:8px">
             {srv.status === 'online' && !srv.guest && <ScanButton server={srv} />}
             <button class="btn sm" onClick={() => navigate(`/protocols?add=1&server=${srv.id}`)}>
               <Icon name="plus" size="sm" />
-              Add protocol
+              {t('Add protocol')}
             </button>
           </span>
         </div>
         {srv.nodes.length === 0 ? (
-          <Empty title="No protocols yet" action={<button class="btn primary" onClick={() => navigate(`/protocols?add=1&server=${srv.id}`)}>Add a protocol</button>}>
-            VLESS with REALITY for most people, Hysteria2 for long or lossy routes, WireGuard for laptops and office networks.
+          <Empty title={t('No protocols yet')} action={<button class="btn primary" onClick={() => navigate(`/protocols?add=1&server=${srv.id}`)}>{t('Add a protocol')}</button>}>
+            {t('VLESS with REALITY for most people, Hysteria2 for long or lossy routes, WireGuard for laptops and office networks.')}
           </Empty>
         ) : (
           <div class="protos">
@@ -458,17 +463,17 @@ export function ServerPage(props: { id: number }) {
       <section class="panel">
         <div class="ph">
           <span class="pn">02</span>
-          <h2 class="h">Port forwards</h2>
+          <h2 class="h">{t('Port forwards')}</h2>
           <span class="pm">
             <button class="btn sm" onClick={() => setFwdModal({})}>
               <Icon name="plus" size="sm" />
-              Add forward
+              {t('Add forward')}
             </button>
           </span>
         </div>
         {srv.forwards.length === 0 ? (
           <p class="muted" style="margin:0 0 6px">
-            Forward a port on this server to another host - for relaying to a server that is hard to reach directly, or for any TCP/UDP service. Bytes are counted per forward.
+            {t('Forward a port on this server to another host - for relaying to a server that is hard to reach directly, or for any TCP/UDP service. Bytes are counted per forward.')}
           </p>
         ) : (
           <ForwardTable server={srv} onEdit={(f) => setFwdModal({ fwd: f })} onChanged={res.reload} />
@@ -481,22 +486,22 @@ export function ServerPage(props: { id: number }) {
         <section class="panel">
           <div class="ph">
             <span class="pn">03</span>
-            <h2 class="h">Network</h2>
-            <span class="pm">last 30 min</span>
+            <h2 class="h">{t('Network')}</h2>
+            <span class="pm">{t('last 30 min')}</span>
           </div>
-          <AreaChart points={rates} fmt={bits} labels={['Out', 'In']} />
+          <AreaChart points={rates} fmt={bits} labels={[t('Out'), t('In')]} />
         </section>
         <section class="panel">
           <div class="ph">
             <span class="pn">04</span>
-            <h2 class="h">Connected IPs</h2>
-            <span class="pm">last 24 h</span>
+            <h2 class="h">{t('Connected IPs')}</h2>
+            <span class="pm">{t('last 24 h')}</span>
           </div>
           <AreaChart
             points={m.map((x) => ({ t: x.t, a: x.online }))}
             fmt={(v) => String(Math.round(v))}
-            labels={['Online']}
-            tfmt={(t) => new Date(t * 1000).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}
+            labels={[t('Online')]}
+            tfmt={(ts) => new Date(ts * 1000).toLocaleTimeString(intlLocale(), { hour: '2-digit', minute: '2-digit' })}
           />
         </section>
       </div>
@@ -505,37 +510,37 @@ export function ServerPage(props: { id: number }) {
         <section class="panel">
           <div class="ph">
             <span class="pn">05</span>
-            <h2 class="h">System</h2>
+            <h2 class="h">{t('System')}</h2>
           </div>
           <dl class="kv">
-            <dt>Host</dt>
+            <dt>{t('Host')}</dt>
             <dd>{srv.hostname || '—'}</dd>
-            <dt>OS</dt>
+            <dt>{t('OS')}</dt>
             <dd>
               {srv.os || '—'}
-              {srv.kernel && <span class="faint"> · kernel {srv.kernel}</span>}
+              {srv.kernel && <span class="faint"> · {t('kernel {kernel}', { kernel: srv.kernel })}</span>}
             </dd>
-            <dt>CPU</dt>
+            <dt>{t('CPU')}</dt>
             <dd>
-              {srv.cpu_model || '—'} {srv.cpu_cores ? `· ${srv.cpu_cores} cores` : ''} {srv.arch && <span class="faint">· {srv.arch}</span>}
+              {srv.cpu_model || '—'} {srv.cpu_cores ? <>· {tCount(srv.cpu_cores, '{n} core', '{n} cores')}</> : ''} {srv.arch && <span class="faint">· {srv.arch}</span>}
             </dd>
-            <dt>Memory</dt>
+            <dt>{t('Memory')}</dt>
             <dd>{bytes(srv.mem_total)}</dd>
-            <dt>Disk</dt>
+            <dt>{t('Disk')}</dt>
             <dd>{bytes(srv.disk_total)}</dd>
             <dt>IPv4</dt>
             <dd class="mono">{srv.ipv4 || '—'}</dd>
             <dt>IPv6</dt>
             <dd class="mono">{srv.ipv6 || '—'}</dd>
-            <dt>Up for</dt>
+            <dt>{t('Up for')}</dt>
             <dd>{sys ? duration(sys.uptime) : '—'}</dd>
-            <dt>Agent</dt>
+            <dt>{t('Agent')}</dt>
             <dd>
-              {srv.agent_version || '—'} {srv.agent_started_at > 0 && <span class="faint">· started <Ago ts={srv.agent_started_at} /></span>}
+              {srv.agent_version || '—'} {srv.agent_started_at > 0 && <span class="faint">· {t('started')} <Ago ts={srv.agent_started_at} /></span>}
             </dd>
             {srv.prepare && (
               <>
-                <dt>Prepared</dt>
+                <dt>{t('Prepared')}</dt>
                 <dd>
                   <PrepSummary prep={srv.prepare} />
                 </dd>
@@ -543,29 +548,29 @@ export function ServerPage(props: { id: number }) {
             )}
             {srv.addrs?.length ? (
               <>
-                <dt>Addresses</dt>
+                <dt>{t('Addresses')}</dt>
                 <dd>
                   <span class="mono">{srv.addrs.map((a) => (srv.addr_public?.[a] ? `${a} → ${srv.addr_public[a]}` : a)).join(', ')}</span>
-                  {srv.ip_version ? <span class="faint"> · {srv.ip_version === 'ipv4' ? 'IPv4 only' : 'IPv6 only'}</span> : srv.caps?.no_ipv6 ? <span class="faint"> · IPv6 is off in the kernel</span> : null}
+                  {srv.ip_version ? <span class="faint"> · {srv.ip_version === 'ipv4' ? t('IPv4 only') : t('IPv6 only')}</span> : srv.caps?.no_ipv6 ? <span class="faint"> · {t('IPv6 is off in the kernel')}</span> : null}
                 </dd>
               </>
             ) : null}
             {srv.public_ports ? (
               <>
-                <dt>From the provider</dt>
+                <dt>{t('From the provider')}</dt>
                 <dd>
-                  <span class="mono">{srv.public_ports}</span> <span class="faint">· the only ports that reach this server</span>
+                  <span class="mono">{srv.public_ports}</span> <span class="faint">· {t('the only ports that reach this server')}</span>
                 </dd>
               </>
             ) : null}
             {srv.caps?.api_port ? (
               <>
-                <dt>Local ports</dt>
+                <dt>{t('Local ports')}</dt>
                 <dd>
                   <span class="mono">
                     {srv.caps.api_port}, {srv.caps.api_port + 1}
                   </span>{' '}
-                  <span class="faint">· the agent's, on this server only (Xray API, Hysteria2)</span>
+                  <span class="faint">· {t("the agent's, on this server only (Xray API, Hysteria2)")}</span>
                 </dd>
               </>
             ) : null}
@@ -573,10 +578,10 @@ export function ServerPage(props: { id: number }) {
             <dd>
               {xray ? (
                 <>
-                  <span class={'dot ' + (xray.running ? 'good' : 'crit')} /> {xray.version || srv.xray_version} {xray.running && xray.since ? <span class="faint">· running <Ago ts={xray.since} /></span> : xray.error ? <span class="crit-ink"> · {xray.error}</span> : null}
+                  <span class={'dot ' + (xray.running ? 'good' : 'crit')} /> {xray.version || srv.xray_version} {xray.running && xray.since ? <span class="faint">· {t('running')} <Ago ts={xray.since} /></span> : xray.error ? <span class="crit-ink"> · {xray.error}</span> : null}
                 </>
               ) : (
-                <span class="faint">not installed (no Xray protocol yet)</span>
+                <span class="faint">{t('not installed (no Xray protocol yet)')}</span>
               )}
             </dd>
             {Object.entries(srv.cores || {})
@@ -591,7 +596,7 @@ export function ServerPage(props: { id: number }) {
                     <dt>{id ? 'Hysteria2' : k}</dt>
                     <dd>
                       <span class={'dot ' + (c.running ? 'good' : 'crit')} /> {c.version || ''}{' '}
-                      {id > 0 && <span class="faint">· {node ? node.name || `port ${node.port}` : `protocol ${id}`} </span>}
+                      {id > 0 && <span class="faint">· {node ? node.name || t('port {port}', { port: node.port }) : t('protocol {id}', { id })} </span>}
                       {c.error && <span class="crit-ink">· {c.error}</span>}
                     </dd>
                   </>
@@ -602,30 +607,44 @@ export function ServerPage(props: { id: number }) {
         <section class="panel">
           <div class="ph">
             <span class="pn">06</span>
-            <h2 class="h">Plan</h2>
+            <h2 class="h">{t('Plan')}</h2>
             <span class="pm">
               <button class="btn sm ghost" onClick={() => setEditing(true)}>
-                Edit
+                {t('Edit')}
               </button>
             </span>
           </div>
           <dl class="kv">
-            <dt>Bandwidth</dt>
+            <dt>{t('Bandwidth')}</dt>
             <dd>
-              {srv.bw_limit > 0 ? `${size(srv.bw_limit)} per month` : 'Unlimited'}
-              <span class="faint"> · counts {({ both: 'in + out', up: 'out only', down: 'in only', max: 'the larger direction' } as Record<string, string>)[srv.bw_mode || 'both']}</span>
+              {srv.bw_limit > 0 ? t('{size} per month', { size: size(srv.bw_limit) }) : t('Unlimited')}
+              <span class="faint">
+                {' '}
+                ·{' '}
+                {t('counts {mode}', {
+                  mode: ({ both: t('in + out'), up: t('out only'), down: t('in only'), max: t('the larger direction') } as Record<string, string>)[srv.bw_mode || 'both'],
+                })}
+              </span>
             </dd>
-            <dt>Resets</dt>
-            <dd>on day {srv.bw_reset_day || 1} of each month</dd>
-            <dt>Price</dt>
-            <dd>{srv.price > 0 ? `${srv.price} ${srv.currency || ''} per ${srv.billing_cycle || 'month'}` : '—'}</dd>
-            <dt>Renews</dt>
+            <dt>{t('Resets')}</dt>
+            <dd>{t('on day {day} of each month', { day: srv.bw_reset_day || 1 })}</dd>
+            <dt>{t('Price')}</dt>
+            <dd>
+              {srv.price > 0
+                ? t('{price} {currency} per {cycle}', {
+                    price: srv.price,
+                    currency: srv.currency || '',
+                    cycle: ({ month: t('month'), quarter: t('quarter'), half: t('half'), year: t('year') } as Record<string, string>)[srv.billing_cycle || 'month'] || srv.billing_cycle || t('month'),
+                  })
+                : '—'}
+            </dd>
+            <dt>{t('Renews')}</dt>
             <dd>{srv.expires_on || '—'}</dd>
-            <dt>Added</dt>
+            <dt>{t('Added')}</dt>
             <dd>{date(srv.created_at)}</dd>
             {srv.note && (
               <>
-                <dt>Note</dt>
+                <dt>{t('Note')}</dt>
                 <dd style="white-space:pre-wrap">{srv.note}</dd>
               </>
             )}
@@ -643,12 +662,12 @@ export function ServerPage(props: { id: number }) {
       <section class="panel">
         <div class="ph">
           <span class="pn">10</span>
-          <h2 class="h">Activity</h2>
+          <h2 class="h">{t('Activity')}</h2>
           <a class="pm" href={`/monitor?tab=events&server=${srv.id}`}>
-            All events
+            {t('All events')}
           </a>
         </div>
-        {events.data ? events.data.length ? <EventList events={events.data} /> : <Empty title="No activity yet" /> : <Loading />}
+        {events.data ? events.data.length ? <EventList events={events.data} /> : <Empty title={t('No activity yet')} /> : <Loading />}
       </section>
       <PanelLinkCard server={srv} onChanged={res.reload} n="11" />
       {!srv.guest && srv.status !== 'pending' && <SecurityModePanel server={srv} onChanged={res.reload} />}
@@ -697,25 +716,25 @@ export function ServerPage(props: { id: number }) {
 function ForwardTable(props: { server: Server; onEdit: (f: Forward) => void; onChanged: () => void }) {
   const toggle = (f: Forward, on: boolean) =>
     run(async () => {
-      if (!on && !(await ask({ title: `Stop forwarding :${f.listen_port}?`, body: <p style="margin-top:0">Open connections through this forward are closed.</p>, confirm: 'Stop', danger: true })))
+      if (!on && !(await ask({ title: t('Stop forwarding :{port}?', { port: f.listen_port }), body: <p style="margin-top:0">{t('Open connections through this forward are closed.')}</p>, confirm: t('Stop'), danger: true })))
         return
       await patch(`/api/forwards/${f.id}`, { enabled: on })
       props.onChanged()
     })
   const remove = async (f: Forward) => {
-    if (await ask({ title: `Remove forward :${f.listen_port} → ${f.target}?`, body: <p style="margin-top:0">Open connections through it are closed.</p>, confirm: 'Remove', danger: true }))
-      await run(() => del(`/api/forwards/${f.id}`), 'Forward removed').then(props.onChanged)
+    if (await ask({ title: t('Remove forward :{port} → {target}?', { port: f.listen_port, target: f.target }), body: <p style="margin-top:0">{t('Open connections through it are closed.')}</p>, confirm: t('Remove'), danger: true }))
+      await run(() => del(`/api/forwards/${f.id}`), t('Forward removed')).then(props.onChanged)
   }
   return (
     <div class="table-wrap">
       <table class="t">
         <thead>
           <tr>
-            <th>Listen</th>
-            <th>Target</th>
-            <th class="hide-sm">Engine</th>
-            <th class="right">Traffic</th>
-            <th class="right">On</th>
+            <th>{t('Listen')}</th>
+            <th>{t('Target')}</th>
+            <th class="hide-sm">{t('Engine')}</th>
+            <th class="right">{t('Traffic')}</th>
+            <th class="right">{t('On')}</th>
             <th />
           </tr>
         </thead>
@@ -724,11 +743,11 @@ function ForwardTable(props: { server: Server; onEdit: (f: Forward) => void; onC
             <tr>
               <td>
                 <span class="mono">:{f.listen_port}</span> <span class="faint">{f.network}</span>
-                {f.public_port ? <div class="cell-sub">devices use port {f.public_port}</div> : null}
+                {f.public_port ? <div class="cell-sub">{t('devices use port {port}', { port: f.public_port })}</div> : null}
                 {f.name && <div class="cell-sub">{f.name}</div>}
                 {f.grant_id ? (
                   <div class="cell-sub">
-                    <span class="badge accent">user</span> {f.owner}'s rule{f.enabled ? '' : ' · turned off by them'}
+                    <span class="badge accent">{t('user')}</span> {f.enabled ? t("{owner}'s rule", { owner: f.owner ?? '' }) : t("{owner}'s rule · turned off by them", { owner: f.owner ?? '' })}
                   </div>
                 ) : null}
               </td>
@@ -741,15 +760,15 @@ function ForwardTable(props: { server: Server; onEdit: (f: Forward) => void; onC
                 ↓ {bytes(f.down_total)} · ↑ {bytes(f.up_total)}
               </td>
               <td class="right">
-                <Toggle on={f.grant_id ? !f.locked : f.enabled} onChange={(v) => toggle(f, v)} label={f.grant_id ? "Allow this user's rule" : 'Forward enabled'} />
+                <Toggle on={f.grant_id ? !f.locked : f.enabled} onChange={(v) => toggle(f, v)} label={f.grant_id ? t("Allow this user's rule") : t('Forward enabled')} />
               </td>
               <td class="actions">
                 {!f.grant_id && (
-                  <button class="icon-btn sm" aria-label="Edit forward" onClick={() => props.onEdit(f)}>
+                  <button class="icon-btn sm" aria-label={t('Edit forward')} onClick={() => props.onEdit(f)}>
                     <Icon name="edit" size="sm" />
                   </button>
                 )}{' '}
-                <button class="icon-btn sm" aria-label="Remove forward" onClick={() => remove(f)}>
+                <button class="icon-btn sm" aria-label={t('Remove forward')} onClick={() => remove(f)}>
                   <Icon name="trash" size="sm" />
                 </button>
               </td>
@@ -783,7 +802,7 @@ function ForwardModal(props: { server: Server; fwd?: Forward; onClose: () => voi
       if (port.trim()) body.listen_port = Number(port)
       if (f) await patch(`/api/forwards/${f.id}`, body)
       else await post(`/api/servers/${props.server.id}/forwards`, body)
-      toast(f ? 'Forward saved' : 'Forward added')
+      toast(f ? t('Forward saved') : t('Forward added'))
       props.onSaved()
     } catch (e) {
       setErr(errText(e))
@@ -794,15 +813,15 @@ function ForwardModal(props: { server: Server; fwd?: Forward; onClose: () => voi
 
   return (
     <Modal
-      title={f ? `Edit forward :${f.listen_port}` : 'Add port forward'}
+      title={f ? t('Edit forward :{port}', { port: f.listen_port }) : t('Add port forward')}
       onClose={props.onClose}
       footer={
         <>
           <button class="btn ghost" onClick={props.onClose}>
-            Cancel
+            {t('Cancel')}
           </button>
           <button class="btn primary" form="fwd-form" disabled={busy || !target.trim()}>
-            {busy ? <span class="spin" /> : f ? 'Save' : 'Add forward'}
+            {busy ? <span class="spin" /> : f ? t('Save') : t('Add forward')}
           </button>
         </>
       }
@@ -810,17 +829,17 @@ function ForwardModal(props: { server: Server; fwd?: Forward; onClose: () => voi
       <form id="fwd-form" onSubmit={save}>
         {err && <ErrorBox error={err} />}
         <div class="inline-fields">
-          <Field label="Listen port" hint={props.server.public_ports ? `On this server, one of the ports from the provider (${props.server.public_ports}). Empty = pick a free one.` : 'On this server. Empty = pick a free one.'}>
-            <input class="input mono" inputMode="numeric" value={port} placeholder="auto" onInput={(e) => setPort(e.currentTarget.value.replace(/[^0-9]/g, ''))} />
+          <Field label={t('Listen port')} hint={props.server.public_ports ? t('On this server, one of the ports from the provider ({ports}). Empty = pick a free one.', { ports: props.server.public_ports }) : t('On this server. Empty = pick a free one.')}>
+            <input class="input mono" inputMode="numeric" value={port} placeholder={t('auto')} onInput={(e) => setPort(e.currentTarget.value.replace(/[^0-9]/g, ''))} />
           </Field>
-          <Field label="Name" hint="Optional.">
+          <Field label={t('Name')} hint={t('Optional.')}>
             <input class="input" value={name} maxLength={64} onInput={(e) => setName(e.currentTarget.value)} />
           </Field>
         </div>
-        <Field label="Target" hint="Where to send it, as host:port - e.g. 203.0.113.7:443 or [2001:db8::1]:443. The kernel engine needs an IP address.">
+        <Field label={t('Target')} hint={t('Where to send it, as host:port - e.g. 203.0.113.7:443 or [2001:db8::1]:443. The kernel engine needs an IP address.')}>
           <input class="input mono" value={target} placeholder="203.0.113.7:443" onInput={(e) => setTarget(e.currentTarget.value)} autoComplete="off" spellcheck={false} required />
         </Field>
-        <Field label="Network">
+        <Field label={t('Network')}>
           <Seg
             value={network}
             onChange={setNetwork}
@@ -832,17 +851,17 @@ function ForwardModal(props: { server: Server; fwd?: Forward; onClose: () => voi
           />
         </Field>
         <div class="label" style="margin:4px 0 8px">
-          Engine
+          {t('Engine')}
         </div>
         <div class="pick">
           <label class={(engine === 'nft' ? 'on' : '') + (noNft ? ' off' : '')}>
             <input type="radio" name="engine" checked={engine === 'nft'} disabled={noNft} onChange={() => setEngine('nft')} />
             <span>
-              <b>Kernel (nftables)</b>
+              <b>{t('Kernel (nftables)')}</b>
               <span class="hint">
                 {noNft
-                  ? 'Not on this server: nftables is not installed (apk add nftables on Alpine, apt install nftables on Debian or Ubuntu).'
-                  : 'Fastest: packets are forwarded inside the kernel, no extra process, exact byte counts. Recommended.'}
+                  ? t('Not on this server: nftables is not installed (apk add nftables on Alpine, apt install nftables on Debian or Ubuntu).')
+                  : t('Fastest: packets are forwarded inside the kernel, no extra process, exact byte counts. Recommended.')}
               </span>
             </span>
           </label>
@@ -850,11 +869,11 @@ function ForwardModal(props: { server: Server; fwd?: Forward; onClose: () => voi
             <input type="radio" name="engine" checked={engine === 'realm'} onChange={() => setEngine('realm')} />
             <span>
               <b>realm</b>
-              <span class="hint">A small relay program. Use it for domain targets or to pass the client's IP on (PROXY protocol).</span>
+              <span class="hint">{t("A small relay program. Use it for domain targets or to pass the client's IP on (PROXY protocol).")}</span>
             </span>
           </label>
         </div>
-        {engine === 'realm' && <Check checked={pp} onChange={setPp} label="Send PROXY protocol v2" hint="Only if the target expects it (e.g. nginx with proxy_protocol) - otherwise connections fail." />}
+        {engine === 'realm' && <Check checked={pp} onChange={setPp} label={t('Send PROXY protocol v2')} hint={t('Only if the target expects it (e.g. nginx with proxy_protocol) - otherwise connections fail.')} />}
       </form>
     </Modal>
   )
@@ -885,23 +904,27 @@ function EditServer(props: { server: Server; onClose: () => void; onSaved: () =>
     e.preventDefault()
     if (ipv !== (v.ip_version || '') && hy2 > 0) {
       const ok = await ask({
-        title: 'Restart Hysteria2?',
+        title: t('Restart Hysteria2?'),
         body: (
           <p style="margin-top:0">
-            A new IP version reaches Xray live, but {hy2 === 1 ? 'the Hysteria2 protocol' : `the ${hy2} Hysteria2 protocols`} on {v.name} restart once to take it: their devices drop for a moment
-            and reconnect by themselves.
+            {tCount(
+              hy2,
+              'A new IP version reaches Xray live, but the Hysteria2 protocol on {name} restart once to take it: their devices drop for a moment and reconnect by themselves.',
+              'A new IP version reaches Xray live, but the {n} Hysteria2 protocols on {name} restart once to take it: their devices drop for a moment and reconnect by themselves.',
+              { name: v.name },
+            )}
           </p>
         ),
-        confirm: 'Save and restart',
+        confirm: t('Save and restart'),
       })
       if (!ok) return
     }
     if (cf && isName(address.trim()) && (!v.ddns_cloudflare || address.trim() !== v.address) && !(await confirmCloudflare(address.trim()))) return
     if (ports.trim() !== (v.public_ports || '') && (v.nodes.length > 0 || v.forwards.length > 0)) {
       const ok = await ask({
-        title: 'Change the ports from the provider?',
-        body: <p style="margin-top:0">Links carry the ports the provider forwards: where a number changes, devices must refresh their subscription (most apps do that by themselves within hours). Nothing on the server restarts. Protocols on ports the list leaves out are shown on this page.</p>,
-        confirm: 'Save',
+        title: t('Change the ports from the provider?'),
+        body: <p style="margin-top:0">{t('Links carry the ports the provider forwards: where a number changes, devices must refresh their subscription (most apps do that by themselves within hours). Nothing on the server restarts. Protocols on ports the list leaves out are shown on this page.')}</p>,
+        confirm: t('Save'),
       })
       if (!ok) return
     }
@@ -924,7 +947,7 @@ function EditServer(props: { server: Server; onClose: () => void; onSaved: () =>
         expires_on: expires,
       }
       await patch(`/api/servers/${v.id}`, body)
-      toast('Saved')
+      toast(t('Saved'))
       props.onSaved()
     } catch (e) {
       setErr(errText(e))
@@ -935,16 +958,16 @@ function EditServer(props: { server: Server; onClose: () => void; onSaved: () =>
 
   return (
     <Modal
-      title={`Edit ${v.name}`}
+      title={t('Edit {name}', { name: v.name })}
       onClose={props.onClose}
       wide
       footer={
         <>
           <button class="btn ghost" onClick={props.onClose}>
-            Cancel
+            {t('Cancel')}
           </button>
           <button class="btn primary" form="edit-server" disabled={busy}>
-            {busy ? <span class="spin" /> : 'Save'}
+            {busy ? <span class="spin" /> : t('Save')}
           </button>
         </>
       }
@@ -952,85 +975,87 @@ function EditServer(props: { server: Server; onClose: () => void; onSaved: () =>
       <form id="edit-server" onSubmit={save}>
         {err && <ErrorBox error={err} />}
         <div class="inline-fields">
-          <Field label="Name">
+          <Field label={t('Name')}>
             <input class="input" value={name} maxLength={64} onInput={(e) => setName(e.currentTarget.value)} required />
           </Field>
-          <Field label="Address clients connect to" hint={`Empty = ${v.ipv4 || v.ipv6 || 'the IP the agent reports'}. An IP here also places the server on the map (DB-IP), unless you set its location by hand.`}>
+          <Field label={t('Address clients connect to')} hint={t('Empty = {addr}. An IP here also places the server on the map (DB-IP), unless you set its location by hand.', { addr: v.ipv4 || v.ipv6 || t('the IP the agent reports') })}>
             <input class="input mono" value={address} onInput={(e) => setAddress(e.currentTarget.value)} autoComplete="off" spellcheck={false} />
           </Field>
         </div>
         <DynamicDNSFields address={address} cloudflare={cf} setCloudflare={setCf} />
-        <Field label="Ports from the provider" hint={<>Only for servers whose provider decides their ports (NAT servers, LXC and Incus containers) - empty = every port. {portsHint}</>}>
-          <input class="input mono" value={ports} placeholder="every port" onInput={(e) => setPorts(e.currentTarget.value)} autoComplete="off" spellcheck={false} />
+        <Field label={t('Ports from the provider')} hint={<>{t('Only for servers whose provider decides their ports (NAT servers, LXC and Incus containers) - empty = every port.')} {portsHint()}</>}>
+          <input class="input mono" value={ports} placeholder={t('every port')} onInput={(e) => setPorts(e.currentTarget.value)} autoComplete="off" spellcheck={false} />
         </Field>
         <Field
-          label="IP version"
+          label={t('IP version')}
           hint={
             ipv === 'ipv4'
-              ? 'Protocols reach sites over IPv4 only, links use the IPv4 address, and WireGuard tunnels carry no IPv6. Xray takes it live; Hysteria2 protocols restart once.'
+              ? t('Protocols reach sites over IPv4 only, links use the IPv4 address, and WireGuard tunnels carry no IPv6. Xray takes it live; Hysteria2 protocols restart once.')
               : ipv === 'ipv6'
-                ? 'Protocols reach sites over IPv6 only and links use the IPv6 address. Xray takes it live; Hysteria2 protocols restart once.'
+                ? t('Protocols reach sites over IPv6 only and links use the IPv6 address. Xray takes it live; Hysteria2 protocols restart once.')
                 : v.caps?.no_ipv6
-                  ? 'IPv6 is turned off in this server’s kernel, so it is used as IPv4 only.'
-                  : `Protocols reach sites over either; links use the IPv4 address when there is one.${ipv !== (v.ip_version || '') && hy2 > 0 ? ' Xray takes it live; Hysteria2 protocols restart once.' : ''}`
+                  ? t('IPv6 is turned off in this server’s kernel, so it is used as IPv4 only.')
+                  : ipv !== (v.ip_version || '') && hy2 > 0
+                    ? t('Protocols reach sites over either; links use the IPv4 address when there is one. Xray takes it live; Hysteria2 protocols restart once.')
+                    : t('Protocols reach sites over either; links use the IPv4 address when there is one.')
           }
         >
           <Seg
             value={ipv}
             onChange={setIpv}
             options={[
-              ['', 'IPv4 and IPv6'],
-              ['ipv4', 'IPv4 only'],
-              ['ipv6', 'IPv6 only'],
+              ['', t('IPv4 and IPv6')],
+              ['ipv4', t('IPv4 only')],
+              ['ipv6', t('IPv6 only')],
             ]}
           />
         </Field>
         <div class="label" style="margin:6px 0 8px">
-          Bandwidth plan
+          {t('Bandwidth plan')}
         </div>
         <div class="inline-fields">
-          <Field label="Monthly limit (GB)" hint="0 or empty = unlimited. Only used for alerts - nothing is cut off.">
-            <input class="input" inputMode="numeric" value={limit} placeholder="unlimited" onInput={(e) => setLimit(e.currentTarget.value.replace(/[^0-9]/g, ''))} />
+          <Field label={t('Monthly limit (GB)')} hint={t('0 or empty = unlimited. Only used for alerts - nothing is cut off.')}>
+            <input class="input" inputMode="numeric" value={limit} placeholder={t('unlimited')} onInput={(e) => setLimit(e.currentTarget.value.replace(/[^0-9]/g, ''))} />
           </Field>
-          <Field label="Resets on day">
+          <Field label={t('Resets on day')}>
             <input class="input" inputMode="numeric" value={reset} onInput={(e) => setReset(e.currentTarget.value.replace(/[^0-9]/g, ''))} />
           </Field>
         </div>
-        <Field label="Counts">
+        <Field label={t('Counts')}>
           <Seg
             value={mode}
             onChange={setMode}
             options={[
-              ['both', 'In + out'],
-              ['up', 'Out'],
-              ['down', 'In'],
-              ['max', 'Larger'],
+              ['both', t('In + out')],
+              ['up', t('Out')],
+              ['down', t('In')],
+              ['max', t('Larger')],
             ]}
           />
         </Field>
         <div class="label" style="margin:6px 0 8px">
-          Billing (for your records)
+          {t('Billing (for your records)')}
         </div>
         <div class="inline-fields">
-          <Field label="Price">
+          <Field label={t('Price')}>
             <input class="input" inputMode="decimal" value={price} onInput={(e) => setPrice(e.currentTarget.value.replace(/[^0-9.]/g, ''))} />
           </Field>
-          <Field label="Currency">
+          <Field label={t('Currency')}>
             <input class="input" value={currency} maxLength={3} onInput={(e) => setCurrency(e.currentTarget.value.toUpperCase())} />
           </Field>
-          <Field label="Every">
+          <Field label={t('Every')}>
             <select class="input" value={cycle} onChange={(e) => setCycle(e.currentTarget.value)}>
-              <option value="month">Month</option>
-              <option value="quarter">Quarter</option>
-              <option value="half">Half year</option>
-              <option value="year">Year</option>
+              <option value="month">{t('Month')}</option>
+              <option value="quarter">{t('Quarter')}</option>
+              <option value="half">{t('Half year')}</option>
+              <option value="year">{t('Year')}</option>
             </select>
           </Field>
-          <Field label="Renews on">
+          <Field label={t('Renews on')}>
             <input class="input" type="date" value={expires} onInput={(e) => setExpires(e.currentTarget.value)} />
           </Field>
         </div>
-        <Field label="Note">
+        <Field label={t('Note')}>
           <textarea class="input" value={note} maxLength={2000} onInput={(e) => setNote(e.currentTarget.value)} />
         </Field>
       </form>
@@ -1047,26 +1072,26 @@ function StatusPagePanel(props: { server: Server; onChanged: () => void }) {
     <section class="panel">
       <div class="ph">
         <span class="pn">07</span>
-        <h2 class="h">On the status page</h2>
+        <h2 class="h">{t('On the status page')}</h2>
         <span class="pm">
           <button class="btn sm ghost" onClick={() => setEditing(true)}>
-            Edit
+            {t('Edit')}
           </button>
         </span>
       </div>
       <dl class="kv">
-        <dt>Shown</dt>
-        <dd>{srv.status_hidden ? 'No - left off the status page' : 'Yes'}</dd>
-        <dt>Name users see</dt>
+        <dt>{t('Shown')}</dt>
+        <dd>{srv.status_hidden ? t('No - left off the status page') : t('Yes')}</dd>
+        <dt>{t('Name users see')}</dt>
         <dd>{srv.public_name || srv.name}</dd>
-        <dt>Location</dt>
+        <dt>{t('Location')}</dt>
         <dd>
-          {srv.city || srv.country ? `${flag(srv.country)} ${[srv.city, srv.country].filter(Boolean).join(', ')}` : 'unknown'}
-          <span class="faint"> · {srv.loc_manual ? 'set by hand' : srv.loc_from ? `from DB-IP for ${srv.loc_from}` : 'from the IP database'}</span>
+          {srv.city || srv.country ? `${flag(srv.country)} ${[srv.city, srv.country].filter(Boolean).join(', ')}` : t('unknown')}
+          <span class="faint"> · {srv.loc_manual ? t('set by hand') : srv.loc_from ? t('from DB-IP for {ip}', { ip: srv.loc_from }) : t('from the IP database')}</span>
         </dd>
       </dl>
       {!srv.loc_manual && (
-        <p class="faint" style="font-size:11.5px;margin:6px 0 0">IP databases often place data-centre addresses at the provider's office. If the globe shows the wrong city, set it by hand.</p>
+        <p class="faint" style="font-size:11.5px;margin:6px 0 0">{t("IP databases often place data-centre addresses at the provider's office. If the globe shows the wrong city, set it by hand.")}</p>
       )}
       {editing && <StatusEdit server={srv} onClose={() => setEditing(false)} onSaved={() => { setEditing(false); props.onChanged() }} />}
     </section>
@@ -1098,7 +1123,7 @@ function StatusEdit(props: { server: Server; onClose: () => void; onSaved: () =>
       if (manual) body.location = { city: city.trim(), cc: cc.trim().toUpperCase(), lat: Number(lat), lon: Number(lon) }
       else if (v.loc_manual) body.auto_location = true
       await patch(`/api/servers/${v.id}`, body)
-      toast('Saved')
+      toast(t('Saved'))
       props.onSaved()
     } catch (e) {
       setErr(errText(e))
@@ -1108,30 +1133,30 @@ function StatusEdit(props: { server: Server; onClose: () => void; onSaved: () =>
   }
   return (
     <Modal
-      title={`${v.name} on the status page`}
+      title={t('{name} on the status page', { name: v.name })}
       onClose={props.onClose}
       footer={
         <>
           <button class="btn ghost" onClick={props.onClose}>
-            Cancel
+            {t('Cancel')}
           </button>
           <button class="btn primary" form="status-edit" disabled={busy}>
-            {busy ? <span class="spin" /> : 'Save'}
+            {busy ? <span class="spin" /> : t('Save')}
           </button>
         </>
       }
     >
       <form id="status-edit" onSubmit={save}>
         {err && <ErrorBox error={err} />}
-        <Check checked={shown} onChange={setShown} label="Show this server on the status page" />
-        <Field label="Name users see" hint={`On the status page, on users' own pages and in their apps. Empty = “${v.name}”.`}>
+        <Check checked={shown} onChange={setShown} label={t('Show this server on the status page')} />
+        <Field label={t('Name users see')} hint={t("On the status page, on users' own pages and in their apps. Empty = “{name}”.", { name: v.name })}>
           <input class="input" value={name} maxLength={64} onInput={(e) => setName(e.currentTarget.value)} />
         </Field>
-        <Check checked={manual} onChange={setManual} label="Set the location by hand" hint="Used for the globe, the flag and local time." />
+        <Check checked={manual} onChange={setManual} label={t('Set the location by hand')} hint={t('Used for the globe, the flag and local time.')} />
         {manual && (
           <>
-            <Field label="Find a city">
-              <input class="input" value={q} placeholder="e.g. Seattle, Tokyo, Frankfurt" onInput={(e) => setQ(e.currentTarget.value)} />
+            <Field label={t('Find a city')}>
+              <input class="input" value={q} placeholder={t('e.g. Seattle, Tokyo, Frankfurt')} onInput={(e) => setQ(e.currentTarget.value)} />
             </Field>
             {hits.length > 0 && (
               <div class="cc-pick">
@@ -1152,16 +1177,16 @@ function StatusEdit(props: { server: Server; onClose: () => void; onSaved: () =>
               </div>
             )}
             <div class="inline-fields">
-              <Field label="City">
+              <Field label={t('City')}>
                 <input class="input" value={city} maxLength={60} onInput={(e) => setCity(e.currentTarget.value)} required />
               </Field>
-              <Field label="Country code">
+              <Field label={t('Country code')}>
                 <input class="input mono" value={cc} maxLength={2} onInput={(e) => setCc(e.currentTarget.value.toUpperCase())} required />
               </Field>
-              <Field label="Latitude">
+              <Field label={t('Latitude')}>
                 <input class="input mono" value={lat} inputMode="decimal" onInput={(e) => setLat(e.currentTarget.value)} required />
               </Field>
-              <Field label="Longitude">
+              <Field label={t('Longitude')}>
                 <input class="input mono" value={lon} inputMode="decimal" onInput={(e) => setLon(e.currentTarget.value)} required />
               </Field>
             </div>
@@ -1181,15 +1206,19 @@ function CountryRulePanel(props: { server: Server; onChanged: () => void }) {
   const g = acc.data?.servers
   const mine = acc.data?.server_rules.find((x) => x.server_id === srv.id)
   const desc = (mode: string, ccs: string[]) =>
-    mode === 'off' ? 'None - every country can connect' : `${mode === 'block' ? 'Blocks' : 'Allows only'} ${ccs.map(countryName).join(', ')}`
+    mode === 'off'
+      ? t('None - every country can connect')
+      : mode === 'block'
+        ? t('Blocks {list}', { list: ccs.map((c) => countryName(c)).join(', ') })
+        : t('Allows only {list}', { list: ccs.map((c) => countryName(c)).join(', ') })
   return (
     <section class="panel">
       <div class="ph">
         <span class="pn">08</span>
-        <h2 class="h">Country rule</h2>
+        <h2 class="h">{t('Country rule')}</h2>
         <span class="pm">
           <button class="btn sm ghost" onClick={() => setEditing(true)}>
-            Edit
+            {t('Edit')}
           </button>
         </span>
       </div>
@@ -1197,12 +1226,12 @@ function CountryRulePanel(props: { server: Server; onChanged: () => void }) {
         <Loading />
       ) : (
         <dl class="kv">
-          <dt>Follows</dt>
-          <dd>{srv.country_mode === '' ? 'the rule for all servers' : srv.country_mode === 'off' ? 'no rule' : 'its own rule'}</dd>
-          <dt>In effect</dt>
+          <dt>{t('Follows')}</dt>
+          <dd>{srv.country_mode === '' ? t('the rule for all servers') : srv.country_mode === 'off' ? t('no rule') : t('its own rule')}</dd>
+          <dt>{t('In effect')}</dt>
           <dd>{mine ? desc(mine.mode, mine.countries) : '—'}</dd>
-          <dt>Refused today</dt>
-          <dd>{mine ? `${mine.dropped_today.toLocaleString()} packets` : '—'}</dd>
+          <dt>{t('Refused today')}</dt>
+          <dd>{mine ? t('{count} packets', { count: mine.dropped_today.toLocaleString(intlLocale()) }) : '—'}</dd>
         </dl>
       )}
       {editing && g && (
@@ -1232,9 +1261,9 @@ function CountryRuleEdit(props: { server: Server; global: string; onClose: () =>
     e.preventDefault()
     if (follow === 'own' && mode === 'allow' && ccs.length > 0) {
       const ok = await ask({
-        title: 'Allow only these countries?',
-        body: <p style="margin-top:0">Everyone connecting from any other country is refused on {v.name}, and their open connections are cut.</p>,
-        confirm: 'Save rule',
+        title: t('Allow only these countries?'),
+        body: <p style="margin-top:0">{t('Everyone connecting from any other country is refused on {name}, and their open connections are cut.', { name: v.name })}</p>,
+        confirm: t('Save rule'),
         danger: true,
       })
       if (!ok) return
@@ -1243,7 +1272,7 @@ function CountryRuleEdit(props: { server: Server; global: string; onClose: () =>
     setErr('')
     try {
       await patch(`/api/servers/${v.id}`, { country_mode: follow === 'own' ? mode : follow, countries: follow === 'own' ? ccs : [] })
-      toast('Saved - the server applies it within seconds')
+      toast(t('Saved - the server applies it within seconds'))
       props.onSaved()
     } catch (e) {
       setErr(errText(e))
@@ -1253,16 +1282,16 @@ function CountryRuleEdit(props: { server: Server; global: string; onClose: () =>
   }
   return (
     <Modal
-      title={`Country rule for ${v.name}`}
+      title={t('Country rule for {name}', { name: v.name })}
       onClose={props.onClose}
       wide
       footer={
         <>
           <button class="btn ghost" onClick={props.onClose}>
-            Cancel
+            {t('Cancel')}
           </button>
           <button class="btn primary" form="cc-edit" disabled={busy || (follow === 'own' && ccs.length === 0)}>
-            {busy ? <span class="spin" /> : 'Save'}
+            {busy ? <span class="spin" /> : t('Save')}
           </button>
         </>
       }
@@ -1273,21 +1302,27 @@ function CountryRuleEdit(props: { server: Server; global: string; onClose: () =>
           value={follow}
           onChange={setFollow}
           options={[
-            ['', 'Follow the rule for all servers'],
-            ['off', 'No rule on this server'],
-            ['own', 'Its own rule'],
+            ['', t('Follow the rule for all servers')],
+            ['off', t('No rule on this server')],
+            ['own', t('Its own rule')],
           ]}
         />
-        <p class="muted">{follow === '' ? `The rule for all servers: ${props.global}. Change it on the Access page.` : follow === 'off' ? 'Every country can connect to this server.' : ''}</p>
+        <p class="muted">
+          {follow === ''
+            ? t('The rule for all servers: {rule}. Change it on the Access page.', { rule: props.global })
+            : follow === 'off'
+              ? t('Every country can connect to this server.')
+              : ''}
+        </p>
         {follow === 'own' && (
           <>
-            <Field label="This server">
+            <Field label={t('This server')}>
               <Seg<'block' | 'allow'>
                 value={mode}
                 onChange={setMode}
                 options={[
-                  ['block', 'Blocks these countries'],
-                  ['allow', 'Allows only these countries'],
+                  ['block', t('Blocks these countries')],
+                  ['allow', t('Allows only these countries')],
                 ]}
               />
             </Field>
@@ -1301,7 +1336,8 @@ function CountryRuleEdit(props: { server: Server; global: string; onClose: () =>
 
 // ---------------------------------------------------------------- configuration as code
 
-const codeExample = `{
+const codeExample = () =>
+  t(`{
   // Merged on top of what the panel generates. Comments are fine.
   // Send some sites through your own outbound:
   "outbounds": [
@@ -1312,7 +1348,7 @@ const codeExample = `{
   }
   // Change one protocol by its tag (on its card), e.g.
   // "inbounds": [ { "tag": "n12", "sniffing": { "enabled": false } } ]
-}`
+}`)
 
 function CodePanel(props: { server: Server; onSaved: () => void }) {
   const srv = props.server
@@ -1328,7 +1364,7 @@ function CodePanel(props: { server: Server; onSaved: () => void }) {
     setErr('')
     try {
       await patch(`/api/servers/${srv.id}`, { xray_code: code })
-      toast(code.trim() ? 'Saved - the server applies it within seconds' : 'Removed')
+      toast(code.trim() ? t('Saved - the server applies it within seconds') : t('Removed'))
       props.onSaved()
     } catch (e) {
       setErr(errText(e))
@@ -1349,49 +1385,56 @@ function CodePanel(props: { server: Server; onSaved: () => void }) {
     <section class="panel">
       <div class="ph">
         <span class="pn">09</span>
-        <h2 class="h">Configuration as code</h2>
+        <h2 class="h">{t('Configuration as code')}</h2>
         <span class="pm">
           <button class="btn sm ghost" onClick={show}>
-            What the server gets
+            {t('What the server gets')}
           </button>
           <button class="btn sm ghost" onClick={() => setOpen(!open)} aria-expanded={open}>
-            {open ? 'Hide' : srv.xray_code ? 'Edit' : 'Write'}
+            {open ? t('Hide') : srv.xray_code ? t('Edit') : t('Write')}
           </button>
         </span>
       </div>
       {!open ? (
         <p class="muted" style="margin:0">
-          {srv.xray_code ? 'Your own Xray configuration is merged on top of what the panel generates.' : 'For what the forms do not offer: your own Xray configuration, merged on top of what the panel generates.'}
+          {srv.xray_code ? t('Your own Xray configuration is merged on top of what the panel generates.') : t('For what the forms do not offer: your own Xray configuration, merged on top of what the panel generates.')}
         </p>
       ) : (
         <>
           <p class="muted" style="margin-top:0">
-            For the whole server's Xray - one protocol's own settings are in its window (Advanced settings, on the right). JSON (comments allowed), merged on top of the generated Xray configuration: <span class="mono">outbounds</span> are added (or replace one with the same tag), <span class="mono">routing.rules</span> come before the panel's,{' '}
-            <span class="mono">inbounds</span> change a protocol by its tag or add your own, other sections (<span class="mono">dns</span>, …) are merged. Only the syntax is checked here - Xray decides the rest: what it refuses is shown on this page and the running configuration stays. Outbounds and rules apply live; other sections wait for “Restart Xray”.
+            {t("For the whole server's Xray - one protocol's own settings are in its window (Advanced settings, on the right). JSON (comments allowed), merged on top of the generated Xray configuration: ")}
+            <span class="mono">outbounds</span>
+            {t(' are added (or replace one with the same tag), ')}
+            <span class="mono">routing.rules</span>
+            {t(" come before the panel's, ")}
+            <span class="mono">inbounds</span>
+            {t(' change a protocol by its tag or add your own, other sections (')}
+            <span class="mono">dns</span>
+            {t(', …) are merged. Only the syntax is checked here - Xray decides the rest: what it refuses is shown on this page and the running configuration stays. Outbounds and rules apply live; other sections wait for “Restart Xray”.')}
           </p>
           {xrayNodes.length > 0 && (
             <p class="faint" style="font-size:11.5px;margin:-4px 0 8px">
-              Tags: {xrayNodes.map((n) => `n${n.id} = ${n.name || n.label}`).join(' · ')}
+              {t('Tags: {tags}', { tags: xrayNodes.map((n) => `n${n.id} = ${n.name || n.label}`).join(' · ') })}
             </p>
           )}
           {err && <ErrorBox error={err} />}
-          <textarea class="input mono code-edit" rows={14} value={code} placeholder={codeExample} onInput={(e) => setCode(e.currentTarget.value)} spellcheck={false} />
+          <textarea class="input mono code-edit" rows={14} value={code} placeholder={codeExample()} onInput={(e) => setCode(e.currentTarget.value)} spellcheck={false} />
           <div class="row" style="justify-content:flex-end;gap:8px;margin-top:8px">
             {srv.xray_code && (
               <button class="btn ghost" onClick={() => setCode(srv.xray_code)} disabled={busy || code === srv.xray_code}>
-                Undo changes
+                {t('Undo changes')}
               </button>
             )}
             <button class="btn primary" onClick={save} disabled={busy || code === (srv.xray_code || '')}>
-              {busy ? <span class="spin" /> : 'Save'}
+              {busy ? <span class="spin" /> : t('Save')}
             </button>
           </div>
         </>
       )}
       {shown !== null && (
-        <Modal title={`What ${srv.name} gets (Xray)`} onClose={() => setShown(null)} wide>
+        <Modal title={t('What {name} gets (Xray)', { name: srv.name })} onClose={() => setShown(null)} wide>
           <p class="muted" style="margin-top:0">
-            Generated, with your code merged in. Users are managed live and left out; the agent adds its own api, stats, log and policy.
+            {t('Generated, with your code merged in. Users are managed live and left out; the agent adds its own api, stats, log and policy.')}
           </p>
           <Code text={shown} pre />
         </Modal>

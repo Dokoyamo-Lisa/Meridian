@@ -1,6 +1,7 @@
 import { ComponentChildren } from 'preact'
 import { useMemo, useState } from 'preact/hooks'
 import { AgentsUpgraded, Server, bits, bytes, size, flag, get, pct, post } from '../api'
+import { t, tCount } from '../i18n.ts'
 import { Icon } from '../icons'
 import { navigate, setQuery, useLocation } from '../router'
 import { useLivePace, useSession } from '../session'
@@ -20,7 +21,7 @@ export function StatusWord(props: { status: string }) {
   return (
     <span class="row nowrap" style="gap:8px">
       <span class={'dot ' + statusDot(props.status) + (props.status === 'online' ? ' live' : '')} />
-      {props.status === 'online' ? 'Online' : props.status === 'offline' ? 'Offline' : 'Waiting for agent'}
+      {props.status === 'online' ? t('Online') : props.status === 'offline' ? t('Offline') : t('Waiting for agent')}
     </span>
   )
 }
@@ -53,9 +54,9 @@ export function Servers() {
   const adding = loc.query.get('add') === '1'
 
   const rows = (list.data || []).filter((s) => {
-    const t = q.trim().toLowerCase()
-    if (!t) return true
-    return [s.name, s.address, s.ipv4, s.hostname, s.country, s.city].some((x) => (x || '').toLowerCase().includes(t))
+    const term = q.trim().toLowerCase()
+    if (!term) return true
+    return [s.name, s.address, s.ipv4, s.hostname, s.country, s.city].some((x) => (x || '').toLowerCase().includes(term))
   })
   const online = (list.data || []).filter((s) => s.status === 'online').length
   const version = useSession().meta?.version
@@ -63,13 +64,15 @@ export function Servers() {
   const older = (list.data || []).filter((s) => s.agent_version && version && s.agent_version !== version)
   const upgradeAll = async () => {
     const ok = await ask({
-      title: `Upgrade the agent on ${older.length} server${older.length === 1 ? '' : 's'}?`,
+      title: tCount(older.length, 'Upgrade the agent on {n} server?', 'Upgrade the agent on {n} servers?'),
       body: (
         <p style="margin-top:0">
-          Each agent downloads Rosélune {version}'s agent from this panel and restarts itself. The proxies keep running and nobody is disconnected. Offline servers upgrade as soon as they connect.
+          {t("Each agent downloads Rosélune {version}'s agent from this panel and restarts itself. The proxies keep running and nobody is disconnected. Offline servers upgrade as soon as they connect.", {
+            version: version || '',
+          })}
         </p>
       ),
-      confirm: 'Upgrade agents',
+      confirm: t('Upgrade agents'),
     })
     if (!ok) return
     try {
@@ -94,11 +97,11 @@ export function Servers() {
   const installMissing = async (servers: Server[]) => {
     const can = servers.filter((s) => !s.guest && s.caps?.prepare && missingCores(s.prepare).length > 0)
     if (!can.length) {
-      toast('None of these servers lacks proxy software it can install (that needs agent 1.4)')
+      toast(t('None of these servers lacks proxy software it can install (that needs agent 1.4)'))
       return
     }
     const ok = await ask({
-      title: `Install the missing proxy software on ${can.length} server${can.length === 1 ? '' : 's'}?`,
+      title: tCount(can.length, 'Install the missing proxy software on {n} server?', 'Install the missing proxy software on {n} servers?'),
       body: (
         <>
           <ul style="margin:0 0 10px;padding-left:18px">
@@ -109,11 +112,11 @@ export function Servers() {
             ))}
           </ul>
           <p class="muted" style="margin:0">
-            Each agent downloads them from the official releases on GitHub and checks each against its published checksum. Nothing that runs restarts and nobody is disconnected.
+            {t('Each agent downloads them from the official releases on GitHub and checks each against its published checksum. Nothing that runs restarts and nobody is disconnected.')}
           </p>
         </>
       ),
-      confirm: 'Install',
+      confirm: t('Install'),
     })
     if (!ok) return
     const failed: string[] = []
@@ -124,7 +127,11 @@ export function Servers() {
         failed.push(`${s.name} (${errText(e)})`)
       }
     }
-    toast(failed.length ? `Not sent to: ${failed.join(', ')}` : `Installing on ${can.length} server${can.length === 1 ? '' : 's'} - each server's page shows the download`)
+    toast(
+      failed.length
+        ? t('Not sent to: {list}', { list: failed.join(', ') })
+        : tCount(can.length, "Installing on {n} server - each server's page shows the download", "Installing on {n} servers - each server's page shows the download"),
+    )
     void list.reload()
   }
 
@@ -133,14 +140,26 @@ export function Servers() {
     const can = chosen.filter((s) => !s.guest && s.caps?.reinstall)
     const left = chosen.filter((s) => !can.includes(s))
     if (!can.length) {
-      toast('None of these servers can be reinstalled from here (that needs agent 1.4, on a server of your own)')
+      toast(t('None of these servers can be reinstalled from here (that needs agent 1.4, on a server of your own)'))
       return
     }
     const protocols = can.reduce((n, s) => n + s.nodes.length, 0)
     const forwards = can.reduce((n, s) => n + s.forwards.length, 0)
-    const removed = [protocols ? `${protocols} protocol${protocols === 1 ? '' : 's'}` : '', forwards ? `${forwards} forward${forwards === 1 ? '' : 's'}` : ''].filter(Boolean).join(' and ')
+    const removedText =
+      protocols && forwards
+        ? t('{protocols} and {forwards} are removed for good', {
+            protocols: tCount(protocols, '{n} protocol', '{n} protocols'),
+            forwards: tCount(forwards, '{n} forward', '{n} forwards'),
+          })
+        : protocols
+          ? tCount(protocols, '{n} protocol is removed for good', '{n} protocols are removed for good')
+          : forwards
+            ? tCount(forwards, '{n} forward is removed for good', '{n} forwards are removed for good')
+            : ''
     const ok = await ask({
-      title: clean ? `Clean reinstall of ${can.length} server${can.length === 1 ? '' : 's'}?` : `Reinstall ${can.length} server${can.length === 1 ? '' : 's'}?`,
+      title: clean
+        ? tCount(can.length, 'Clean reinstall of {n} server?', 'Clean reinstall of {n} servers?')
+        : tCount(can.length, 'Reinstall {n} server?', 'Reinstall {n} servers?'),
       body: (
         <>
           <p style="margin-top:0">{can.map((s) => s.name).join(', ')}</p>
@@ -148,31 +167,27 @@ export function Servers() {
             <div class="callout crit">
               <Icon name="alert" size="sm" />
               <div>
-                {removed && (
+                {removedText && (
                   <>
-                    <b>
-                      {removed} {protocols + forwards === 1 ? 'is' : 'are'} removed for good
-                    </b>{' '}
-                    - users’ links lose them and their keys are gone.{' '}
+                    <b>{removedText}</b>
+                    {t(' - users’ links lose them and their keys are gone.')}{' '}
                   </>
                 )}
-                Each server starts over as if just added: the cores and everything Rosélune set up there are cleared, fresh cores come from the official releases and its setup script runs once
-                more. Everyone connected is disconnected.
+                {t('Each server starts over as if just added: the cores and everything Rosélune set up there are cleared, fresh cores come from the official releases and its setup script runs once more. Everyone connected is disconnected.')}
               </div>
             </div>
           ) : (
             <div class="callout warn">
               <Icon name="alert" size="sm" />
               <div>
-                Each server downloads its cores again from the official releases and sets every proxy up again from the panel - the same ports, keys and links. Everyone connected to them is
-                disconnected for a moment, and their apps reconnect by themselves.
+                {t('Each server downloads its cores again from the official releases and sets every proxy up again from the panel - the same ports, keys and links. Everyone connected to them is disconnected for a moment, and their apps reconnect by themselves.')}
               </div>
             </div>
           )}
-          {left.length > 0 && <p class="muted" style="margin:0">Left out: {left.map((s) => s.name).join(', ')} (needs agent 1.4, on a server of your own).</p>}
+          {left.length > 0 && <p class="muted" style="margin:0">{t('Left out: {list} (needs agent 1.4, on a server of your own).', { list: left.map((s) => s.name).join(', ') })}</p>}
         </>
       ),
-      confirm: clean ? 'Clean reinstall' : 'Reinstall',
+      confirm: clean ? t('Clean reinstall') : t('Reinstall'),
       danger: true,
       typed: clean ? 'clean reinstall' : undefined,
     })
@@ -185,7 +200,13 @@ export function Servers() {
         failed.push(`${s.name} (${errText(e)})`)
       }
     }
-    toast(failed.length ? `Not sent to: ${failed.join(', ')}` : `${clean ? 'Starting over' : 'Reinstalling'} ${can.length} server${can.length === 1 ? '' : 's'}`)
+    toast(
+      failed.length
+        ? t('Not sent to: {list}', { list: failed.join(', ') })
+        : clean
+          ? tCount(can.length, 'Starting over {n} server', 'Starting over {n} servers')
+          : tCount(can.length, 'Reinstalling {n} server', 'Reinstalling {n} servers'),
+    )
     setSel(new Set())
     void list.reload()
   }
@@ -193,8 +214,8 @@ export function Servers() {
   return (
     <>
       <PageHead
-        title="Servers"
-        sub={list.data ? `${online} of ${list.data.length} online` : ' '}
+        title={t('Servers')}
+        sub={list.data ? t('{online} of {total} online', { online, total: list.data.length }) : ' '}
         actions={
           <>
             {list.data && list.data.length > 1 && (
@@ -202,34 +223,34 @@ export function Servers() {
                 value={layout}
                 onChange={setLayout}
                 options={[
-                  ['classic', 'Classic'],
-                  ['explorer', 'Explorer'],
+                  ['classic', t('Classic')],
+                  ['explorer', t('Explorer')],
                 ]}
-                label="Layout"
+                label={t('Layout')}
               />
             )}
-            {!explorer && list.data && list.data.length > 5 && <Search value={q} onInput={setQ} placeholder="Find a server" />}
+            {!explorer && list.data && list.data.length > 5 && <Search value={q} onInput={setQ} placeholder={t('Find a server')} />}
             {lacking.length > 0 && (
-              <button type="button" class="btn" onClick={() => void installMissing(lacking)} title="Servers that ran before agent 1.4 get cores they never had only when you ask">
+              <button type="button" class="btn" onClick={() => void installMissing(lacking)} title={t('Servers that ran before agent 1.4 get cores they never had only when you ask')}>
                 <Icon name="download" size="sm" />
-                Install missing software ({lacking.length})
+                {t('Install missing software ({n})', { n: lacking.length })}
               </button>
             )}
             {older.length > 0 && (
-              <button type="button" class="btn" onClick={() => void upgradeAll()} title={`${older.length} server(s) run an older agent than the panel (${version})`}>
+              <button type="button" class="btn" onClick={() => void upgradeAll()} title={t('{n} server(s) run an older agent than the panel ({version})', { n: older.length, version: version || '' })}>
                 <Icon name="download" size="sm" />
-                Upgrade all agents ({older.length})
+                {t('Upgrade all agents ({n})', { n: older.length })}
               </button>
             )}
             {online > 0 && (
-              <button type="button" class="btn" onClick={() => void restartEverywhere()} title="Restart Xray, Hysteria2, users' own servers, realm forwards and the agents on every online server">
+              <button type="button" class="btn" onClick={() => void restartEverywhere()} title={t("Restart Xray, Hysteria2, users' own servers, realm forwards and the agents on every online server")}>
                 <Icon name="refresh" size="sm" />
-                Restart everything
+                {t('Restart everything')}
               </button>
             )}
             <button class="btn primary" onClick={() => setQuery('add', '1')}>
               <Icon name="plus" size="sm" />
-              Add server
+              {t('Add server')}
             </button>
           </>
         }
@@ -238,35 +259,35 @@ export function Servers() {
       {!list.data && !list.error && <Loading />}
       {list.data && list.data.length === 0 && (
         <Empty
-          title="No servers yet"
+          title={t('No servers yet')}
           action={
             <button class="btn primary" onClick={() => setQuery('add', '1')}>
               <Icon name="plus" size="sm" />
-              Add your first server
+              {t('Add your first server')}
             </button>
           }
         >
-          Add a Linux server, paste one command on it, and it is ready.
+          {t('Add a Linux server, paste one command on it, and it is ready.')}
         </Empty>
       )}
       {chosen.length > 0 && (
-        <div class="bulkbar" role="region" aria-label="Selected servers">
-          <b>{chosen.length} selected</b>
+        <div class="bulkbar" role="region" aria-label={t('Selected servers')}>
+          <b>{t('{n} selected', { n: chosen.length })}</b>
           <span class="grow" />
           <button class="btn sm" onClick={() => void installMissing(chosen)}>
             <Icon name="download" size="sm" />
-            Install missing software
+            {t('Install missing software')}
           </button>
           <button class="btn sm" onClick={() => void reinstallMany(false)}>
             <Icon name="refresh" size="sm" />
-            Reinstall…
+            {t('Reinstall…')}
           </button>
           <button class="btn sm danger" onClick={() => void reinstallMany(true)}>
             <Icon name="trash" size="sm" />
-            Clean reinstall…
+            {t('Clean reinstall…')}
           </button>
           <button class="btn sm ghost" onClick={() => setSel(new Set())}>
-            Clear
+            {t('Clear')}
           </button>
         </div>
       )}
@@ -307,7 +328,7 @@ function ServerTable(props: { groups: ServerGroup[]; sel: Set<number>; setSel: (
                 <th class="pick">
                   <input
                     type="checkbox"
-                    aria-label="Select every server shown"
+                    aria-label={t('Select every server shown')}
                     checked={all.length > 0 && all.every((s) => sel.has(s.id))}
                     onChange={(e) => {
                       const on = e.currentTarget.checked
@@ -322,14 +343,14 @@ function ServerTable(props: { groups: ServerGroup[]; sel: Set<number>; setSel: (
                     }}
                   />
                 </th>
-                <th>Server</th>
-                <th>Status</th>
-                <th class="hide-sm">Protocols</th>
-                <th class="right">Online</th>
-                <th class="right hide-sm">Now</th>
-                <th class="hide-sm">Load</th>
-                <th class="hide-sm">This cycle</th>
-                <th class="right" aria-label="Console" />
+                <th>{t('Server')}</th>
+                <th>{t('Status')}</th>
+                <th class="hide-sm">{t('Protocols')}</th>
+                <th class="right">{t('Online')}</th>
+                <th class="right hide-sm">{t('Now')}</th>
+                <th class="hide-sm">{t('Load')}</th>
+                <th class="hide-sm">{t('This cycle')}</th>
+                <th class="right" aria-label={t('Console')} />
               </tr>
             </thead>
             {props.groups.map((g) => (
@@ -342,7 +363,7 @@ function ServerTable(props: { groups: ServerGroup[]; sel: Set<number>; setSel: (
               {g.rows.map((s) => (
                 <tr class={'click' + (sel.has(s.id) ? ' selected' : '')} onClick={() => navigate(`/servers/${s.id}`)}>
                   <td class="pick" onClick={(e) => e.stopPropagation()}>
-                    <input type="checkbox" aria-label={`Select ${s.name}`} checked={sel.has(s.id)} onChange={(e) => toggle(s.id, e.currentTarget.checked)} />
+                    <input type="checkbox" aria-label={t('Select {name}', { name: s.name })} checked={sel.has(s.id)} onChange={(e) => toggle(s.id, e.currentTarget.checked)} />
                   </td>
                   <td>
                     <a class="cell-main" href={`/servers/${s.id}`}>
@@ -350,30 +371,30 @@ function ServerTable(props: { groups: ServerGroup[]; sel: Set<number>; setSel: (
                     </a>
                     <div class="cell-sub">
                       {s.country ? flag(s.country) + ' ' : ''}
-                      {s.address || s.ipv4 || s.ipv6 || 'address not reported yet'}
+                      {s.address || s.ipv4 || s.ipv6 || t('address not reported yet')}
                     </div>
                   </td>
                   <td>
                     <StatusWord status={s.status} />
-                    {s.pending_restart && <div class="cell-sub warn-ink">restart needed</div>}
-                    {s.apply_errors && <div class="cell-sub crit-ink">apply error</div>}
-                    {missingCores(s.prepare).length > 0 && <div class="cell-sub warn-ink">without {coreNames(missingCores(s.prepare))}</div>}
+                    {s.pending_restart && <div class="cell-sub warn-ink">{t('restart needed')}</div>}
+                    {s.apply_errors && <div class="cell-sub crit-ink">{t('apply error')}</div>}
+                    {missingCores(s.prepare).length > 0 && <div class="cell-sub warn-ink">{t('without {names}', { names: coreNames(missingCores(s.prepare)) })}</div>}
                   </td>
                   <td class="hide-sm">
                     <div class="row wrap" style="gap:4px">
-                      {s.nodes.length === 0 && <span class="faint">none</span>}
+                      {s.nodes.length === 0 && <span class="faint">{t('none')}</span>}
                       {s.nodes.map((n) => (
-                        <span class={'badge' + (n.enabled ? '' : ' off')} title={`port ${n.port}`}>
+                        <span class={'badge' + (n.enabled ? '' : ' off')} title={t('port {port}', { port: n.port })}>
                           {n.label}
                         </span>
                       ))}
-                      {s.forwards.length > 0 && <span class="badge">{s.forwards.length} fwd</span>}
+                      {s.forwards.length > 0 && <span class="badge">{t('{n} fwd', { n: s.forwards.length })}</span>}
                       {s.access && s.access.policy !== 'off' && (
                         <span
                           class={'badge ' + (s.access.problem ? 'crit' : s.access.policy === 'trial' || !s.access.applied ? 'warn' : 'good')}
-                          title={s.access.problem || (s.access.applied ? 'The server applied its port policy' : 'Waiting for the server to apply its port policy')}
+                          title={s.access.problem || (s.access.applied ? t('The server applied its port policy') : t('Waiting for the server to apply its port policy'))}
                         >
-                          {s.access.policy === 'trial' ? 'policy trial' : 'policy'}
+                          {s.access.policy === 'trial' ? t('policy trial') : t('policy')}
                         </span>
                       )}
                     </div>
@@ -384,12 +405,12 @@ function ServerTable(props: { groups: ServerGroup[]; sel: Set<number>; setSel: (
                     {s.sys ? (
                       <div class="col" style="gap:5px">
                         <div class="row" style="gap:6px">
-                          <span class="faint mini">CPU</span>
-                          <Meter pct={s.sys.cpu} label="CPU" />
+                          <span class="faint mini">{t('CPU')}</span>
+                          <Meter pct={s.sys.cpu} label={t('CPU')} />
                         </div>
                         <div class="row" style="gap:6px">
-                          <span class="faint mini">MEM</span>
-                          <Meter pct={pct(s.sys.mem_used, s.sys.mem_total)} label="Memory" />
+                          <span class="faint mini">{t('MEM')}</span>
+                          <Meter pct={pct(s.sys.mem_used, s.sys.mem_total)} label={t('Memory')} />
                         </div>
                       </div>
                     ) : (
@@ -404,8 +425,8 @@ function ServerTable(props: { groups: ServerGroup[]; sel: Set<number>; setSel: (
                     {s.status === 'online' && s.caps?.console && (
                       <button
                         class="btn sm ghost"
-                        title={`Console of ${s.name}`}
-                        aria-label={`Open the console of ${s.name}`}
+                        title={t('Console of {name}', { name: s.name })}
+                        aria-label={t('Open the console of {name}', { name: s.name })}
                         onClick={(e) => {
                           e.stopPropagation()
                           openConsole({ id: s.id, name: s.name })
@@ -450,7 +471,8 @@ const needsLook = (s: Server) => !!s.apply_errors || !!s.pending_restart || miss
 const dataShare = (s: Server) => (s.bw_limit > 0 ? s.bw_used / s.bw_limit : 0)
 
 // the search box takes words and a few keys: cc:jp, status:offline, kind:vless, is:v6 / nat / shared / old
-const SEARCH_HELP = 'Words match the name, address, city or a protocol. Keys narrow it: cc:jp,us · status:offline · kind:vless · is:v6 · is:nat · is:shared · is:old · is:restart'
+const searchHelp = () =>
+  t('Words match the name, address, city or a protocol. Keys narrow it: cc:jp,us · status:offline · kind:vless · is:v6 · is:nat · is:shared · is:old · is:restart')
 function parseSearch(q: string) {
   const out = { words: [] as string[], cc: [] as string[], status: '', kind: '', is: [] as string[] }
   for (const tok of q.trim().toLowerCase().split(/\s+/).filter(Boolean)) {
@@ -553,7 +575,14 @@ function Explorer(props: { servers: Server[]; version?: string; children: (group
     const on = rows.filter((s) => s.status === 'online').length
     const now = rows.reduce((a, s) => a + (s.sys?.tx_rate || 0), 0)
     const users = rows.reduce((a, s) => a + (s.status === 'online' ? s.online_ips : 0), 0)
-    return `${rows.length} server${rows.length === 1 ? '' : 's'} · ${on} online${users ? ` · ${users} connected` : ''}${now ? ` · ${bits(now)} now` : ''}`
+    return [
+      tCount(rows.length, '{n} server', '{n} servers'),
+      t('{n} online', { n: on }),
+      users ? t('{n} connected', { n: users }) : '',
+      now ? t('{rate} now', { rate: bits(now) }) : '',
+    ]
+      .filter(Boolean)
+      .join(' · ')
   }
   const head = (key: string, title: ComponentChildren, rows: Server[]) => (
     <button
@@ -588,16 +617,18 @@ function Explorer(props: { servers: Server[]; version?: string; children: (group
         group === 'country'
           ? k
             ? `${flag(k)} ${countryName(k)}`
-            : 'Not placed yet'
+            : t('Not placed yet')
           : group === 'status'
             ? k === 'online'
-              ? 'Online'
+              ? t('Online')
               : k === 'offline'
-                ? 'Offline'
-                : 'Waiting for their agent'
+                ? t('Offline')
+                : t('Waiting for their agent')
             : k
-              ? `Agent ${k}${props.version && k !== props.version ? ' · older than the panel' : ''}`
-              : 'Agent not connected yet'
+              ? props.version && k !== props.version
+                ? t('Agent {version} · older than the panel', { version: k })
+                : t('Agent {version}', { version: k })
+              : t('Agent not connected yet')
       return { key: k, head: head(k, title, rows), rows: folded.has(k) ? [] : rows }
     })
   }
@@ -613,24 +644,28 @@ function Explorer(props: { servers: Server[]; version?: string; children: (group
       <div class="pm-strip">
         <div class="pm-stat static">
           <b>{all.length}</b>
-          <span>Servers</span>
+          <span>{t('Servers')}</span>
         </div>
-        {stat('online', 'Online', count.online)}
-        {stat('offline', 'Offline', count.offline, 'crit')}
-        {stat('pending', 'Waiting', count.pending, 'warn')}
-        {stat('attention', 'Need a look', count.attention, 'warn')}
-        {stat('old', 'Older agent', count.old)}
-        {stat('data', 'Data 80%+', count.data, 'warn')}
-        {stat('expiring', 'Ends in 14 days', count.expiring, 'warn')}
+        {stat('online', t('Online'), count.online)}
+        {stat('offline', t('Offline'), count.offline, 'crit')}
+        {stat('pending', t('Waiting'), count.pending, 'warn')}
+        {stat('attention', t('Need a look'), count.attention, 'warn')}
+        {stat('old', t('Older agent'), count.old)}
+        {stat('data', t('Data 80%+'), count.data, 'warn')}
+        {stat('expiring', t('Ends in 14 days'), count.expiring, 'warn')}
       </div>
       {countries.length > 1 && (
-        <div class="sx-cc" role="group" aria-label="Countries">
+        <div class="sx-cc" role="group" aria-label={t('Countries')}>
           {countries.map(([c, v]) => (
             <button
               type="button"
               class={cc.includes(c) ? 'on' : ''}
               onClick={(e) => setCC(cc.includes(c) ? cc.filter((x) => x !== c) : e.shiftKey || e.metaKey || e.ctrlKey ? [...cc, c] : [c])}
-              title={`${c ? countryName(c) : 'Not placed yet'}: ${v.on} of ${v.n} online${cc.length ? '' : ' (shift-click to add more)'}`}
+              title={
+                cc.length
+                  ? t('{place}: {on} of {total} online', { place: c ? countryName(c) : t('Not placed yet'), on: v.on, total: v.n })
+                  : t('{place}: {on} of {total} online (shift-click to add more)', { place: c ? countryName(c) : t('Not placed yet'), on: v.on, total: v.n })
+              }
             >
               <span class="sx-cc-f">{c ? flag(c) : '·'}</span>
               <span class="sx-cc-c">{c || '—'}</span>
@@ -641,11 +676,11 @@ function Explorer(props: { servers: Server[]; version?: string; children: (group
         </div>
       )}
       <div class="sx-tools">
-        <Search value={q} onInput={(v) => set('q', v)} placeholder="Name, place… or cc:jp kind:vless is:v6" />
-        <span class="sx-help" title={SEARCH_HELP} aria-label={SEARCH_HELP}>
+        <Search value={q} onInput={(v) => set('q', v)} placeholder={t('Name, place… or cc:jp kind:vless is:v6')} />
+        <span class="sx-help" title={searchHelp()} aria-label={searchHelp()}>
           <Icon name="info" size="sm" />
         </span>
-        <div class="pm-kinds" role="group" aria-label="Has the protocol">
+        <div class="pm-kinds" role="group" aria-label={t('Has the protocol')}>
           {kinds.map((k) => (
             <button type="button" class={kind === k ? 'on' : ''} onClick={() => set('kind', kind === k ? '' : k)}>
               {kindNames[k] || k}
@@ -654,47 +689,47 @@ function Explorer(props: { servers: Server[]; version?: string; children: (group
         </div>
         <span class="grow" />
         <label class="sx-sel">
-          <span>Group</span>
+          <span>{t('Group')}</span>
           <select class="input sm" value={group} onChange={(e) => set('group', e.currentTarget.value === 'country' ? '' : e.currentTarget.value)}>
-            <option value="country">By country</option>
-            <option value="status">By status</option>
-            <option value="agent">By agent version</option>
-            <option value="none">No groups</option>
+            <option value="country">{t('By country')}</option>
+            <option value="status">{t('By status')}</option>
+            <option value="agent">{t('By agent version')}</option>
+            <option value="none">{t('No groups')}</option>
           </select>
         </label>
         <label class="sx-sel">
-          <span>Order</span>
+          <span>{t('Order')}</span>
           <select class="input sm" value={sort} onChange={(e) => set('sort', e.currentTarget.value === 'name' ? '' : e.currentTarget.value)}>
-            <option value="name">Name</option>
-            <option value="country">Country</option>
-            <option value="status">Offline first</option>
-            <option value="online">Most connected</option>
-            <option value="speed">Busiest now</option>
-            <option value="load">Highest CPU</option>
-            <option value="data">Most data used</option>
-            <option value="expires">Ends soonest</option>
-            <option value="price">Most expensive</option>
+            <option value="name">{t('Name')}</option>
+            <option value="country">{t('Country')}</option>
+            <option value="status">{t('Offline first')}</option>
+            <option value="online">{t('Most connected')}</option>
+            <option value="speed">{t('Busiest now')}</option>
+            <option value="load">{t('Highest CPU')}</option>
+            <option value="data">{t('Most data used')}</option>
+            <option value="expires">{t('Ends soonest')}</option>
+            <option value="price">{t('Most expensive')}</option>
           </select>
         </label>
       </div>
       {filtering && (
         <p class="pm-note">
-          {shown.length} of {all.length} servers.{' '}
+          {t('{shown} of {total} servers.', { shown: shown.length, total: all.length })}{' '}
           <button type="button" class="linkish" onClick={clear}>
-            Show all
+            {t('Show all')}
           </button>
           {' · '}
-          <span class="faint">this view's link keeps the filters</span>
+          <span class="faint">{t("this view's link keeps the filters")}</span>
         </p>
       )}
-      {shown.length ? props.children(groups) : <Empty title="No server matches">Try fewer filters, or a word from its name, address or city.</Empty>}
+      {shown.length ? props.children(groups) : <Empty title={t('No server matches')}>{t('Try fewer filters, or a word from its name, address or city.')}</Empty>}
     </div>
   )
 }
 
 /** How to write the ports a server's provider forwards. */
-export const portsHint =
-  "As the provider lists them, e.g. 20000-20019. Where the provider's number differs from the server's, write public:server - e.g. 40001-40010:10001-10010 or 10022:22. Add /tcp or /udp if only one is forwarded. Protocols and forwards then use only these ports, and links carry the provider's numbers."
+export const portsHint = () =>
+  t("As the provider lists them, e.g. 20000-20019. Where the provider's number differs from the server's, write public:server - e.g. 40001-40010:10001-10010 or 10022:22. Add /tcp or /udp if only one is forwarded. Protocols and forwards then use only these ports, and links carry the provider's numbers.")
 
 function AddServer(props: { onClose: () => void }) {
   const [shared, setShared] = useState(false)
@@ -732,15 +767,15 @@ function AddServer(props: { onClose: () => void }) {
 
   return (
     <Modal
-      title="Add a server"
+      title={t('Add a server')}
       onClose={props.onClose}
       footer={
         <>
           <button class="btn ghost" onClick={props.onClose}>
-            Cancel
+            {t('Cancel')}
           </button>
           <button class="btn primary" form="add-server" disabled={busy || !name.trim()}>
-            {busy ? <span class="spin" /> : shared ? 'Add and show the share code' : 'Add and show me what to do'}
+            {busy ? <span class="spin" /> : shared ? t('Add and show the share code') : t('Add and show me what to do')}
           </button>
         </>
       }
@@ -751,31 +786,30 @@ function AddServer(props: { onClose: () => void }) {
           value={shared ? 'shared' : 'own'}
           onChange={(v) => setShared(v === 'shared')}
           options={[
-            ['own', 'My own server'],
-            ['shared', 'Shared with me'],
+            ['own', t('My own server')],
+            ['shared', t('Shared with me')],
           ]}
         />
         {shared ? (
           <p class="muted">
-            A server someone else runs with Rosélune, who shares it with you: you get a share code to send them, and once they paste it, you set up your own protocols and users on it. Its console,
-            upgrades and country rule stay theirs.
+            {t('A server someone else runs with Rosélune, who shares it with you: you get a share code to send them, and once they paste it, you set up your own protocols and users on it. Its console, upgrades and country rule stay theirs.')}
           </p>
         ) : (
           <>
             <PanelIPv6Note />
             <p class="muted" style="margin-top:0">
-              Any Linux server you rent (a VPS) works. Give it a name - next you get one command to paste on it, and this page follows along until it is ready.
+              {t('Any Linux server you rent (a VPS) works. Give it a name - next you get one command to paste on it, and this page follows along until it is ready.')}
             </p>
           </>
         )}
-        <Field label="Name" hint="Shown to your users, e.g. “Tokyo 1”.">
+        <Field label={t('Name')} hint={t('Shown to your users, e.g. “Tokyo 1”.')}>
           <input class="input" value={name} maxLength={64} onInput={(e) => setName(e.currentTarget.value)} required autoFocus />
         </Field>
-        <Field label="Address users connect to" hint="The server's domain or IP. Leave empty to use the IP the server reports. An IP here also places the server on the map (DB-IP).">
+        <Field label={t('Address users connect to')} hint={t("The server's domain or IP. Leave empty to use the IP the server reports. An IP here also places the server on the map (DB-IP).")}>
           <input
             class="input mono"
             value={address}
-            placeholder="optional"
+            placeholder={t('optional')}
             onInput={(e) => setAddress(e.currentTarget.value)}
             autoComplete="off"
             spellcheck={false}
@@ -784,9 +818,9 @@ function AddServer(props: { onClose: () => void }) {
         {!shared && (
           <>
             <DynamicDNSFields address={address} cloudflare={cf} setCloudflare={setCf} />
-            <Check checked={nat} onChange={setNat} label="Its provider decides the ports" hint="NAT servers, LXC and Incus containers: only the ports the provider forwards reach the server." />
+            <Check checked={nat} onChange={setNat} label={t('Its provider decides the ports')} hint={t('NAT servers, LXC and Incus containers: only the ports the provider forwards reach the server.')} />
             {nat && (
-              <Field label="Ports from the provider" hint={portsHint}>
+              <Field label={t('Ports from the provider')} hint={portsHint()}>
                 <input class="input mono" value={ports} placeholder="20000-20019" onInput={(e) => setPorts(e.currentTarget.value)} autoComplete="off" spellcheck={false} required />
               </Field>
             )}

@@ -2,6 +2,7 @@
 // administrator lets them forward on, what is left of each, and their rules - with where devices
 // connect, how each rule runs and its traffic. Plain DOM; all text through textContent.
 
+import { t, tCount } from '../i18n.ts'
 import { $, clear, h, icon, setText } from './dom'
 import { ago, bytes, panelDate } from './fmt'
 
@@ -68,7 +69,7 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
   }
   if (!r.ok) {
     const msg = d && typeof d === 'object' && 'error' in d ? String((d as { error: unknown }).error) : ''
-    throw new Error(msg || (r.status >= 500 ? 'The server had a problem - try again in a moment' : 'Something went wrong - try again'))
+    throw new Error(msg || (r.status >= 500 ? t('The server had a problem - try again in a moment') : t('Something went wrong - try again')))
   }
   return d as T
 }
@@ -91,7 +92,7 @@ const STATE: Record<string, [string, string]> = {
   unsupported: ['warn', 'Not available yet'],
 }
 
-const netLabel = (n: string) => (n === 'tcp+udp' ? 'TCP and UDP' : n.toUpperCase())
+const netLabel = (n: string) => (n === 'tcp+udp' ? t('TCP and UDP') : n.toUpperCase())
 
 let busy = false // a form is open or a request runs: the 15-second refresh waits
 let deps: Deps
@@ -114,13 +115,19 @@ export async function loadForwards(d: Deps) {
   }
   panel.classList.remove('hidden')
   const rules = v.grants.reduce((n, g) => n + g.rules.length, 0)
-  setText($('#meFwdMeta'), `${rules} ${rules === 1 ? 'rule' : 'rules'} on ${v.grants.length} ${v.grants.length === 1 ? 'server' : 'servers'}`)
+  setText(
+    $('#meFwdMeta'),
+    t('{rules} on {servers}', {
+      rules: tCount(rules, '{n} rule', '{n} rules'),
+      servers: tCount(v.grants.length, '{n} server', '{n} servers'),
+    }),
+  )
   const host = clear($('#meFwd'))
   host.append(
     h(
       'p.muted',
       { style: { marginTop: '0' } },
-      'Forward a port of a server to a host and port of your choice: devices connect to the server, and the server passes everything on. Your data and speed here are separate from your link.',
+      t('Forward a port of a server to a host and port of your choice: devices connect to the server, and the server passes everything on. Your data and speed here are separate from your link.'),
     ),
   )
   for (const g of v.grants) host.append(grantBlock(g))
@@ -132,7 +139,7 @@ async function act(fn: () => Promise<unknown>, done: string) {
     await fn()
     deps.toast(done)
   } catch (e) {
-    deps.toast(e instanceof Error ? e.message : 'Something went wrong - try again')
+    deps.toast(e instanceof Error ? e.message : t('Something went wrong - try again'))
   } finally {
     busy = false
     await loadForwards(deps)
@@ -140,7 +147,7 @@ async function act(fn: () => Promise<unknown>, done: string) {
 }
 
 function meter(g: FwdGrant): HTMLElement {
-  if (g.quota <= 0) return h('small.muted', `${bytes(g.used)} used this cycle · no data limit`)
+  if (g.quota <= 0) return h('small.muted', t('{used} used this cycle · no data limit', { used: bytes(g.used) }))
   const pct = Math.min(100, (g.used / g.quota) * 100)
   const sev = pct >= 100 ? 'crit' : pct >= 80 ? 'warn' : ''
   return h(
@@ -148,10 +155,14 @@ function meter(g: FwdGrant): HTMLElement {
     { style: { margin: '6px 0' } },
     h(
       'div',
-      { role: 'progressbar', 'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-valuenow': String(Math.round(pct)), 'aria-label': `Forwarding data used on ${g.server}`, style: { height: '6px', borderRadius: '3px', background: 'var(--hover)', overflow: 'hidden' } },
+      { role: 'progressbar', 'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-valuenow': String(Math.round(pct)), 'aria-label': t('Forwarding data used on {server}', { server: g.server }), style: { height: '6px', borderRadius: '3px', background: 'var(--hover)', overflow: 'hidden' } },
       h('div', { style: { width: `${pct}%`, height: '100%', background: sev ? `var(--${sev})` : 'var(--accent)' } }),
     ),
-    h('small.muted', `${bytes(g.used)} of ${bytes(g.quota)} used · ${bytes(g.left)} left${g.next_reset ? ` · starts over ${panelDate(g.next_reset)}` : ''}`),
+    h(
+      'small.muted',
+      t('{used} of {quota} used · {left} left', { used: bytes(g.used), quota: bytes(g.quota), left: bytes(g.left) }) +
+        (g.next_reset ? ` · ${t('starts over {date}', { date: panelDate(g.next_reset) })}` : ''),
+    ),
   )
 }
 
@@ -159,10 +170,10 @@ function grantBlock(g: FwdGrant): HTMLElement {
   const [sev, label] = STATE[g.state] || ['', g.state]
   const facts = [
     `${netLabel(g.network)}`,
-    `ports ${g.ports}`,
-    g.mbps ? `${g.mbps} Mbit/s shared` : 'no speed limit',
-    `${g.rules.length} of ${g.max_rules} rules`,
-    g.expires_at ? `until ${panelDate(g.expires_at)}` : '',
+    t('ports {ports}', { ports: g.ports }),
+    g.mbps ? t('{mbps} Mbit/s shared', { mbps: g.mbps }) : t('no speed limit'),
+    t('{used} of {max} rules', { used: g.rules.length, max: g.max_rules }),
+    g.expires_at ? t('until {date}', { date: panelDate(g.expires_at) }) : '',
   ].filter(Boolean)
   const box = h('div', { style: { borderTop: '1px solid var(--line)', paddingTop: '10px', marginTop: '10px' } })
   const parts: HTMLElement[] = [
@@ -170,8 +181,8 @@ function grantBlock(g: FwdGrant): HTMLElement {
       'div',
       { style: { display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' } },
       h('b', g.server),
-      h(`span.chip${sev ? '.' + sev : ''}`, label),
-      g.online ? null : h('span.chip.warn', 'Offline'),
+      h(`span.chip${sev ? '.' + sev : ''}`, t(label)),
+      g.online ? null : h('span.chip.warn', t('Offline')),
       h('small.muted', facts.join(' · ')),
     ),
   ]
@@ -179,13 +190,13 @@ function grantBlock(g: FwdGrant): HTMLElement {
   parts.push(meter(g))
   box.append(...parts)
   const list = h('div.mini-list')
-  if (!g.rules.length) list.append(h('div.empty', 'No rules yet'))
+  if (!g.rules.length) list.append(h('div.empty', t('No rules yet')))
   for (const r of g.rules) list.append(ruleRow(g, r))
   box.append(list)
   const formHost = h('div')
   if (g.can_add) {
     box.append(
-      h('button.btn.sm', { type: 'button', style: { marginTop: '8px' }, onclick: () => openForm(formHost, g, null) }, icon('plus', 'sm'), 'Add a rule'),
+      h('button.btn.sm', { type: 'button', style: { marginTop: '8px' }, onclick: () => openForm(formHost, g, null) }, icon('plus', 'sm'), t('Add a rule')),
     )
   }
   box.append(formHost)
@@ -208,22 +219,28 @@ function ruleRow(g: FwdGrant, r: FwdRule): HTMLElement {
         h('b.mono', r.address || `:${r.listen_port}`),
         h('span', '→'),
         h('b.mono', r.target),
-        h(`span.chip${sev ? '.' + sev : ''}`, label),
+        h(`span.chip${sev ? '.' + sev : ''}`, t(label)),
         h('span.chip', netLabel(r.network)),
       ),
       h('small', [r.name, r.message].filter(Boolean).join(' · ')),
       h(
         'small',
-        `Today ${bytes(r.today)} · ${r.conns_today} ${r.conns_today === 1 ? 'connection' : 'connections'} · all time ${bytes(r.up + r.down)}` +
-          (r.resolved.length && r.status === 'running' ? ` · leads to ${r.resolved.join(', ')}` : '') +
-          ` · added ${ago(r.created_at)}`,
+        [
+          t('Today {bytes}', { bytes: bytes(r.today) }),
+          tCount(r.conns_today, '{n} connection', '{n} connections'),
+          t('all time {bytes}', { bytes: bytes(r.up + r.down) }),
+          r.resolved.length && r.status === 'running' ? t('leads to {list}', { list: r.resolved.join(', ') }) : '',
+          t('added {ago}', { ago: ago(r.created_at) }),
+        ]
+          .filter(Boolean)
+          .join(' · '),
       ),
-      r.sources.length ? h('small', `Only from ${r.sources.join(', ')}`) : null,
+      r.sources.length ? h('small', t('Only from {sources}', { sources: r.sources.join(', ') })) : null,
     ),
     h(
       'div',
       { style: { display: 'flex', gap: '6px', flexWrap: 'wrap' } },
-      r.address ? h('button.btn.sm', { type: 'button', 'aria-label': `Copy ${r.address}`, onclick: () => deps.copy(r.address, `${r.address} copied`) }, icon('copy', 'sm'), 'Copy') : null,
+      r.address ? h('button.btn.sm', { type: 'button', 'aria-label': t('Copy {addr}', { addr: r.address }), onclick: () => deps.copy(r.address, t('{addr} copied', { addr: r.address })) }, icon('copy', 'sm'), t('Copy')) : null,
       r.locked
         ? null
         : h(
@@ -231,23 +248,23 @@ function ruleRow(g: FwdGrant, r: FwdRule): HTMLElement {
             {
               type: 'button',
               onclick: () =>
-                act(() => call('PATCH', path, { enabled: !r.enabled }), r.enabled ? 'Rule turned off - its connections ended' : 'Rule turned on'),
+                act(() => call('PATCH', path, { enabled: !r.enabled }), r.enabled ? t('Rule turned off - its connections ended') : t('Rule turned on')),
             },
-            r.enabled ? 'Turn off' : 'Turn on',
+            r.enabled ? t('Turn off') : t('Turn on'),
           ),
-      h('button.btn.sm', { type: 'button', onclick: () => openForm(editHost, g, r) }, 'Edit'),
+      h('button.btn.sm', { type: 'button', onclick: () => openForm(editHost, g, r) }, t('Edit')),
       h(
         'button.btn.sm',
         {
           type: 'button',
-          'aria-label': `Remove the rule on port ${r.listen_port}`,
+          'aria-label': t('Remove the rule on port {port}', { port: r.listen_port }),
           onclick: () => {
-            if (confirm(`Remove the rule ${r.address || ':' + r.listen_port} → ${r.target}? Its open connections end. The data it used stays counted.`))
-              void act(() => call('DELETE', path), 'Rule removed')
+            if (confirm(t('Remove the rule {src} → {dst}? Its open connections end. The data it used stays counted.', { src: r.address || ':' + r.listen_port, dst: r.target })))
+              void act(() => call('DELETE', path), t('Rule removed'))
           },
         },
         icon('close', 'sm'),
-        'Remove',
+        t('Remove'),
       ),
     ),
     editHost,
@@ -264,26 +281,26 @@ function openForm(host: HTMLElement, g: FwdGrant, r: FwdRule | null) {
   }
   busy = true
   const nets = g.network === 'tcp+udp' ? ['tcp+udp', 'tcp', 'udp'] : [g.network]
-  const name = h('input', { name: 'name', maxlength: '64', value: r?.name || '', placeholder: 'e.g. game server' }) as HTMLInputElement
-  const target = h('input', { name: 'target', required: true, value: r?.target || '', placeholder: 'example.com:443 or 203.0.113.7:443', spellcheck: 'false' }) as HTMLInputElement
-  const port = h('input', { name: 'port', inputmode: 'numeric', value: r ? String(r.listen_port) : '', placeholder: `free port in ${g.ports}` }) as HTMLInputElement
+  const name = h('input', { name: 'name', maxlength: '64', value: r?.name || '', placeholder: t('e.g. game server') }) as HTMLInputElement
+  const target = h('input', { name: 'target', required: true, value: r?.target || '', placeholder: t('example.com:443 or 203.0.113.7:443'), spellcheck: 'false' }) as HTMLInputElement
+  const port = h('input', { name: 'port', inputmode: 'numeric', value: r ? String(r.listen_port) : '', placeholder: t('free port in {ports}', { ports: g.ports }) }) as HTMLInputElement
   const net = h('select', { name: 'network' }, ...nets.map((n) => h('option', { value: n, selected: (r?.network || g.network) === n }, netLabel(n)))) as HTMLSelectElement
-  const sources = h('input', { name: 'sources', value: (r?.sources || []).join(', '), placeholder: 'everyone (or e.g. 198.51.100.0/24, 2001:db8::1)', spellcheck: 'false' }) as HTMLInputElement
+  const sources = h('input', { name: 'sources', value: (r?.sources || []).join(', '), placeholder: t('everyone (or e.g. 198.51.100.0/24, 2001:db8::1)'), spellcheck: 'false' }) as HTMLInputElement
   const err = h('p.err', { role: 'alert' })
   const form = h(
     'form',
     { style: { display: 'grid', gap: '8px', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', marginTop: '8px', width: '100%' } },
-    h('label.field', 'Destination (host:port)', target),
-    h('label.field', 'Server port', port),
-    h('label.field', 'Network', net),
-    h('label.field', 'Name', name),
-    h('label.field', { style: { gridColumn: '1 / -1' } }, 'Who may connect', sources),
+    h('label.field', t('Destination (host:port)'), target),
+    h('label.field', t('Server port'), port),
+    h('label.field', t('Network'), net),
+    h('label.field', t('Name'), name),
+    h('label.field', { style: { gridColumn: '1 / -1' } }, t('Who may connect'), sources),
     h('div', { style: { gridColumn: '1 / -1' } }, err),
     h(
       'div.row-end',
       { style: { gridColumn: '1 / -1' } },
-      h('button.btn.ghost', { type: 'button', onclick: () => openForm(host, g, r) }, 'Cancel'),
-      h('button.btn.primary', { type: 'submit' }, r ? 'Save' : 'Add rule'),
+      h('button.btn.ghost', { type: 'button', onclick: () => openForm(host, g, r) }, t('Cancel')),
+      h('button.btn.primary', { type: 'submit' }, r ? t('Save') : t('Add rule')),
     ),
   ) as HTMLFormElement
   form.addEventListener('submit', async (e) => {
@@ -297,7 +314,7 @@ function openForm(host: HTMLElement, g: FwdGrant, r: FwdRule | null) {
     }
     const p = port.value.trim()
     if (p && !/^\d+$/.test(p)) {
-      setText(err, 'The server port is a number - or leave it empty for a free one')
+      setText(err, t('The server port is a number - or leave it empty for a free one'))
       return
     }
     body.listen_port = p ? Number(p) : 0
@@ -305,11 +322,11 @@ function openForm(host: HTMLElement, g: FwdGrant, r: FwdRule | null) {
       if (r) await call('PATCH', `/api/portal/forwards/${r.id}`, body)
       else await call('POST', '/api/portal/forwards', { ...body, grant_id: g.id })
     } catch (ex) {
-      setText(err, ex instanceof Error ? ex.message : 'Something went wrong - try again')
+      setText(err, ex instanceof Error ? ex.message : t('Something went wrong - try again'))
       return
     }
     busy = false
-    deps.toast(r ? 'Rule saved' : 'Rule added - the server applies it in a few seconds')
+    deps.toast(r ? t('Rule saved') : t('Rule added - the server applies it in a few seconds'))
     await loadForwards(deps)
   })
   clear(host).append(form)

@@ -15,6 +15,8 @@ import './postmodern.css'
 import './time.css'
 import './minecraft.css'
 import './stranding.css'
+import '../cjk.css'
+import { currentLang, intlLocale, loadLang, normalizeLang, onLangChange, setLang, t, tCount } from '../i18n.ts'
 import { LogoInfo, animClass, brand, logoSrc, markPieces, openInto, setBrand, transition } from '../mark'
 import { $, $$, append, clear, h, icon, numUnit, s, safeHref, setText } from './dom'
 import {
@@ -49,7 +51,7 @@ import {
   severity,
   size,
   tzLabel,
-  WEEK,
+  weekDay,
 } from './fmt'
 import { C, FlowChart, Pt, Segment, TipRow, bsplit, dailyBars, dirtyAll, figure, hideTip, kick, motion, readColors, rsplit, segment, showTip, tween } from './chart'
 import type { Globe, GlobePlace, LivePayload, LoginResult, PortalMe, PortalServer, StatusPayload, StatusServer, UserIPs } from './types'
@@ -57,7 +59,7 @@ import { pluginCard, pluginData, pluginMe, pluginState, pluginView } from './plu
 import { Check, startCheck } from '../turnstile'
 import { startMcWorld } from '../mcworld'
 import { renderMcList } from './mclist'
-import { startStranding, strandingUpdate } from './stranding'
+import { refreshStrandingLang, startStranding, strandingUpdate } from './stranding'
 import { startTimeDial } from '../timedial'
 import { ServerHistory, serverHistory } from './details'
 import { NetworkSection, networkSection } from './network'
@@ -129,7 +131,7 @@ async function api<T>(path: string, body?: unknown): Promise<T> {
   }
   if (!r.ok) {
     const msg = d && typeof d === 'object' && 'error' in d ? String((d as { error: unknown }).error) : ''
-    throw new HttpError(r.status, msg || (r.status >= 500 ? 'The server had a problem - try again in a moment' : 'Something went wrong - try again'))
+    throw new HttpError(r.status, msg || (r.status >= 500 ? t('The server had a problem - try again in a moment') : t('Something went wrong - try again')))
   }
   return d as T
 }
@@ -213,7 +215,7 @@ const expiryDays = (sv: StatusServer) => daysTo(sv.expires)
 const expirySev = (d: number | null) => (d == null ? '' : d < 0 ? 'crit' : d <= 7 ? 'warn' : '')
 const expiryText = (sv: StatusServer) => {
   const d = expiryDays(sv)
-  return d == null ? '—' : d < 0 ? `ended ${inDays(d)}` : inDays(d)
+  return d == null ? '—' : d < 0 ? t('ended {when}', { when: inDays(d) }) : inDays(d)
 }
 // noonOf is a YYYY-MM-DD day as a time that stays on that day in every panel time zone
 const noonOf = (iso: string) => {
@@ -243,13 +245,33 @@ interface Issue {
 
 function serverIssues(sv: StatusServer): Issue[] {
   const out: Issue[] = []
-  if (!sv.online) out.push({ level: 'crit', sid: sv.id, text: `${sv.name} offline${sv.since ? ' for ' + dur(now() - sv.since) : ''}` })
+  if (!sv.online)
+    out.push({
+      level: 'crit',
+      sid: sv.id,
+      text: sv.since ? t('{name} offline for {dur}', { name: sv.name, dur: dur(now() - sv.since) }) : t('{name} offline', { name: sv.name }),
+    })
   const bp = bwPct(sv)
-  if (bp != null && bp >= 90) out.push({ level: bp >= 100 ? 'crit' : 'warn', sid: sv.id, text: `${sv.name} has used ${bp.toFixed(0)}% of its monthly bandwidth` })
-  if (sv.sys && sv.sys.disk >= 90) out.push({ level: sv.sys.disk >= 97 ? 'crit' : 'warn', sid: sv.id, text: `${sv.name} disk ${Math.round(sv.sys.disk)}% full` })
+  if (bp != null && bp >= 90)
+    out.push({
+      level: bp >= 100 ? 'crit' : 'warn',
+      sid: sv.id,
+      text: t('{name} has used {pct}% of its monthly bandwidth', { name: sv.name, pct: bp.toFixed(0) }),
+    })
+  if (sv.sys && sv.sys.disk >= 90)
+    out.push({
+      level: sv.sys.disk >= 97 ? 'crit' : 'warn',
+      sid: sv.id,
+      text: t('{name} disk {pct}% full', { name: sv.name, pct: Math.round(sv.sys.disk) }),
+    })
   // a paid period running out is the supervisor's to-do; visitors see the date itself
   const ed = expiryDays(sv)
-  if (sup() && ed != null && ed <= 7) out.push({ level: ed < 0 ? 'crit' : 'warn', sid: sv.id, text: ed < 0 ? `${sv.name}'s paid period ended ${inDays(ed)}` : `${sv.name}'s paid period ends ${inDays(ed)}` })
+  if (sup() && ed != null && ed <= 7)
+    out.push({
+      level: ed < 0 ? 'crit' : 'warn',
+      sid: sv.id,
+      text: ed < 0 ? t("{name}'s paid period ended {when}", { name: sv.name, when: inDays(ed) }) : t("{name}'s paid period ends {when}", { name: sv.name, when: inDays(ed) }),
+    })
   return out
 }
 
@@ -266,12 +288,12 @@ interface FeedItem {
 function feedItems(): FeedItem[] {
   const evs = (S.pub?.events || []).slice().sort((a, b) => b.t - a.t)
   return evs.map((e, i) => {
-    const name = serverById(e.server_id)?.name || `Server ${e.server_id}`
-    if (e.kind === 'offline') return { t: e.t, sid: e.server_id, name, level: 'crit', icon: 'power', title: 'Went offline', detail: 'Its agent stopped reporting' }
+    const name = serverById(e.server_id)?.name || t('Server {id}', { id: e.server_id })
+    if (e.kind === 'offline') return { t: e.t, sid: e.server_id, name, level: 'crit', icon: 'power', title: t('Went offline'), detail: t('Its agent stopped reporting') }
     // how long it was down: the offline event before this one, for the same server
     const prev = evs.slice(i + 1).find((x) => x.server_id === e.server_id)
-    const detail = prev && prev.kind === 'offline' ? `after ${dur(e.t - prev.t)} offline` : ''
-    return { t: e.t, sid: e.server_id, name, level: 'good', icon: 'check', title: 'Back online', detail }
+    const detail = prev && prev.kind === 'offline' ? t('after {dur} offline', { dur: dur(e.t - prev.t) }) : ''
+    return { t: e.t, sid: e.server_id, name, level: 'good', icon: 'check', title: t('Back online'), detail }
   })
 }
 
@@ -289,24 +311,25 @@ function upcoming(): Upcoming[] {
     const ed = expiryDays(sv)
     if (sv.expires && ed != null && ed >= 0) out.push({ kind: 'expiry', name: sv.name, t: noonOf(sv.expires), sid: sv.id })
   }
-  if (S.me?.next_reset) out.push({ kind: 'mine-reset', name: 'Your data allowance', t: S.me.next_reset })
-  if (S.me?.expires_at && S.me.expires_at > now()) out.push({ kind: 'mine-expiry', name: 'Your access', t: S.me.expires_at })
+  if (S.me?.next_reset) out.push({ kind: 'mine-reset', name: t('Your data allowance'), t: S.me.next_reset })
+  if (S.me?.expires_at && S.me.expires_at > now()) out.push({ kind: 'mine-expiry', name: t('Your access'), t: S.me.expires_at })
   return out.filter((x) => daysUntil(x.t) <= 60).sort((a, b) => a.t - b.t || a.name.localeCompare(b.name))
 }
 
 // ================================================================ clock
 
+function updateClock() {
+  const d = new Date() // the browser's own time, as the viewer's other clocks show it
+  setText($('#clock'), `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`)
+  setText($('#cDate'), `${d.getFullYear()}/${pad(d.getMonth() + 1)}/${pad(d.getDate())} ${weekDay(d.getDay())}`)
+  setText($('#cZone'), tzLabel())
+}
+
 function initClock() {
-  const tick = () => {
-    const d = new Date() // the browser's own time, as the viewer's other clocks show it
-    setText($('#clock'), `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`)
-    setText($('#cDate'), `${d.getFullYear()}/${pad(d.getMonth() + 1)}/${pad(d.getDate())} ${WEEK[d.getDay()]}`)
-    setText($('#cZone'), tzLabel())
-  }
-  tick()
+  updateClock()
   setTimeout(() => {
-    tick()
-    setInterval(tick, 1000)
+    updateClock()
+    setInterval(updateClock, 1000)
   }, 1000 - (Date.now() % 1000) + 5)
   setInterval(() => {
     if (!document.hidden) updateGlobeTimes()
@@ -329,8 +352,8 @@ function applyShow() {
     el.classList.toggle('hidden', !hidden)
     setText(el, text)
   }
-  note('ovPrivate', sup() && S.pub?.show?.overview === false, 'Only you see the overview - visitors and users start at the list of servers (Settings › Status page).')
-  note('evPrivate', sup() && S.pub?.show?.events === false, 'Only you see the events - they are not sent to visitors or users (Settings › Status page).')
+  note('ovPrivate', sup() && S.pub?.show?.overview === false, t('Only you see the overview - visitors and users start at the list of servers (Settings › Status page).'))
+  note('evPrivate', sup() && S.pub?.show?.events === false, t('Only you see the events - they are not sent to visitors or users (Settings › Status page).'))
   const anyBW = !!S.pub && S.pub.servers.some((x) => x.bandwidth)
   $('#pQuota').classList.toggle('hidden', !anyBW)
   // the fourth figure under the globe: the user's own use, or the fleet's bandwidth
@@ -339,7 +362,7 @@ function applyShow() {
   const n = $$('.kpi', $('#kpis')).filter((k) => !k.classList.contains('hidden')).length
   $('#kpis').dataset.n = String(n)
   $('#lgHub').classList.toggle('hidden', !S.pub?.hub)
-  setText($('#lgSrv'), 'Servers · glow and pulses show live traffic')
+  setText($('#lgSrv'), t('Servers · glow and pulses show live traffic'))
   $('#lgApprox').classList.toggle('hidden', !S.pub?.servers.some((x) => x.approx))
 }
 
@@ -356,16 +379,16 @@ function updateStatus() {
   setText(
     $('#vTitle'),
     !p.servers.length
-      ? 'No servers to show yet'
+      ? t('No servers to show yet')
       : level === 'good'
         ? p.servers.length === 1
-          ? 'The server is running'
-          : 'All servers are running'
+          ? t('The server is running')
+          : t('All servers are running')
         : level === 'crit'
           ? off.length === 1
-            ? `${off[0].name} is offline`
-            : `${off.length} servers are offline`
-          : `${issues.length} ${issues.length === 1 ? 'thing needs' : 'things need'} attention`,
+            ? t('{name} is offline', { name: off[0].name })
+            : t('{n} servers are offline', { n: off.length })
+          : tCount(issues.length, '{n} thing needs attention', '{n} things need attention'),
   )
   const about = $('#about')
   setText(about, p.about)
@@ -388,7 +411,9 @@ function updateStatus() {
     const hit = levels.filter((l) => l === 'warn' || l === 'crit').length
     const cell = strip.children[i] as HTMLElement
     cell.className = allLevel(levels)
-    cell.title = `${isoMD(d)} · ${val == null ? 'no data' : 'up ' + pctText(val, 2) + ' of the time' + (hit ? ` · ${hit} of ${p.servers.length} server${p.servers.length === 1 ? '' : 's'} had downtime` : '')}`
+    const pct = val == null ? '' : t('up {pct} of the time', { pct: pctText(val, 2) })
+    const downHit = hit ? ` · ${t('{hit} of {total} had downtime', { hit, total: tCount(p.servers.length, '{n} server', '{n} servers') })}` : ''
+    cell.title = `${isoMD(d)} · ${val == null ? t('no data') : pct + downHit}`
   })
   setText($('#stripFrom'), isoMD(days[0]))
   const attn = clear($('#attn'))
@@ -416,12 +441,12 @@ function updateRes() {
   if (!S.pub || !show().resources) return
   const host = $('#res')
   const list = S.pub.servers.filter((x) => x.sys)
-  const keys = list.map((x) => x.id).join(',')
+  const keys = currentLang() + '|' + list.map((x) => x.id).join(',')
   const first = resKeys === null
   if (keys !== resKeys) {
     resKeys = keys
     ResRows.clear()
-    const cells: HTMLElement[] = [h('span.res-h', 'Server'), h('span.res-h', 'CPU'), h('span.res-h', 'Memory'), h('span.res-h', 'Disk')]
+    const cells: HTMLElement[] = [h('span.res-h', t('Server')), h('span.res-h', t('CPU')), h('span.res-h', t('Memory')), h('span.res-h', t('Disk'))]
     list.forEach((sv, i) => {
       const mk = (k: number) => h('div.mtr', h('span.m-v'), h('span.m-bar', h('i', { style: { '--d': `${(first ? 260 : 0) + i * 70 + k * 30}ms` } })))
       const r = { n: h('a.res-n', { href: `#/s/${sv.id}` }), cpu: mk(0), mem: mk(1), disk: mk(2) }
@@ -435,10 +460,10 @@ function updateRes() {
     const r = ResRows.get(sv.id)!
     const y = sv.sys!
     setText(r.n, sv.name)
-    r.n.title = `${y.cores || '?'} cores · up ${dur(upSecs(y))}`
-    setMeterCell(r.cpu, y.cpu, loadSev(y.cpu), `CPU ${pctText(y.cpu, 0)} · ${y.cores || '?'} cores`)
-    setMeterCell(r.mem, y.mem, loadSev(y.mem), `Memory ${pctText(y.mem, 0)} used`)
-    setMeterCell(r.disk, y.disk, diskSev(y.disk), `Disk ${pctText(y.disk, 0)} used`)
+    r.n.title = t('{cores} · up {dur}', { cores: y.cores ? tCount(y.cores, '{n} core', '{n} cores') : t('? cores'), dur: dur(upSecs(y)) })
+    setMeterCell(r.cpu, y.cpu, loadSev(y.cpu), `${t('CPU')} ${pctText(y.cpu, 0)} · ${y.cores ? tCount(y.cores, '{n} core', '{n} cores') : t('? cores')}`)
+    setMeterCell(r.mem, y.mem, loadSev(y.mem), t('Memory {pct} used', { pct: pctText(y.mem, 0) }))
+    setMeterCell(r.disk, y.disk, diskSev(y.disk), t('Disk {pct} used', { pct: pctText(y.disk, 0) }))
     widths.push([r.cpu, y.cpu], [r.mem, y.mem], [r.disk, y.disk])
   })
   const grow = () =>
@@ -448,8 +473,8 @@ function updateRes() {
   if (first) requestAnimationFrame(() => requestAnimationFrame(grow))
   else grow()
   const missing = S.pub.servers.length - list.length
-  setText($('#resNote'), missing ? `${missing} offline, so not reporting` : '')
-  setText($('#resMeta'), `${list.length}/${S.pub.servers.length} servers`)
+  setText($('#resNote'), missing ? t('{n} offline, so not reporting', { n: missing }) : '')
+  setText($('#resMeta'), t('{shown}/{total} servers', { shown: list.length, total: S.pub.servers.length }))
   scheduleFold()
 }
 
@@ -462,7 +487,7 @@ function updateEventsMini() {
   const evs = feedItems().slice(0, 20)
   host.classList.toggle('stagger', evMiniFirst)
   if (!evs.length) {
-    host.append(h('div.empty', 'No outages in the last 30 days'))
+    host.append(h('div.empty', t('No outages in the last 30 days')))
     evMiniFirst = false
     return
   }
@@ -554,7 +579,7 @@ function foldOne(name: string, f: FoldList) {
   if (btn) {
     btn.hidden = !open && shown >= rows.length
     btn.setAttribute('aria-expanded', String(open))
-    clear(btn).append(open ? 'Show fewer' : `Show all ${rows.length} ${f.noun}`, icon('chev', 'sm'))
+    clear(btn).append(open ? t('Show fewer') : t('Show all {n} {noun}', { n: rows.length, noun: t(f.noun) }), icon('chev', 'sm'))
   }
 }
 
@@ -586,27 +611,27 @@ function initFolds() {
 function updateKpis() {
   const p = S.pub
   if (!p) return
-  const t = p.totals
-  numUnit($('#kOnline'), `${t.online}/${t.servers}`, '')
-  $('#kOnline').dataset.level = t.online < t.servers ? 'crit' : 'good'
-  setText($('#kOnlineSub'), t.online < t.servers ? `${t.servers - t.online} offline` : 'servers online')
+  const tot = p.totals
+  numUnit($('#kOnline'), `${tot.online}/${tot.servers}`, '')
+  $('#kOnline').dataset.level = tot.online < tot.servers ? 'crit' : 'good'
+  setText($('#kOnlineSub'), tot.online < tot.servers ? t('{n} offline', { n: tot.servers - tot.online }) : t('servers online'))
   updateKpiRate()
-  if (show().throughput) figure($('#kToday'), t.today || 0, bsplit(), 1200)
+  if (show().throughput) figure($('#kToday'), tot.today || 0, bsplit(), 1200)
   const el = $('#kUsed')
   if (S.me) {
     const m = S.me
     const used = m.counted ?? m.used.up + m.used.down
-    setText($('#kUsedLab'), 'You, this cycle')
+    setText($('#kUsedLab'), t('You, this cycle'))
     if (m.quota) tween(el, (used * 100) / m.quota, (x) => numUnit(el, x.toFixed(1), '%'), 1200)
     else figure(el, used, bsplit(), 1200)
-    setText($('#kUsedSub'), m.quota ? `${bytes(used)} of ${size(m.quota)}` : 'No data limit')
+    setText($('#kUsedSub'), m.quota ? t('{used} of {total}', { used: bytes(used), total: size(m.quota) }) : t('No data limit'))
   } else {
     const list = p.servers.filter((x) => x.bandwidth)
     const used = list.reduce((a, x) => a + (x.bandwidth?.used || 0), 0)
     const limit = list.reduce((a, x) => a + (x.bandwidth?.limit || 0), 0)
-    setText($('#kUsedLab'), 'Bandwidth used')
+    setText($('#kUsedLab'), t('Bandwidth used'))
     if (limit) tween(el, (used * 100) / limit, (x) => numUnit(el, x.toFixed(1), '%'), 1200)
-    setText($('#kUsedSub'), limit ? `${bytes(used)} of ${size(limit)} this month` : '')
+    setText($('#kUsedSub'), limit ? t('{used} of {total} this month', { used: bytes(used), total: size(limit) }) : '')
   }
 }
 
@@ -638,19 +663,21 @@ function updateTable() {
   if (!p) return
   const host = $('#tableHost')
   const thru = show().throughput
-  const key = thru ? 'thru' : 'plain'
+  const key = (thru ? 'thru' : 'plain') + '|' + currentLang()
   if (!tableEl || tableEl.parentNode !== host || key !== tableKey) {
     tableKey = key
     TRows.clear()
-    const head = thru ? ['Server', 'Now ↑ / ↓', 'Today', 'Up, 24 h', 'Expires'] : ['Server', 'State', 'Up, 24 h', 'Up, 30 days', 'Expires']
-    tableEl = h('table.t-servers.stagger', h('thead', h('tr', head.map((t, i) => h(i ? 'th.r' : 'th', t)))), h('tbody'))
+    const head = thru
+      ? [t('Server'), t('Now ↑ / ↓'), t('Today'), t('Up, 24 h'), t('Expires')]
+      : [t('Server'), t('State'), t('Up, 24 h'), t('Up, 30 days'), t('Expires')]
+    tableEl = h('table.t-servers.stagger', h('thead', h('tr', head.map((lbl, i) => h(i ? 'th.r' : 'th', lbl)))), h('tbody'))
     clear(host).append(tableEl)
   }
-  setText($('#tableMeta'), `${p.totals.online} of ${p.totals.servers} online`)
+  setText($('#tableMeta'), t('{online} of {total} online', { online: p.totals.online, total: p.totals.servers }))
   const body = tableEl.querySelector('tbody')!
   const keep = new Set<number>()
   if (!p.servers.length && !body.children.length) {
-    body.append(h('tr', h('td.muted.empty-row', { colspan: 5 }, 'No servers yet')))
+    body.append(h('tr', h('td.muted.empty-row', { colspan: 5 }, t('No servers yet'))))
   }
   p.servers.forEach((sv, i) => {
     keep.add(sv.id)
@@ -690,15 +717,15 @@ function updateTable() {
     const issues = serverIssues(sv)
     const level = !sv.online ? 'crit' : issues.length ? 'warn' : 'good'
     r.el.dataset.level = level
-    r.dot.title = !sv.online ? 'Offline' : issues.length ? issues.map((x) => x.text).join('; ') : 'Online'
+    r.dot.title = !sv.online ? t('Offline') : issues.length ? issues.map((x) => x.text).join('; ') : t('Online')
     setText(r.name, sv.name)
     clear(r.sub).append(placeOf(sv.city, sv.cc) || '—')
     if (sv.addrs?.length) r.sub.append(' · ', h('span.mono', sv.addrs[0]), sv.addrs.length > 1 ? ` +${sv.addrs.length - 1}` : '')
-    if (!sv.online) r.sub.append(' · offline')
+    if (!sv.online) r.sub.append(` · ${t('offline')}`)
     const ed = expiryDays(sv)
     setText(r.c4, expiryText(sv))
     r.c4.className = 'r c-exp ' + expirySev(ed)
-    r.c4.title = sv.expires ? `Paid until ${isoLong(sv.expires)}` : 'No end date set'
+    r.c4.title = sv.expires ? t('Paid until {date}', { date: isoLong(sv.expires) }) : t('No end date set')
     const av = sv.availability
     if (thru) {
       clear(r.c1).append(h('div.c-rate', h('span', `↑ ${rate(sv.speed?.up || 0)}`), h('span', `↓ ${rate(sv.speed?.down || 0)}`)))
@@ -706,7 +733,7 @@ function updateTable() {
       setText(r.c2, hist ? bytes(hist[hist.length - 1] || 0) : '—')
       setText(r.c3, availText(av?.h24))
     } else {
-      setText(r.c1, sv.online ? 'Online' : `Offline ${sv.since ? 'for ' + dur(now() - sv.since) : ''}`)
+      setText(r.c1, sv.online ? t('Online') : sv.since ? t('Offline for {dur}', { dur: dur(now() - sv.since) }) : t('Offline'))
       r.c1.className = 'r c-state ' + (sv.online ? 'good' : 'crit')
       setText(r.c2, availText(av?.h24))
       setText(r.c3, availText(av?.d30))
@@ -742,7 +769,7 @@ function drawStranding() {
 
 function updateTableRates() {
   drawStranding()
-  if (!S.pub || tableKey !== 'thru') return
+  if (!S.pub || !tableKey.startsWith('thru')) return
   for (const sv of S.pub.servers) {
     const r = TRows.get(sv.id)
     if (!r) continue
@@ -833,7 +860,7 @@ function leftSegments(m: PortalMe): RingSeg[] {
   const segs: RingSeg[] = lims.map((l) => {
     const fill = Math.min(Math.max(0, l.left), l.quota, budget)
     budget -= fill
-    const title = `${l.server} · ${l.name}: ${bytes(l.left)} left of ${size(l.quota)}${l.stopped ? ' - used up until the cycle starts over' : ''}`
+    const title = t('{server} · {name}: {left} left of {quota}', { server: l.server, name: l.name, left: bytes(l.left), quota: size(l.quota) }) + (l.stopped ? t(' - used up until the cycle starts over') : '')
     return { size: l.quota / whole, fill: fill / whole, color: colors.get(String(l.id)) || OTHER_COLOR, title }
   })
   if (m.quota && m.quota > sumLim) {
@@ -842,7 +869,7 @@ function leftSegments(m: PortalMe): RingSeg[] {
       size: (m.quota - sumLim) / whole,
       fill: rest / whole,
       color: 'var(--accent)',
-      title: lims.length ? `Everything else: ${bytes(rest)} left` : `${bytes(rest)} left of ${size(m.quota)}`,
+      title: lims.length ? t('Everything else: {left} left', { left: bytes(rest) }) : t('{left} left of {quota}', { left: bytes(rest), quota: size(m.quota) }),
     }
     // a small limit still gets a segment one can see and point at: taken from everything else
     const MIN = 0.06
@@ -900,7 +927,7 @@ function limitRings(svg: SVGElement, m: PortalMe, key: string) {
     const frac = l.quota > 0 ? clamp(l.left / l.quota, 0, 1) : 0
     svg.append(s('circle', { class: 'r-lim-t', cx: 22, cy: 22, r }))
     const arc = s('circle', { class: 'r-lim', cx: 22, cy: 22, r, style: `stroke:${colors.get(String(l.id)) || OTHER_COLOR}` },
-      s('title', {}, `${l.server} · ${l.name}: ${bytes(l.left)} left of ${size(l.quota)}${l.stopped ? ' - used up until the cycle starts over' : ''}`))
+      s('title', {}, t('{server} · {name}: {left} left of {quota}', { server: l.server, name: l.name, left: bytes(l.left), quota: size(l.quota) }) + (l.stopped ? t(' - used up until the cycle starts over') : '')))
     svg.append(arc)
     arcTo(arc, c, frac, `${key}:lim:${l.id}`)
   })
@@ -930,7 +957,7 @@ function limitList(m: PortalMe): HTMLElement | null {
   const colors = protoColors(m)
   return h(
     'div.me-limits',
-    h('div.sub-h', 'Limits per protocol'),
+    h('div.sub-h', t('Limits per protocol')),
     list.map((l) => {
       const frac = l.quota > 0 ? clamp(l.left / l.quota, 0, 1) : 0
       const color = colors.get(String(l.id)) || OTHER_COLOR
@@ -940,7 +967,11 @@ function limitList(m: PortalMe): HTMLElement | null {
         h('i.ml-dot', { style: { background: color } }),
         h('div.ml-name', h('b', l.name), h('small', l.server)),
         h('div.ml-bar', h('i', { style: { width: (frac * 100).toFixed(1) + '%', background: color } })),
-        h('div.ml-left', h('b', bytes(l.left)), h('small', l.stopped ? `used up - back ${m.next_reset ? inDays(daysUntil(m.next_reset)) : 'next cycle'}` : `left of ${size(l.quota)}`)),
+        h(
+          'div.ml-left',
+          h('b', bytes(l.left)),
+          h('small', l.stopped ? t('used up - back {when}', { when: m.next_reset ? inDays(daysUntil(m.next_reset)) : t('next cycle') }) : t('left of {quota}', { quota: size(l.quota) })),
+        ),
       )
     }),
   )
@@ -952,7 +983,7 @@ function updateQuota() {
   const host = $('#quota')
   const keep = new Set<number>()
   const list = p.servers.filter((x) => x.bandwidth).sort((a, b) => (bwPct(b) ?? -1) - (bwPct(a) ?? -1))
-  setText($('#quotaMeta'), 'this month')
+  setText($('#quotaMeta'), t('this month'))
   list.forEach((sv, i) => {
     keep.add(sv.id)
     let r = QRows.get(sv.id)
@@ -972,13 +1003,13 @@ function updateQuota() {
     const pct = bwPct(sv) || 0
     r.el.className = 'q-row ' + severity(pct)
     setText(r.name, sv.name)
-    setText(r.when, b.next_reset ? `resets ${inDays(daysUntil(b.next_reset))}` : 'no reset day')
+    setText(r.when, b.next_reset ? t('resets {when}', { when: inDays(daysUntil(b.next_reset)) }) : t('no reset day'))
     // what is left of the month's bandwidth: full at the start, running down
     const left = Math.max(0, 100 - pct)
     setRing(r.val, left / 100)
     numUnit(r.c, left >= 10 || left === 0 ? Math.floor(left).toFixed(0) : left.toFixed(1), '%')
-    setText(r.used, `${bytes(Math.max(0, b.limit - b.used))} left`)
-    setText(r.sub, `${bytes(b.used)} of ${size(b.limit)} used`)
+    setText(r.used, t('{left} left', { left: bytes(Math.max(0, b.limit - b.used)) }))
+    setText(r.sub, t('{used} of {total} used', { used: bytes(b.used), total: size(b.limit) }))
   })
   for (const [sid, r] of QRows) {
     if (!keep.has(sid)) {
@@ -1008,23 +1039,23 @@ function updateMine() {
   numUnit(c, leftPct == null ? '∞' : String(Math.floor(leftPct)), leftPct == null ? '' : '%')
   let gauge: HTMLElement
   const lines: string[] = []
-  if (m.next_reset) lines.push(`Resets ${isoDate(m.next_reset)} · ${inDays(daysUntil(m.next_reset))}`)
-  if (m.expires_at) lines.push(m.expires_at > now() ? `Access until ${isoDate(m.expires_at)}` : `Access ended ${isoDate(m.expires_at)}`)
-  lines.push(m.devices.length === 1 ? '1 device connected now' : `${m.devices.length} devices connected now`)
+  if (m.next_reset) lines.push(t('Resets {date} · {inDays}', { date: isoDate(m.next_reset), inDays: inDays(daysUntil(m.next_reset)) }))
+  if (m.expires_at) lines.push(m.expires_at > now() ? t('Access until {date}', { date: isoDate(m.expires_at) }) : t('Access ended {date}', { date: isoDate(m.expires_at) }))
+  lines.push(tCount(m.devices.length, '1 device connected now', '{n} devices connected now'))
   clear(host).append(
     h(
       'div.mine-top',
       { cls: pct == null ? '' : severity(pct) },
       (gauge = h('div.r-g.lg', svg, c) as HTMLElement),
       m.quota
-        ? h('div.mine-v', h('b', `${bytes(Math.max(0, m.quota - used))} left`), h('small', `of ${size(m.quota)} · ${bytes(used)} used this cycle`))
-        : h('div.mine-v', h('b', bytes(used)), h('small', (m.limits || []).length ? 'used this cycle · limits on some protocols' : 'used this cycle · no limit')),
+        ? h('div.mine-v', h('b', t('{left} left', { left: bytes(Math.max(0, m.quota - used)) })), h('small', t('of {quota} · {used} used this cycle', { quota: size(m.quota), used: bytes(used) })))
+        : h('div.mine-v', h('b', bytes(used)), h('small', (m.limits || []).length ? t('used this cycle · limits on some protocols') : t('used this cycle · no limit'))),
     ),
     h('div.mine-lines', lines.map((l) => h('span', l))),
     h(
       'div.mine-act',
-      h('button.btn', { type: 'button', onclick: () => copyText(m.link, 'Link copied') }, icon('copy', 'sm'), 'Copy your link'),
-      h('a.btn.ghost', { href: '#/me' }, 'Your usage', icon('chev', 'sm')),
+      h('button.btn', { type: 'button', onclick: () => copyText(m.link, t('Link copied')) }, icon('copy', 'sm'), t('Copy your link')),
+      h('a.btn.ghost', { href: '#/me' }, t('Your usage'), icon('chev', 'sm')),
     ),
   )
   drawUsage(gauge, svg, val, m, leftPct == null ? 1 : leftPct / 100)
@@ -1068,10 +1099,10 @@ function drawFlowBars(animate: boolean) {
     days: p.days,
     values: dailyTotals(),
     animate,
-    label: 'Traffic of all servers per day, last 30 days',
+    label: t('Traffic of all servers per day, last 30 days'),
     breakdown: (i) =>
       Object.keys(hist)
-        .map((sid): [string, number] => [serverById(sid)?.name || 'Removed server', hist[sid][i] || 0])
+        .map((sid): [string, number] => [serverById(sid)?.name || t('Removed server'), hist[sid][i] || 0])
         .filter((x) => x[1] > 0)
         .sort((a, b) => b[1] - a[1])
         .map(([k, v]) => [k, bytes(v)]),
@@ -1086,16 +1117,16 @@ function updateFlowStats() {
     const vals = dailyTotals()
     const total = vals.reduce((a, b) => a + b, 0)
     const counted = vals.slice(0, -1).filter((v) => v > 0)
-    clear(host).append(stat('Total', bytes(total)), stat('Daily average', counted.length ? bytes(counted.reduce((a, b) => a + b, 0) / counted.length) : '—'))
+    clear(host).append(stat(t('Total'), bytes(total)), stat(t('Daily average'), counted.length ? bytes(counted.reduce((a, b) => a + b, 0) / counted.length) : '—'))
     $('#flowNote').classList.add('hidden')
     return
   }
   const pts = liveTotal().filter((p) => p[0] >= now() - LIVE_SPAN)
-  if (pts.length < 2) clear(host).append(stat('Average', '—'), stat('Peak', '—'))
+  if (pts.length < 2) clear(host).append(stat(t('Average'), '—'), stat(t('Peak'), '—'))
   else {
     const avg = pts.reduce((a, p) => a + p[1], 0) / pts.length
     const peak = Math.max(...pts.map((p) => p[1]))
-    clear(host).append(stat('Average', rate(avg)), stat('Peak', rate(peak)))
+    clear(host).append(stat(t('Average'), rate(avg)), stat(t('Peak'), rate(peak)))
   }
   $('#flowNote').classList.toggle('hidden', liveTotal().length >= 2)
 }
@@ -1189,9 +1220,9 @@ function placesFromServers(): GlobePlace[] {
       sub:
         g.online < g.ids.length
           ? g.online
-            ? `${g.ids.length - g.online} of ${g.ids.length} offline`
-            : 'offline'
-          : [g.ids.length > 1 ? `${g.ids.length} servers` : '', localTime(g.tz, d) || ''].filter(Boolean).join(' · '),
+            ? t('{off} of {total} offline', { off: g.ids.length - g.online, total: g.ids.length })
+            : t('offline')
+          : [g.ids.length > 1 ? tCount(g.ids.length, '{n} server', '{n} servers') : '', localTime(g.tz, d) || ''].filter(Boolean).join(' · '),
     }
   })
 }
@@ -1199,7 +1230,7 @@ function placesFromServers(): GlobePlace[] {
 function hubPlace() {
   const hb = S.pub?.hub
   if (!hb || !hb.loc) return null
-  return { lat: hb.loc[0], lon: hb.loc[1], label: [hb.city || regionName(hb.cc), 'Panel'].filter(Boolean).join(' · '), sub: localTime(hb.tz, nowDate()) || '' }
+  return { lat: hb.loc[0], lon: hb.loc[1], label: [hb.city || regionName(hb.cc), t('Panel')].filter(Boolean).join(' · '), sub: localTime(hb.tz, nowDate()) || '' }
 }
 
 function initGlobe() {
@@ -1257,13 +1288,13 @@ function renderPick(p: GlobePlace, list: PinChoice[]) {
   const a = document.activeElement as HTMLElement | null
   const had = a?.closest('#gPick') ? a.getAttribute('href') || (a.tagName === 'BUTTON' ? 'close' : '') : null
   clear(pick).append(
-    h('div.g-pick-h', h('b', p.label), h('button.icon-btn', { type: 'button', 'aria-label': 'Close the list' }, icon('close', 'sm'))),
+    h('div.g-pick-h', h('b', p.label), h('button.icon-btn', { type: 'button', 'aria-label': t('Close the list') }, icon('close', 'sm'))),
     h(
       'ul',
-      ...list.map((x) => h('li', h('a', { href: x.href }, h('span', x.name), h('small' + (x.online ? '' : '.crit'), x.online ? 'online' : 'offline')))),
+      ...list.map((x) => h('li', h('a', { href: x.href }, h('span', x.name), h('small' + (x.online ? '' : '.crit'), x.online ? t('online') : t('offline'))))),
     ),
   )
-  pick.setAttribute('aria-label', `Servers in ${p.label}`)
+  pick.setAttribute('aria-label', t('Servers in {place}', { place: p.label }))
   pick.hidden = false
   picked = { key: p.key, sig: pickSig(p.label, list) }
   $('button', pick).addEventListener('click', () => closePick(true))
@@ -1295,12 +1326,19 @@ function closePick(refocus = false) {
 // The keys work anywhere on the stage (the globe, its zoom and close buttons), at full screen too.
 function globeKeys(host: HTMLElement) {
   let cur: string | null = null
-  const say = (p: GlobePlace) => setText($('#gSay'), `${p.label}${p.sub ? ', ' + p.sub : ''}: ${p.ids.length > 1 ? p.ids.length + ' servers' : serverById(p.ids[0])?.name || ''}. Enter to open.`)
+  const say = (p: GlobePlace) =>
+    setText(
+      $('#gSay'),
+      t('{place}: {what}. Enter to open.', {
+        place: `${p.label}${p.sub ? ', ' + p.sub : ''}`,
+        what: p.ids.length > 1 ? tCount(p.ids.length, '{n} server', '{n} servers') : serverById(p.ids[0])?.name || '',
+      }),
+    )
   host.closest('.g-stage')!.addEventListener('keydown', (ev) => {
     const e = ev as KeyboardEvent
-    const t = e.target as Element
-    if (t.closest('#gPick') || e.altKey || e.ctrlKey || e.metaKey) return
-    const onButton = t !== host && t.tagName === 'BUTTON' // Enter and Space press the button itself
+    const el = e.target as Element
+    if (el.closest('#gPick') || e.altKey || e.ctrlKey || e.metaKey) return
+    const onButton = el !== host && el.tagName === 'BUTTON' // Enter and Space press the button itself
     const places = S.places || []
     let dir: 1 | -1 | 0 = 0
     if (e.key === 'ArrowRight' || e.key === 'ArrowDown') dir = 1
@@ -1361,7 +1399,10 @@ function setGlobeOpen(on: boolean, fromHistory = false, opener: HTMLElement | nu
     document.documentElement.classList.toggle('globe-open', on)
     $('#gCtrl').classList.toggle('hidden', !on)
     $('#gOpen').classList.toggle('hidden', on)
-    setText($('#gHint'), on ? 'Drag to turn · scroll or pinch to zoom · double-click to reset · Esc to leave' : 'Scroll to zoom · click for full screen')
+    setText(
+      $('#gHint'),
+      on ? t('Drag to turn · scroll or pinch to zoom · double-click to reset · Esc to leave') : t('Scroll to zoom · click for full screen'),
+    )
     globe!.setZoomable(on)
     updateSun()
   }
@@ -1390,7 +1431,12 @@ function updateSun() {
   const v = sv(Date.now())
   const lat = (Math.asin(v[1]) * 180) / Math.PI
   const lon = (Math.atan2(v[0], v[2]) * 180) / Math.PI
-  setText($('#gSun'), `Day and night as of now · the sun is overhead at ${Math.abs(lat).toFixed(1)}°${lat >= 0 ? 'N' : 'S'} ${Math.abs(lon).toFixed(1)}°${lon >= 0 ? 'E' : 'W'}`)
+  setText(
+    $('#gSun'),
+    t('Day and night as of now · the sun is overhead at {pos}', {
+      pos: `${Math.abs(lat).toFixed(1)}°${lat >= 0 ? 'N' : 'S'} ${Math.abs(lon).toFixed(1)}°${lon >= 0 ? 'E' : 'W'}`,
+    }),
+  )
 }
 
 let hlTimer = 0
@@ -1411,10 +1457,10 @@ function globeHover(p: GlobePlace | null, x: number, y: number) {
     .map((sid): TipRow | null => {
       const sv = serverById(sid)
       if (!sv) return null
-      return [sv.name, sv.online ? (show().throughput ? rate(speedOf(sv)) : 'online') : 'offline', sv.online ? '' : 'crit']
+      return [sv.name, sv.online ? (show().throughput ? rate(speedOf(sv)) : t('online')) : t('offline'), sv.online ? '' : 'crit']
     })
     .filter((r): r is TipRow => !!r)
-  showTip(x, y, p.label, p.ids.length > 1 ? `${p.ids.length} servers` : 'Click for details', rows)
+  showTip(x, y, p.label, p.ids.length > 1 ? tCount(p.ids.length, '{n} server', '{n} servers') : t('Click for details'), rows)
 }
 
 function updateGlobe() {
@@ -1475,10 +1521,10 @@ function ipChips(addrs: string[] | undefined) {
       'button.ip',
       {
         type: 'button',
-        title: 'Copy',
+        title: t('Copy'),
         onclick: (e: Event) => {
           e.stopPropagation()
-          void copyText(ip, `${ip} copied`)
+          void copyText(ip, t('{ip} copied', { ip }))
         },
       },
       ip,
@@ -1492,14 +1538,20 @@ function hostLine(sv: StatusServer) {
   if (!x) return ''
   const mem = sv.sys?.mem_total || x.mem
   const disk = sv.sys?.disk_total || x.disk
-  return [x.os, x.arch, x.cores ? `${x.cores} ${x.cores === 1 ? 'core' : 'cores'}` : '', mem ? `${bytes(mem)} RAM` : '', disk ? `${bytes(disk)} disk` : '']
+  return [
+    x.os,
+    x.arch,
+    x.cores ? tCount(x.cores, '{n} core', '{n} cores') : '',
+    mem ? t('{bytes} RAM', { bytes: bytes(mem) }) : '',
+    disk ? t('{bytes} disk', { bytes: bytes(disk) }) : '',
+  ]
     .filter(Boolean)
     .join(' · ')
 }
 
-const usedOf = (used: number | undefined, total: number | undefined) => (total ? `${bytes(used || 0)} of ${bytes(total)}` : '')
+const usedOf = (used: number | undefined, total: number | undefined) => (total ? t('{used} of {total}', { used: bytes(used || 0), total: bytes(total) }) : '')
 const shortOf = (used: number | undefined, total: number | undefined) => (total ? `${bytes(used || 0)} / ${bytes(total)}` : '')
-const loadOf = (sv: StatusServer) => (sv.sys?.load ? `load ${sv.sys.load.map((x) => x.toFixed(2)).join(' · ')}` : '')
+const loadOf = (sv: StatusServer) => (sv.sys?.load ? t('load {v}', { v: sv.sys.load.map((x) => x.toFixed(2)).join(' · ') }) : '')
 
 function makeCard(sv: StatusServer): Card {
   const dot = h('span.dot', { 'aria-hidden': 'true' })
@@ -1540,7 +1592,7 @@ function makeCard(sv: StatusServer): Card {
     el.dataset.block = String(v.id % 8) // the Minecraft look's material for it
     setText(name, v.name)
     setText(sub, placeOf(v.city, v.cc) || '—')
-    setText(state, v.online ? (issues.length ? 'Check' : 'Online') : 'Offline')
+    setText(state, v.online ? (issues.length ? t('Check') : t('Online')) : t('Offline'))
     state.className = 'chip ' + level
     clear(ips).append(...ipChips(v.addrs))
     ips.classList.toggle('hidden', !v.addrs?.length)
@@ -1561,11 +1613,11 @@ function makeCard(sv: StatusServer): Card {
       // a card has room for the short forms; the server's panel shows all three load averages
       if (y)
         res.append(
-          cardMeter('CPU', y.cpu, loadSev(y.cpu), y.load ? `load ${y.load[0].toFixed(2)}` : ''),
-          cardMeter('Memory', y.mem, loadSev(y.mem), shortOf(y.mem_used, y.mem_total)),
-          cardMeter('Disk', y.disk, diskSev(y.disk), shortOf(y.disk_used, y.disk_total)),
+          cardMeter(t('CPU'), y.cpu, loadSev(y.cpu), y.load ? t('load {v}', { v: y.load[0].toFixed(2) }) : ''),
+          cardMeter(t('Memory'), y.mem, loadSev(y.mem), shortOf(y.mem_used, y.mem_total)),
+          cardMeter(t('Disk'), y.disk, diskSev(y.disk), shortOf(y.disk_used, y.disk_total)),
         )
-      else res.append(h('small.muted', v.online ? 'No resource data yet' : 'Offline'))
+      else res.append(h('small.muted', v.online ? t('No resource data yet') : t('Offline')))
     }
 
     // the month's traffic: against the bandwidth when there is a limit
@@ -1576,12 +1628,24 @@ function makeCard(sv: StatusServer): Card {
     if (sh.bandwidth && v.bandwidth) {
       const pct = bwPct(v) || 0
       bw.append(
-        h('div.q-top', h('span.q-l', 'Bandwidth this month'), h('b', pctText(pct)), h('small', `${bytes(v.bandwidth.used)} / ${size(v.bandwidth.limit)}`)),
+        h('div.q-top', h('span.q-l', t('Bandwidth this month')), h('b', pctText(pct)), h('small', `${bytes(v.bandwidth.used)} / ${size(v.bandwidth.limit)}`)),
         h('div.meter', { cls: severity(pct) }, h('i', { style: { width: clamp(pct, 0, 100) + '%' } })),
-        h('small.c-qsub', [split, today != null ? `today ${bytes(today)}` : '', v.bandwidth.next_reset ? `resets ${inDays(daysUntil(v.bandwidth.next_reset))}` : ''].filter(Boolean).join(' · ')),
+        h(
+          'small.c-qsub',
+          [
+            split,
+            today != null ? t('today {bytes}', { bytes: bytes(today) }) : '',
+            v.bandwidth.next_reset ? t('resets {when}', { when: inDays(daysUntil(v.bandwidth.next_reset)) }) : '',
+          ]
+            .filter(Boolean)
+            .join(' · '),
+        ),
       )
     } else if (c) {
-      bw.append(h('div.q-top', h('span.q-l', 'Traffic this month'), h('b', bytes(c.up + c.down))), h('small.c-qsub', [split, today != null ? `today ${bytes(today)}` : ''].filter(Boolean).join(' · ')))
+      bw.append(
+        h('div.q-top', h('span.q-l', t('Traffic this month')), h('b', bytes(c.up + c.down))),
+        h('small.c-qsub', [split, today != null ? t('today {bytes}', { bytes: bytes(today) }) : ''].filter(Boolean).join(' · ')),
+      )
     }
     bw.classList.toggle('hidden', !bw.childElementCount)
 
@@ -1589,9 +1653,9 @@ function makeCard(sv: StatusServer): Card {
     const ed = expiryDays(v)
     clear(facts).append(
       ...[
-        v.sys ? h('span', icon('power', 'sm'), `up ${dur(upSecs(v.sys))}`) : null,
+        v.sys ? h('span', icon('power', 'sm'), t('up {dur}', { dur: dur(upSecs(v.sys)) })) : null,
         v.sys?.tcp != null ? h('span', icon('server', 'sm'), `TCP ${v.sys.tcp} · UDP ${v.sys.udp ?? 0}`) : null,
-        h('span', { cls: expirySev(ed) }, icon('cal', 'sm'), v.expires ? `paid until ${isoLong(v.expires)} · ${expiryText(v)}` : 'no end date set'),
+        h('span', { cls: expirySev(ed) }, icon('cal', 'sm'), v.expires ? t('paid until {date} · {when}', { date: isoLong(v.expires), when: expiryText(v) }) : t('no end date set')),
       ].filter((x): x is HTMLElement => !!x),
     )
 
@@ -1606,16 +1670,16 @@ function makeCard(sv: StatusServer): Card {
       cell.className = dayLevel(av?.down?.[k])
       cell.title = `${isoMD(S.pub!.days[k])} · ${downText(av?.down?.[k])}`
     })
-    setText(avail, `Up ${availText(av?.h24)} of the last 24 h · ${availText(av?.d30)} of 30 days`)
+    setText(avail, t('Up {h24} of the last 24 h · {d30} of 30 days', { h24: availText(av?.h24), d30: availText(av?.d30) }))
     const m = mineOf(v.id)
     clear(mine)
     mine.classList.toggle('hidden', !m)
     if (m) {
       append(mine, [
-        h('span', icon('user', 'sm'), 'You'),
-        h('span', `today ${bytes(m.today.up + m.today.down)}`),
-        h('span', `this cycle ${bytes(m.cycle.up + m.cycle.down)}`),
-        m.devices ? h('span', m.devices === 1 ? '1 device now' : `${m.devices} devices now`) : null,
+        h('span', icon('user', 'sm'), t('You')),
+        h('span', t('today {bytes}', { bytes: bytes(m.today.up + m.today.down) })),
+        h('span', t('this cycle {bytes}', { bytes: bytes(m.cycle.up + m.cycle.down) })),
+        m.devices ? h('span', tCount(m.devices, '1 device now', '{n} devices now')) : null,
       ])
     }
     pluginCard(el, v)
@@ -1628,7 +1692,7 @@ function updateCards() {
   const host = $('#cards')
   const p = S.pub
   const keep = new Set<number>()
-  setText($('#serversSub'), p.servers.length ? `${p.servers.length} ${p.servers.length === 1 ? 'server' : 'servers'}, ${p.totals.online} online` : 'No servers yet')
+  setText($('#serversSub'), p.servers.length ? t('{servers}, {online} online', { servers: tCount(p.servers.length, '{n} server', '{n} servers'), online: p.totals.online }) : t('No servers yet'))
   p.servers.forEach((sv, i) => {
     keep.add(sv.id)
     let c = Cards.get(sv.id)
@@ -1662,8 +1726,8 @@ function updateEventsPage() {
   if (S.view !== 'events') return
   const host = clear($('#feed'))
   const evs = feedItems()
-  setText($('#feedMeta'), evs.length === 1 ? '1 event' : `${evs.length} events`)
-  if (!evs.length) host.append(h('div.empty', 'No outages in the last 30 days'))
+  setText($('#feedMeta'), tCount(evs.length, '1 event', '{n} events'))
+  if (!evs.length) host.append(h('div.empty', t('No outages in the last 30 days')))
   let lastDay = ''
   evs.slice(0, S.feedLimit).forEach((e) => {
     const d = dayLabel(e.t)
@@ -1676,8 +1740,8 @@ function updateEventsPage() {
         'a.ev',
         { cls: e.level, href: `#/s/${e.sid}` },
         h('span.e-ic', icon(e.icon)),
-        h('div.e-t', `${e.name}: ${e.title.toLowerCase()}`, e.detail ? h('small', e.detail) : null),
-        h('time', { title: new Date(e.t * 1000).toLocaleString('en-GB', { hour12: false }) }, hm(e.t)),
+        h('div.e-t', `${e.name}: ${e.title}`, e.detail ? h('small', e.detail) : null),
+        h('time', { title: new Date(e.t * 1000).toLocaleString(intlLocale(), { hour12: false }) }, hm(e.t)),
       ),
     )
   })
@@ -1692,13 +1756,13 @@ function updateEventsPage() {
             updateEventsPage()
           },
         },
-        `Show more (${evs.length - S.feedLimit} left)`,
+        t('Show more ({n} left)', { n: evs.length - S.feedLimit }),
       ),
     )
   }
   const up = clear($('#upcoming'))
   const items = upcoming()
-  if (!items.length) up.append(h('div.empty', 'Nothing in the next 60 days'))
+  if (!items.length) up.append(h('div.empty', t('Nothing in the next 60 days')))
   let last = ''
   items.forEach((it) => {
     const d = daysUntil(it.t)
@@ -1709,12 +1773,12 @@ function updateEventsPage() {
     }
     const title =
       it.kind === 'reset'
-        ? `${it.name}: bandwidth resets`
+        ? t('{name}: bandwidth resets', { name: it.name })
         : it.kind === 'expiry'
-          ? `${it.name}: paid period ends`
+          ? t('{name}: paid period ends', { name: it.name })
           : it.kind === 'mine-reset'
-            ? 'Your data allowance starts over'
-            : 'Your access ends'
+            ? t('Your data allowance starts over')
+            : t('Your access ends')
     const soon = (it.kind === 'mine-expiry' && d <= 3) || (it.kind === 'expiry' && d <= 7)
     up.append(
       h(
@@ -1743,23 +1807,26 @@ let meDaysFirst = true
 function updateMe() {
   const m = S.me
   if (!m || S.view !== 'me') return
-  setText($('#hMe'), m.name ? `Hello, ${m.name}` : 'Your usage')
+  setText($('#hMe'), m.name ? t('Hello, {name}', { name: m.name }) : t('Your usage'))
   const ended = !!m.expires_at && m.expires_at <= now()
-  const state = [m.status === 'paused' ? 'paused' : m.status === 'out_of_data' ? 'out of data' : '', ended ? 'access ended' : ''].filter(Boolean)
-  setText($('#meSub'), `Signed in as ${m.username}${state.map((x) => ' · ' + x).join('')}`)
+  const state = [m.status === 'paused' ? t('paused') : m.status === 'out_of_data' ? t('out of data') : '', ended ? t('access ended') : ''].filter(Boolean)
+  setText($('#meSub'), t('Signed in as {user}', { user: m.username }) + state.map((x) => ' · ' + x).join(''))
 
   // notes: paused, over quota, expiry ...
   const flags = clear($('#meFlags'))
-  if (m.status === 'paused') flags.append(h('div.note-box.crit', icon('alert', 'sm'), h('span', 'Your access is paused. Contact the administrator if you think this is a mistake.')))
+  if (m.status === 'paused') flags.append(h('div.note-box.crit', icon('alert', 'sm'), h('span', t('Your access is paused. Contact the administrator if you think this is a mistake.'))))
   for (const f of m.flags || []) {
-    const t = FLAG_TEXT[f]
+    const ft = FLAG_TEXT[f]
     if (f === 'over_quota' && m.status === 'out_of_data') {
       // the servers let them in again by themselves when the data starts over
       const back = m.next_reset
-        ? `You have used all of this cycle's data, so you cannot connect right now. You can connect again on ${isoDate(m.next_reset)} (${inDays(daysUntil(m.next_reset))}), when your data starts over.`
-        : 'You have used all of your data, so you cannot connect right now. Ask your administrator for more.'
+        ? t("You have used all of this cycle's data, so you cannot connect right now. You can connect again on {date} ({inDays}), when your data starts over.", {
+            date: isoDate(m.next_reset),
+            inDays: inDays(daysUntil(m.next_reset)),
+          })
+        : t('You have used all of your data, so you cannot connect right now. Ask your administrator for more.')
       flags.append(h('div.note-box', { cls: 'crit' }, icon('alert', 'sm'), h('span', back)))
-    } else if (t) flags.append(h('div.note-box', { cls: t[0] }, icon('alert', 'sm'), h('span', t[1])))
+    } else if (ft) flags.append(h('div.note-box', { cls: ft[0] }, icon('alert', 'sm'), h('span', t(ft[1]))))
   }
 
   // the data left this cycle, as the one big figure
@@ -1767,7 +1834,7 @@ function updateMe() {
   const pct = m.quota ? (used * 100) / m.quota : null
   const left = m.quota ? Math.max(0, m.quota - used) : null
   const big = h('span.value')
-  const [bv, bu] = left != null ? bparts(left) : ['No limit', '']
+  const [bv, bu] = left != null ? bparts(left) : [t('No limit'), '']
   big.textContent = bv
   if (bu) big.append(h('span.unit', bu))
   const { svg, val } = ring('me')
@@ -1783,35 +1850,35 @@ function updateMe() {
       'div.left-hero',
       { cls: pct == null ? '' : severity(pct) },
       (gaugeXL = h('div.r-g.xl', svg, c) as HTMLElement),
-      h('div.left-v', big, h('span.of', left != null ? `left of ${size(m.quota)} · ${bytes(used)} used this cycle` : `${bytes(used)} used this cycle`)),
+      h('div.left-v', big, h('span.of', left != null ? t('left of {quota} · {used} used this cycle', { quota: size(m.quota), used: bytes(used) }) : t('{used} used this cycle', { used: bytes(used) }))),
     ),
   )
   drawUsage(gaugeXL, svg, val, m, pct == null ? (limLeft != null ? limLeft / 100 : 1) : (100 - Math.min(100, pct)) / 100)
   const lim = limitList(m)
   if (lim) cyc.append(lim)
-  const kv = (label: string, value: string, cls?: string) => h('div.kv', h('small', label), h('b', { cls }, value))
+  const kvItem = (label: string, value: string, cls?: string) => h('div.kv', h('small', label), h('b', { cls }, value))
   cyc.append(
     h(
       'div.kv-grid',
-      kv(m.count_mode === 'down' ? 'Uploaded (not counted)' : 'Uploaded', bytes(m.used.up)),
-      kv(m.count_mode === 'up' ? 'Downloaded (not counted)' : 'Downloaded', bytes(m.used.down)),
-      kv('Cycle started', m.cycle_start ? isoDate(m.cycle_start) : '—'),
-      kv('Starts over', m.next_reset ? `${isoDate(m.next_reset)} · ${inDays(daysUntil(m.next_reset))}` : 'Never'),
+      kvItem(m.count_mode === 'down' ? t('Uploaded (not counted)') : t('Uploaded'), bytes(m.used.up)),
+      kvItem(m.count_mode === 'up' ? t('Downloaded (not counted)') : t('Downloaded'), bytes(m.used.down)),
+      kvItem(t('Cycle started'), m.cycle_start ? isoDate(m.cycle_start) : '—'),
+      kvItem(t('Starts over'), m.next_reset ? `${isoDate(m.next_reset)} · ${inDays(daysUntil(m.next_reset))}` : t('Never')),
       ended
-        ? kv('Access ended', isoDate(m.expires_at), 'crit')
-        : kv('Access until', m.expires_at ? isoDate(m.expires_at) : 'No end date', m.expires_at && m.expires_at - now() < 3 * 86400 ? 'warn' : undefined),
-      kv('Devices now', m.ip_limit ? `${m.devices.length} of ${m.ip_limit}` : String(m.devices.length), m.ip_limit && m.devices.length > m.ip_limit ? 'warn' : undefined),
-      kv('In total', bytes(m.total.up + m.total.down)),
+        ? kvItem(t('Access ended'), isoDate(m.expires_at), 'crit')
+        : kvItem(t('Access until'), m.expires_at ? isoDate(m.expires_at) : t('No end date'), m.expires_at && m.expires_at - now() < 3 * 86400 ? 'warn' : undefined),
+      kvItem(t('Devices now'), m.ip_limit ? t('{used} of {limit}', { used: m.devices.length, limit: m.ip_limit }) : String(m.devices.length), m.ip_limit && m.devices.length > m.ip_limit ? 'warn' : undefined),
+      kvItem(t('In total'), bytes(m.total.up + m.total.down)),
     ),
   )
-  setText($('#cycleMeta'), m.next_reset ? `starts over ${inDays(daysUntil(m.next_reset))}` : '')
+  setText($('#cycleMeta'), m.next_reset ? t('starts over {when}', { when: inDays(daysUntil(m.next_reset)) }) : '')
 
   renderLink(m)
   renderMyServers(m)
   renderMyDays(m)
   renderDevices(m)
   void loadRegistered()
-  void loadForwards({ toast, copy: (t, done) => void copyText(t, done) }) // port forwarding (forwards.ts)
+  void loadForwards({ toast, copy: (txt, done) => void copyText(txt, done) }) // port forwarding (forwards.ts)
 }
 
 // ---------------------------------------------------------------- the user's registered addresses
@@ -1846,7 +1913,7 @@ async function loadRegistered() {
       setText($('#meReg small.reg-msg') || msg, ok(r))
     } catch (e) {
       regBusy = false
-      setText(msg, e instanceof Error ? e.message : 'Something went wrong - try again')
+      setText(msg, e instanceof Error ? e.message : t('Something went wrong - try again'))
     }
   }
   msg.classList.add('reg-msg')
@@ -1854,7 +1921,10 @@ async function loadRegistered() {
     h(
       'p.muted',
       { style: { marginTop: '0' } },
-      `${v.servers.join(', ')} ${v.servers.length === 1 ? 'lets' : 'let'} in only the addresses you register here. Register the network you are on - or let your app do it by itself when the network changes. Up to ${v.limit}: a new one replaces the one seen longest ago.`,
+      t('{servers} let in only the addresses you register here. Register the network you are on - or let your app do it by itself when the network changes. Up to {limit}: a new one replaces the one seen longest ago.', {
+        servers: v.servers.join(', '),
+        limit: v.limit,
+      }),
     ),
   )
   const has = v.ips.some((r) => r.addr === v.you || (r.addr.includes('/') && v.you.includes(':') && v.you.startsWith(r.addr.split('::')[0])))
@@ -1864,40 +1934,51 @@ async function loadRegistered() {
       { style: { display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' } },
       h(
         'button.btn',
-        { type: 'button', disabled: has, onclick: () => act('/api/portal/ips', {}, (r) => (r.added ? `${r.addr} registered${r.removed ? ` - ${r.removed} made way` : ''}` : `${r.addr} is registered`)) },
+        {
+          type: 'button',
+          disabled: has,
+          onclick: () =>
+            act('/api/portal/ips', {}, (r) =>
+              r.added
+                ? r.removed
+                  ? t('{addr} registered - {removed} made way', { addr: r.addr || '', removed: r.removed })
+                  : t('{addr} registered', { addr: r.addr || '' })
+                : t('{addr} is registered', { addr: r.addr || '' }),
+            ),
+        },
         icon('plus', 'sm'),
-        has ? 'This address is registered' : 'Add my current address',
+        has ? t('This address is registered') : t('Add my current address'),
       ),
-      h('small.muted', `You are on ${v.you}`),
+      h('small.muted', t('You are on {ip}', { ip: v.you })),
     ),
   )
   const list = h('div.mini-list', { style: { marginTop: '10px' } })
-  if (!v.ips.length) list.append(h('div.empty', 'None registered yet'))
+  if (!v.ips.length) list.append(h('div.empty', t('None registered yet')))
   for (const r of v.ips) {
     list.append(
       h(
         'div.mini-row',
-        h('div', h('b.mono', r.addr), h('small', `${r.via === 'app' ? 'by your app' : r.via === 'panel' ? 'by the panel' : 'from this page'} · seen ${ago(r.seen)}`)),
-        h('button.btn.sm', { type: 'button', 'aria-label': `Remove ${r.addr}`, onclick: () => act('/api/portal/ips/remove', { addr: r.addr }, () => `${r.addr} removed`) }, icon('close', 'sm'), 'Remove'),
+        h('div', h('b.mono', r.addr), h('small', `${r.via === 'app' ? t('by your app') : r.via === 'panel' ? t('by the panel') : t('from this page')} · ${t('seen {ago}', { ago: ago(r.seen) })}`)),
+        h('button.btn.sm', { type: 'button', 'aria-label': t('Remove {addr}', { addr: r.addr }), onclick: () => act('/api/portal/ips/remove', { addr: r.addr }, () => t('{addr} removed', { addr: r.addr })) }, icon('close', 'sm'), t('Remove')),
       ),
     )
   }
   host.append(list)
   // the apps: one tap installs the plugin or module; it reaches the panel DIRECT, never through a proxy
   host.append(
-    h('h4', { style: { margin: '14px 0 6px' } }, 'Let your app do it'),
+    h('h4', { style: { margin: '14px 0 6px' } }, t('Let your app do it')),
     h(
       'div',
       { style: { display: 'flex', gap: '8px', flexWrap: 'wrap' } },
-      h('a.btn.sm', { href: safeHref('loon://import?plugin=' + encodeURIComponent(v.loon)) }, 'Add to Loon'),
-      h('a.btn.sm', { href: safeHref('surge:///install-module?url=' + encodeURIComponent(v.surge)) }, 'Add to Surge'),
-      h('a.btn.sm', { href: safeHref('shadowrocket://install?module=' + encodeURIComponent(v.surge)) }, 'Add to Shadowrocket'),
-      h('button.btn.sm', { type: 'button', onclick: () => copyText(v.loon, 'Loon plugin link copied') }, icon('copy', 'sm'), 'Copy the Loon plugin link'),
+      h('a.btn.sm', { href: safeHref('loon://import?plugin=' + encodeURIComponent(v.loon)) }, t('Add to Loon')),
+      h('a.btn.sm', { href: safeHref('surge:///install-module?url=' + encodeURIComponent(v.surge)) }, t('Add to Surge')),
+      h('a.btn.sm', { href: safeHref('shadowrocket://install?module=' + encodeURIComponent(v.surge)) }, t('Add to Shadowrocket')),
+      h('button.btn.sm', { type: 'button', onclick: () => copyText(v.loon, t('Loon plugin link copied')) }, icon('copy', 'sm'), t('Copy the Loon plugin link')),
     ),
     h(
       'small.muted',
       { style: { display: 'block', marginTop: '6px' } },
-      'It registers your address whenever your network changes, and every 30 minutes - straight to this site, not through a server. The link holds your personal key: keep it to yourself. ',
+      t('It registers your address whenever your network changes, and every 30 minutes - straight to this site, not through a server. The link holds your personal key: keep it to yourself.'),
     ),
     h(
       'button.btn.sm',
@@ -1905,10 +1986,10 @@ async function loadRegistered() {
         type: 'button',
         style: { marginTop: '6px' },
         onclick: () => {
-          if (confirm('Make a new key? Apps with the old one stop registering until you add the plugin or module again.')) void act('/api/portal/ips/key', {}, () => 'New key made - add the plugin or module again')
+          if (confirm(t('Make a new key? Apps with the old one stop registering until you add the plugin or module again.'))) void act('/api/portal/ips/key', {}, () => t('New key made - add the plugin or module again'))
         },
       },
-      'New key',
+      t('New key'),
     ),
     msg,
   )
@@ -1916,10 +1997,10 @@ async function loadRegistered() {
 
 function renderLink(m: PortalMe) {
   const host = $('#meLink')
-  const key = [m.link, ...(m.wireguard || []).map((w) => w.url + ' ' + w.name)].join('|')
+  const key = [currentLang(), m.link, ...(m.wireguard || []).map((w) => w.url + ' ' + w.name)].join('|')
   if (host.dataset.link === key && host.children.length) return
   host.dataset.link = key
-  const input = h('input.link-in', { value: m.link, readonly: true, 'aria-label': 'Your subscription link', spellcheck: 'false' }) as HTMLInputElement
+  const input = h('input.link-in', { value: m.link, readonly: true, 'aria-label': t('Your subscription link'), spellcheck: 'false' }) as HTMLInputElement
   input.addEventListener('focus', () => input.select())
   const apps = h('div.apps')
   for (const c of m.clients || []) {
@@ -1929,8 +2010,8 @@ function renderLink(m: PortalMe) {
         'div.app',
         h('div.app-n', h('b', c.name), h('small', c.platform)),
         imp
-          ? h('a.btn.sm', { href: imp, rel: 'noopener' }, 'Add to app')
-          : h('button.btn.sm', { type: 'button', onclick: () => copyText(c.link, `Link for ${c.name} copied - paste it in the app`) }, icon('copy', 'sm'), 'Copy'),
+          ? h('a.btn.sm', { href: imp, rel: 'noopener' }, t('Add to app'))
+          : h('button.btn.sm', { type: 'button', onclick: () => copyText(c.link, t('Link for {name} copied - paste it in the app', { name: c.name })) }, icon('copy', 'sm'), t('Copy')),
       ),
     )
   }
@@ -1938,12 +2019,12 @@ function renderLink(m: PortalMe) {
     h(
       'div.link-row',
       input,
-      h('button.btn', { type: 'button', onclick: () => copyText(m.link, 'Link copied') }, icon('copy', 'sm'), 'Copy'),
-      h('button.btn', { type: 'button', 'aria-expanded': 'false', onclick: (e: Event) => toggleQR(e.currentTarget as HTMLElement, m.link) }, icon('qr', 'sm'), 'QR code'),
+      h('button.btn', { type: 'button', onclick: () => copyText(m.link, t('Link copied')) }, icon('copy', 'sm'), t('Copy')),
+      h('button.btn', { type: 'button', 'aria-expanded': 'false', onclick: (e: Event) => toggleQR(e.currentTarget as HTMLElement, m.link) }, icon('qr', 'sm'), t('QR code')),
     ),
-    h('div.qr-inline.hidden', { id: 'qrInline' }, h('div.qr-box', { id: 'qrBox' }), h('p', "Open your app's “add subscription” or “scan” screen and point it here.")),
-    h('p.hint-p', 'Add this link in your app as a subscription; the app keeps your servers up to date. Keep it private - anyone with the link can use your data.'),
-    h('div.sub-h', 'Add to your app'),
+    h('div.qr-inline.hidden', { id: 'qrInline' }, h('div.qr-box', { id: 'qrBox' }), h('p', t("Open your app's “add subscription” or “scan” screen and point it here."))),
+    h('p.hint-p', t('Add this link in your app as a subscription; the app keeps your servers up to date. Keep it private - anyone with the link can use your data.')),
+    h('div.sub-h', t('Add to your app')),
     apps,
   )
   const wg = wireguardBlock(m)
@@ -1955,30 +2036,30 @@ function wireguardBlock(m: PortalMe): Element | null {
   const list = m.wireguard || []
   if (!list.length) return null
   const rows = list.map((w) => {
-    const qr = h('div.qr-inline.hidden', h('div.qr-box'), h('p', 'In the WireGuard app: add a tunnel, then scan from QR code.'))
+    const qr = h('div.qr-inline.hidden', h('div.qr-box'), h('p', t('In the WireGuard app: add a tunnel, then scan from QR code.')))
     const href = safeHref(w.url)
     return h(
       'div',
       h(
         'div.app',
-        h('div.app-n', h('b', w.name), h('small', 'WireGuard app')),
+        h('div.app-n', h('b', w.name), h('small', t('WireGuard app'))),
         h(
           'div.app-act',
-          href ? h('a.btn.sm', { href, rel: 'noopener', download: '' }, 'Download') : null,
-          h('button.btn.sm', { type: 'button', 'aria-expanded': 'false', onclick: (e: Event) => toggleQRIn(e.currentTarget as HTMLElement, qr, w.conf, `QR code of ${w.name}`) }, icon('qr', 'sm'), 'QR code'),
+          href ? h('a.btn.sm', { href, rel: 'noopener', download: '' }, t('Download')) : null,
+          h('button.btn.sm', { type: 'button', 'aria-expanded': 'false', onclick: (e: Event) => toggleQRIn(e.currentTarget as HTMLElement, qr, w.conf, t('QR code of {name}', { name: w.name })) }, icon('qr', 'sm'), t('QR code')),
         ),
       ),
       qr,
     )
   })
-  return h('div', h('div.sub-h', 'WireGuard'), h('p.hint-p', 'WireGuard does not use the link: add each tunnel to the WireGuard app with its file or QR code. Keep them private, like the link.'), h('div.apps', rows))
+  return h('div', h('div.sub-h', 'WireGuard'), h('p.hint-p', t('WireGuard does not use the link: add each tunnel to the WireGuard app with its file or QR code. Keep them private, like the link.')), h('div.apps', rows))
 }
 
 function renderMyServers(m: PortalMe) {
   const host = $('#meServers')
-  setText($('#meSrvMeta'), m.servers.length === 1 ? '1 server' : `${m.servers.length} servers`)
+  setText($('#meSrvMeta'), tCount(m.servers.length, '1 server', '{n} servers'))
   if (!m.servers.length) {
-    clear(host).append(h('div.empty', 'No servers yet'))
+    clear(host).append(h('div.empty', t('No servers yet')))
     return
   }
   const rows = m.servers.map((sv) =>
@@ -1987,17 +2068,17 @@ function renderMyServers(m: PortalMe) {
       { 'data-level': sv.former ? 'none' : sv.online ? 'good' : 'crit' },
       h(
         'td.c-name',
-        h('span.dot', { 'aria-hidden': 'true', title: sv.former ? '' : sv.online ? 'Online' : 'Offline' }),
+        h('span.dot', { 'aria-hidden': 'true', title: sv.former ? '' : sv.online ? t('Online') : t('Offline') }),
         h(
           'div',
-          h('b', sv.name),
+          h('b', sv.former && sv.name === 'Removed server' ? t('Removed server') : sv.name),
           h(
             'small',
             sv.former
               ? sv.name === 'Removed server'
-                ? 'removed'
-                : 'no longer in your access'
-              : [placeOf(sv.city, sv.country), sv.online ? null : 'offline'].filter(Boolean).join(' · ') || '—',
+                ? t('removed')
+                : t('no longer in your access')
+              : [placeOf(sv.city, sv.country), sv.online ? null : t('offline')].filter(Boolean).join(' · ') || '—',
           ),
         ),
       ),
@@ -2011,7 +2092,7 @@ function renderMyServers(m: PortalMe) {
   clear(host).append(
     h(
       'table.t-me',
-      h('thead', h('tr', h('th', 'Server'), h('th', 'Protocols'), h('th.r', 'Today'), h('th.r', 'This cycle'), h('th.r', '30 days'), h('th.r', 'Devices now'))),
+      h('thead', h('tr', h('th', t('Server')), h('th', t('Protocols')), h('th.r', t('Today')), h('th.r', t('This cycle')), h('th.r', t('30 days')), h('th.r', t('Devices now')))),
       h('tbody', rows),
     ),
   )
@@ -2019,17 +2100,17 @@ function renderMyServers(m: PortalMe) {
   const protos = m.protocols || []
   if (protos.length) {
     host.append(
-      h('div.sub-h', 'By protocol'),
+      h('div.sub-h', t('By protocol')),
       h(
         'table.t-me.t-proto',
-        h('thead', h('tr', h('th', 'Protocol'), h('th.r', 'This cycle'), h('th.r', 'All time'))),
+        h('thead', h('tr', h('th', t('Protocol')), h('th.r', t('This cycle')), h('th.r', t('All time')))),
         h(
           'tbody',
           protos.map((x) =>
             h(
               'tr',
               { 'data-level': 'none' },
-              h('td.c-name', h('div', h('b', x.name), h('small', x.removed ? `${x.server} · removed` : x.server))),
+              h('td.c-name', h('div', h('b', x.name), h('small', x.removed ? `${x.server} · ${t('removed')}` : x.server))),
               h('td.r', h('div.c-rate', h('span', bytes(x.cycle.up + x.cycle.down)), h('small', `↑ ${bytes(x.cycle.up)} · ↓ ${bytes(x.cycle.down)}`))),
               h('td.r', bytes(x.total.up + x.total.down)),
             ),
@@ -2046,7 +2127,7 @@ const meDaysHidden = new Set<string>()
 function renderMyDays(m: PortalMe) {
   const host = $('#meDays')
   const total = m.days.reduce((a, d) => a + d.up + d.down, 0)
-  setText($('#meDaysMeta'), `${bytes(total)} in total`)
+  setText($('#meDaysMeta'), t('{total} in total', { total: bytes(total) }))
   // one coloured layer per protocol, in the colours of the circles; the rest share a grey one
   const names = new Map((m.protocols || []).map((x) => [String(x.id), `${x.server} · ${x.name}`]))
   const colors = protoColors(m)
@@ -2058,14 +2139,14 @@ function renderMyDays(m: PortalMe) {
   type Layer = { key: string; label: string; color: string; values: number[]; sum: number }
   const layers: Layer[] = top.map((k) => ({
     key: k,
-    label: names.get(k) || 'Removed protocol',
+    label: names.get(k) || t('Removed protocol'),
     color: colors.get(k)!,
     values: m.days.map((d) => (d.protocols || {})[k] || 0),
     sum: sums.get(k) || 0,
   }))
   if (rest.length) {
     const values = m.days.map((d) => rest.reduce((a, k) => a + ((d.protocols || {})[k] || 0), 0))
-    layers.push({ key: '__other', label: `Other protocols (${rest.length})`, color: OTHER_COLOR, values, sum: values.reduce((a, b) => a + b, 0) })
+    layers.push({ key: '__other', label: t('Other protocols ({n})', { n: rest.length }), color: OTHER_COLOR, values, sum: values.reduce((a, b) => a + b, 0) })
   }
   const draw = () => {
     const shown = layers.filter((l) => !meDaysHidden.has(l.label))
@@ -2075,7 +2156,7 @@ function renderMyDays(m: PortalMe) {
       values,
       stacks: layers.length ? shown.map((l) => ({ color: l.color, values: l.values })) : undefined,
       animate: meDaysFirst,
-      label: 'Your traffic per day, last 30 days',
+      label: t('Your traffic per day, last 30 days'),
       breakdown: (i) =>
         shown
           .filter((l) => l.values[i] > 0)
@@ -2093,7 +2174,7 @@ function renderMyDays(m: PortalMe) {
   clear(keys)
   if (layers.length > 1) {
     for (const l of layers) {
-      const b = h('button.bar-key', { type: 'button', 'aria-pressed': String(!meDaysHidden.has(l.label)), title: 'Hide or show it' },
+      const b = h('button.bar-key', { type: 'button', 'aria-pressed': String(!meDaysHidden.has(l.label)), title: t('Hide or show it') },
         h('i', { style: { background: l.color } }), h('span', l.label), h('b', bytes(l.sum))) as HTMLButtonElement
       b.classList.toggle('off', meDaysHidden.has(l.label))
       b.addEventListener('click', () => {
@@ -2113,12 +2194,12 @@ function renderMyDays(m: PortalMe) {
 // account alone (POST /api/portal/ip-limit). Devices beyond it are turned away until one goes offline.
 function ownLimit(m: PortalMe): HTMLElement {
   const max = Math.max(1, m.self_ip_max || 30)
-  const sel = h('select.input', { 'aria-label': 'The most devices that may use your account at once' }) as HTMLSelectElement
-  sel.append(h('option', { value: '0', text: 'No limit of my own' }))
-  for (let n = 1; n <= max; n++) sel.append(h('option', { value: String(n), text: n === 1 ? '1 device' : `${n} devices` }))
+  const sel = h('select.input', { 'aria-label': t('The most devices that may use your account at once') }) as HTMLSelectElement
+  sel.append(h('option', { value: '0', text: t('No limit of my own') }))
+  for (let n = 1; n <= max; n++) sel.append(h('option', { value: String(n), text: tCount(n, '1 device', '{n} devices') }))
   sel.value = String(m.self_ip_limit || 0)
   const msg = h('small.muted')
-  const save = h('button.btn.sm', { type: 'button', disabled: true }, 'Save') as HTMLButtonElement
+  const save = h('button.btn.sm', { type: 'button', disabled: true }, t('Save')) as HTMLButtonElement
   sel.addEventListener('change', () => {
     save.disabled = sel.value === String(m.self_ip_limit || 0)
     sel.dataset.dirty = save.disabled ? '' : '1' // the page's refresh leaves a choice not saved yet alone
@@ -2130,21 +2211,26 @@ function ownLimit(m: PortalMe): HTMLElement {
       const r = await api<{ self_ip_limit: number }>('/api/portal/ip-limit', { limit: Number(sel.value) })
       m.self_ip_limit = r.self_ip_limit
       sel.dataset.dirty = ''
-      setText(msg, r.self_ip_limit ? `Saved: more than ${r.self_ip_limit === 1 ? '1 device' : `${r.self_ip_limit} devices`} at once are turned away within a few seconds.` : 'Saved: no limit of your own.')
+      setText(
+        msg,
+        r.self_ip_limit
+          ? t('Saved: more than {devices} at once are turned away within a few seconds.', { devices: tCount(r.self_ip_limit, '1 device', '{n} devices') })
+          : t('Saved: no limit of your own.'),
+      )
     } catch (e) {
-      setText(msg, e instanceof Error ? e.message : 'Something went wrong - try again')
+      setText(msg, e instanceof Error ? e.message : t('Something went wrong - try again'))
       save.disabled = false
     }
   })
   return h(
     'div.own-limit',
     { style: { marginTop: '12px', paddingTop: '10px', borderTop: '1px solid var(--line, rgba(127,127,127,.2))' } },
-    h('div', { style: { display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' } }, h('b', 'Limit my devices'), sel, save),
+    h('div', { style: { display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' } }, h('b', t('Limit my devices')), sel, save),
     h(
       'small.muted',
       { style: { display: 'block', marginTop: '4px' } },
-      'Your own choice, for your account alone: if more devices connect at once, the newest are turned away until one goes offline - in case someone else got your link. ',
-      m.ip_limit ? `Up to ${m.ip_limit}, your plan’s limit.` : '',
+      t('Your own choice, for your account alone: if more devices connect at once, the newest are turned away until one goes offline - in case someone else got your link.'),
+      m.ip_limit ? ` ${t('Up to {n}, your plan’s limit.', { n: m.ip_limit })}` : '',
     ),
     msg,
   )
@@ -2154,10 +2240,10 @@ function renderDevices(m: PortalMe) {
   const host = clear($('#meDevices'))
   const lim = [m.ip_limit, m.self_ip_limit].filter((n) => n > 0)
   const allowed = lim.length ? Math.min(...lim) : 0
-  setText($('#meDevMeta'), allowed ? `${m.devices.length} of ${allowed} allowed` : `${m.devices.length}`)
+  setText($('#meDevMeta'), allowed ? t('{used} of {allowed} allowed', { used: m.devices.length, allowed }) : `${m.devices.length}`)
   const tail = host.parentElement
   tail?.querySelectorAll('.away-list').forEach((el) => el.remove())
-  if (m.away?.length) tail?.append(h('div.away-list', h('small.warn', `Turned away now (over the limit): ${m.away.join(', ')}`)))
+  if (m.away?.length) tail?.append(h('div.away-list', h('small.warn', t('Turned away now (over the limit): {list}', { list: m.away.join(', ') }))))
   const kept = tail?.querySelector<HTMLElement>('.own-limit')
   if (kept?.querySelector<HTMLSelectElement>('select')?.dataset.dirty === '1') tail?.append(kept)
   else {
@@ -2165,7 +2251,7 @@ function renderDevices(m: PortalMe) {
     tail?.append(ownLimit(m))
   }
   if (!m.devices.length) {
-    host.append(h('div.empty', 'None connected right now'))
+    host.append(h('div.empty', t('None connected right now')))
     return
   }
   for (const d of m.devices) {
@@ -2181,7 +2267,7 @@ function renderDevices(m: PortalMe) {
       h(
         'div.mini-row',
         h('div', h('b.mono', d.ip), h('small', [placeOf(d.city, d.country), d.org].filter(Boolean).join(' · ') || '—')),
-        h('div.flow-to', icon('arrow', 'sm'), chips, h('small', `since ${ago(d.since).replace(' ago', '')}`)),
+        h('div.flow-to', icon('arrow', 'sm'), chips, h('small', t('since {dur}', { dur: dur(Math.max(0, now() - d.since)) }))),
       ),
     )
   }
@@ -2189,7 +2275,7 @@ function renderDevices(m: PortalMe) {
 
 // toggleQR shows or hides the QR code of the link, under the link (no pop-up).
 function toggleQR(btn: HTMLElement, text: string) {
-  toggleQRIn(btn, $('#qrInline'), text, 'QR code of your link')
+  toggleQRIn(btn, $('#qrInline'), text, t('QR code of your link'))
 }
 
 // toggleQRIn shows or hides a QR code of text in wrap (its .qr-box).
@@ -2215,7 +2301,7 @@ function toggleQRIn(btn: HTMLElement, wrap: Element, text: string, label: string
       ),
     )
   } catch {
-    box.append(h('p', 'The link is too long for a QR code - copy it instead.'))
+    box.append(h('p', t('The link is too long for a QR code - copy it instead.')))
   }
 }
 
@@ -2229,8 +2315,8 @@ async function copyText(text: string, done: string) {
     if (input && input.value === text) {
       input.focus()
       input.select()
-      toast('Press Ctrl+C or ⌘C to copy')
-    } else toast('Copying is blocked here - select the link and copy it')
+      toast(t('Press Ctrl+C or ⌘C to copy'))
+    } else toast(t('Copying is blocked here - select the link and copy it'))
   }
 }
 
@@ -2299,13 +2385,13 @@ function buildDrawer(sv: StatusServer): Drawer {
   const body = clear($('#dBody'))
   const d: Drawer = { sid: sv.id, charts: [], up: h('span.v'), down: h('span.v'), secs: {}, hist: null, net: null, os: '\u0000' }
   if (show().throughput) {
-    const cv = h('canvas', { role: 'img', 'aria-label': `Throughput of ${sv.name}, last 30 minutes` }) as HTMLCanvasElement
+    const cv = h('canvas', { role: 'img', 'aria-label': t('Throughput of {name}, last 30 minutes', { name: sv.name }) }) as HTMLCanvasElement
     body.append(
       h(
         'section.d-sec',
         { 'data-tab': 'now' },
-        h('h4', 'Throughput now', h('span.aside', 'last 30 minutes')),
-        h('div.dirs', h('div.dir', h('span.k', icon('up', 'sm'), 'Up'), d.up), h('div.dir', h('span.k', icon('down', 'sm'), 'Down'), d.down)),
+        h('h4', t('Throughput now'), h('span.aside', t('last 30 minutes'))),
+        h('div.dirs', h('div.dir', h('span.k', icon('up', 'sm'), t('Up')), d.up), h('div.dir', h('span.k', icon('down', 'sm'), t('Down')), d.down)),
         h('div.d-chart', cv),
       ),
     )
@@ -2353,8 +2439,15 @@ function updateDrawer() {
     if (sv.host) slot.append(osBadge(sv.host.os))
     slot.classList.toggle('hidden', !sv.host)
   }
-  const where = sv.loc ? `${placeOf(sv.city, sv.cc)} (${Math.abs(sv.loc[0]).toFixed(1)}°${sv.loc[0] >= 0 ? 'N' : 'S'} ${Math.abs(sv.loc[1]).toFixed(1)}°${sv.loc[1] >= 0 ? 'E' : 'W'}${sv.approx ? ', approximate' : ''})` : placeOf(sv.city, sv.cc)
-  setText($('#dSub'), [`${sv.online ? 'Online' : 'Offline'}${sv.since ? ' for ' + dur(now() - sv.since) : ''}`, where].filter(Boolean).join(' · '))
+  const where = sv.loc
+    ? `${placeOf(sv.city, sv.cc)} (${Math.abs(sv.loc[0]).toFixed(1)}°${sv.loc[0] >= 0 ? 'N' : 'S'} ${Math.abs(sv.loc[1]).toFixed(1)}°${sv.loc[1] >= 0 ? 'E' : 'W'}${sv.approx ? t(', approximate') : ''})`
+    : placeOf(sv.city, sv.cc)
+  setText(
+    $('#dSub'),
+    [sv.online ? (sv.since ? t('Online for {dur}', { dur: dur(now() - sv.since) }) : t('Online')) : sv.since ? t('Offline for {dur}', { dur: dur(now() - sv.since) }) : t('Offline'), where]
+      .filter(Boolean)
+      .join(' · '),
+  )
   if (sh.throughput) {
     figure(D.up, sv.speed?.up || 0, rsplit)
     figure(D.down, sv.speed?.down || 0, rsplit)
@@ -2364,24 +2457,30 @@ function updateDrawer() {
   const m = mineOf(sv.id)
   clear(R.mine).classList.toggle('hidden', !m)
   if (m) {
-    R.mine.append(h('h4', h('span.lock', icon('user', 'sm'), 'Your use of this server'), h('span.aside', m.devices ? `${m.devices} ${m.devices === 1 ? 'device' : 'devices'} connected now` : 'no device connected now')))
+    R.mine.append(
+      h(
+        'h4',
+        h('span.lock', icon('user', 'sm'), t('Your use of this server')),
+        h('span.aside', m.devices ? tCount(m.devices, '1 device connected now', '{n} devices connected now') : t('no device connected now')),
+      ),
+    )
     R.mine.append(
       h(
         'div.kv-grid',
-        kv('Today', unitB(m.today.up + m.today.down)),
-        kv('This cycle', unitB(m.cycle.up + m.cycle.down)),
-        kv('Last 30 days', unitB(m.days30.up + m.days30.down)),
+        kv(t('Today'), unitB(m.today.up + m.today.down)),
+        kv(t('This cycle'), unitB(m.cycle.up + m.cycle.down)),
+        kv(t('Last 30 days'), unitB(m.days30.up + m.days30.down)),
       ),
     )
-    if (m.protocols.length) R.mine.append(h('div.sub-h', 'Protocols'), h('div', m.protocols.map((x) => h('span.chip', x))))
+    if (m.protocols.length) R.mine.append(h('div.sub-h', t('Protocols')), h('div', m.protocols.map((x) => h('span.chip', x))))
   }
 
   clear(R.addrs).classList.toggle('hidden', !sv.addrs?.length)
-  if (sv.addrs?.length) R.addrs.append(h('h4', 'IP addresses', h('span.aside', 'click one to copy it')), h('div.ips', ipChips(sv.addrs)))
+  if (sv.addrs?.length) R.addrs.append(h('h4', t('IP addresses'), h('span.aside', t('click one to copy it'))), h('div.ips', ipChips(sv.addrs)))
 
   clear(R.res).classList.toggle('hidden', !sh.resources)
   if (sh.resources) {
-    R.res.append(h('h4', 'Resources'))
+    R.res.append(h('h4', t('Resources')))
     if (sv.sys) {
       const y = sv.sys
       const gauge = (ic: string, label: string, pct: number, sev: string, detail: string) =>
@@ -2389,29 +2488,34 @@ function updateDrawer() {
       R.res.append(
         h(
           'div.gauges',
-          gauge('cpu', 'CPU', y.cpu, loadSev(y.cpu), loadOf(sv) || `${y.cores || '?'} cores`),
-          gauge('mem', 'Memory', y.mem, loadSev(y.mem), usedOf(y.mem_used, y.mem_total) || 'in use'),
-          gauge('db', 'Disk', y.disk, diskSev(y.disk), usedOf(y.disk_used, y.disk_total) || 'in use'),
+          gauge('cpu', t('CPU'), y.cpu, loadSev(y.cpu), loadOf(sv) || (y.cores ? tCount(y.cores, '{n} core', '{n} cores') : t('? cores'))),
+          gauge('mem', t('Memory'), y.mem, loadSev(y.mem), usedOf(y.mem_used, y.mem_total) || t('in use')),
+          gauge('db', t('Disk'), y.disk, diskSev(y.disk), usedOf(y.disk_used, y.disk_total) || t('in use')),
         ),
         h(
           'div.kv-grid',
-          kv('Running for', dur(upSecs(y))),
-          kv('Connections', y.tcp != null ? `TCP ${y.tcp} · UDP ${y.udp ?? 0}` : '—'),
-          kv('Swap', y.swap_total ? usedOf(y.swap_used, y.swap_total) : 'none'),
+          kv(t('Running for'), dur(upSecs(y))),
+          kv(t('Connections'), y.tcp != null ? `TCP ${y.tcp} · UDP ${y.udp ?? 0}` : '—'),
+          kv(t('Swap'), y.swap_total ? usedOf(y.swap_used, y.swap_total) : t('none')),
         ),
       )
-    } else R.res.append(h('div.hint', icon('server', 'sm'), sv.online ? 'No resource data yet' : 'Offline, so not reporting'))
+    } else R.res.append(h('div.hint', icon('server', 'sm'), sv.online ? t('No resource data yet') : t('Offline, so not reporting')))
   }
 
   const x = sv.host
   clear(R.host).classList.toggle('hidden', !x)
   if (x) {
     append(R.host, [
-      h('h4', 'System'),
-      h('div.kv-grid', kv('Operating system', h('b.os-line', osBadge(x.os, 'sm', true), h('span', x.os || '—'))), kv('Architecture', x.arch || '—'), kv('Cores', x.cores ? String(x.cores) : '—')),
-      h('div.kv-grid', kv('Runs in', virtName(x.virt) || '—'), kv('Kernel', x.kernel || '—'), kv('Running for', sv.sys ? dur(upSecs(sv.sys)) : '—')),
-      x.cpu ? h('div.kv-grid.one', kv('Processor', x.cpu)) : null,
-      h('div.kv-grid', kv('Memory', unitB(sv.sys?.mem_total || x.mem || 0)), kv('Disk', unitB(sv.sys?.disk_total || x.disk || 0)), kv('Paid until', sv.expires ? `${isoLong(sv.expires)} · ${expiryText(sv)}` : 'not set', expirySev(expiryDays(sv)))),
+      h('h4', t('System')),
+      h('div.kv-grid', kv(t('Operating system'), h('b.os-line', osBadge(x.os, 'sm', true), h('span', x.os || '—'))), kv(t('Architecture'), x.arch || '—'), kv(t('Cores'), x.cores ? String(x.cores) : '—')),
+      h('div.kv-grid', kv(t('Runs in'), virtName(x.virt) || '—'), kv(t('Kernel'), x.kernel || '—'), kv(t('Running for'), sv.sys ? dur(upSecs(sv.sys)) : '—')),
+      x.cpu ? h('div.kv-grid.one', kv(t('Processor'), x.cpu)) : null,
+      h(
+        'div.kv-grid',
+        kv(t('Memory'), unitB(sv.sys?.mem_total || x.mem || 0)),
+        kv(t('Disk'), unitB(sv.sys?.disk_total || x.disk || 0)),
+        kv(t('Paid until'), sv.expires ? `${isoLong(sv.expires)} · ${expiryText(sv)}` : t('not set'), expirySev(expiryDays(sv))),
+      ),
     ])
   }
 
@@ -2427,21 +2531,21 @@ function updateDrawer() {
     big.textContent = bv
     big.append(h('span.unit', bu))
     append(R.bw, [
-      h('h4', 'Monthly bandwidth', h('span.aside', b.reset_day ? `resets on day ${b.reset_day} of each month` : '')),
-      h('div.quota-big', big, h('span.of', `of ${size(b.limit)} · ${pctText(pct)} used`)),
+      h('h4', t('Monthly bandwidth'), h('span.aside', b.reset_day ? t('resets on day {day} of each month', { day: b.reset_day }) : '')),
+      h('div.quota-big', big, h('span.of', t('of {limit} · {pct} used', { limit: size(b.limit), pct: pctText(pct) }))),
       h('div.meter.lg', { cls: severity(pct) }, h('i', { style: { width: clamp(pct, 0, 100) + '%' } })),
       h(
         'div.kv-grid',
-        kv('Left', unitB(Math.max(0, b.limit - b.used))),
-        kv('Next reset', b.next_reset ? `${isoDate(b.next_reset)} · ${inDays(daysUntil(b.next_reset))}` : '—'),
-        kv('Counts', counts[b.mode || 'both'] || 'sent and received'),
+        kv(t('Left'), unitB(Math.max(0, b.limit - b.used))),
+        kv(t('Next reset'), b.next_reset ? `${isoDate(b.next_reset)} · ${inDays(daysUntil(b.next_reset))}` : '—'),
+        kv(t('Counts'), t(counts[b.mode || 'both'] || 'sent and received')),
       ),
-      c ? h('div.kv-grid', kv('Sent', unitB(c.up)), kv('Received', unitB(c.down)), kv('Today', unitB(todayOf(sv) || 0))) : null,
+      c ? h('div.kv-grid', kv(t('Sent'), unitB(c.up)), kv(t('Received'), unitB(c.down)), kv(t('Today'), unitB(todayOf(sv) || 0))) : null,
     ])
   } else if (c) {
     R.bw.append(
-      h('h4', 'Traffic this month', h('span.aside', c.start ? `since ${isoDate(c.start)}` : '')),
-      h('div.kv-grid', kv('Sent', unitB(c.up)), kv('Received', unitB(c.down)), kv('Today', unitB(todayOf(sv) || 0))),
+      h('h4', t('Traffic this month'), h('span.aside', c.start ? t('since {date}', { date: isoDate(c.start) }) : '')),
+      h('div.kv-grid', kv(t('Sent'), unitB(c.up)), kv(t('Received'), unitB(c.down)), kv(t('Today'), unitB(todayOf(sv) || 0))),
     )
   }
 
@@ -2449,24 +2553,29 @@ function updateDrawer() {
   clear(R.traffic).classList.toggle('hidden', !hist)
   if (hist) {
     const host = h('div.bars', { style: { height: '120px' } })
-    R.traffic.append(h('h4', 'Traffic per day', h('span.aside', 'last 30 days, all users')), host)
-    requestAnimationFrame(() => dailyBars(host, { days: S.pub!.days, values: hist, label: `Traffic of ${sv.name} per day`, ticks: 2 }))
+    R.traffic.append(h('h4', t('Traffic per day'), h('span.aside', t('last 30 days, all users'))), host)
+    requestAnimationFrame(() => dailyBars(host, { days: S.pub!.days, values: hist, label: t('Traffic of {name} per day', { name: sv.name }), ticks: 2 }))
   }
 
   const av = sv.availability
-  clear(R.avail).append(h('h4', 'Availability'))
-  R.avail.append(h('div.kv-grid', kv('Last 24 h', availText(av?.h24)), kv('Last 30 days', availText(av?.d30)), kv('Now', sv.online ? 'Online' : 'Offline', sv.online ? undefined : 'warn')))
-  const strip = h('div.strip', { role: 'img', 'aria-label': 'Availability per day, last 30 days' })
+  clear(R.avail).append(h('h4', t('Availability')))
+  R.avail.append(h('div.kv-grid', kv(t('Last 24 h'), availText(av?.h24)), kv(t('Last 30 days'), availText(av?.d30)), kv(t('Now'), sv.online ? t('Online') : t('Offline'), sv.online ? undefined : 'warn')))
+  const strip = h('div.strip', { role: 'img', 'aria-label': t('Availability per day, last 30 days') })
   ;(av?.days || []).forEach((v, i) =>
-    strip.append(h('i', { cls: dayLevel(av?.down?.[i]), title: `${isoMD(S.pub!.days[i])} · ${v == null ? 'no data' : 'up ' + pctText(v, 2) + ' · ' + downText(av?.down?.[i])}` })),
+    strip.append(
+      h('i', {
+        cls: dayLevel(av?.down?.[i]),
+        title: `${isoMD(S.pub!.days[i])} · ${v == null ? t('no data') : `${t('up {pct}', { pct: pctText(v, 2) })} · ${downText(av?.down?.[i])}`}`,
+      }),
+    ),
   )
-  R.avail.append(strip, h('div.strip-foot', h('span', isoMD(S.pub.days[0])), h('span', 'Today')))
+  R.avail.append(strip, h('div.strip-foot', h('span', isoMD(S.pub.days[0])), h('span', t('Today'))))
 
   const evs = feedItems().filter((e) => e.sid === sv.id).slice(0, 12)
   clear(R.events).classList.toggle('hidden', !sh.events)
   if (sh.events) {
-    R.events.append(h('h4', 'Recent events', h('span.aside', evs.length ? String(evs.length) : '')))
-    if (!evs.length) R.events.append(h('div.muted', 'No outages in the last 30 days'))
+    R.events.append(h('h4', t('Recent events'), h('span.aside', evs.length ? String(evs.length) : '')))
+    if (!evs.length) R.events.append(h('div.muted', t('No outages in the last 30 days')))
     evs.forEach((e) => R.events.append(h('div.ev', { cls: e.level }, h('span.e-ic', icon(e.icon)), h('div.e-t', e.title, e.detail ? h('small', e.detail) : null), h('time', `${dayLabel(e.t)} ${hm(e.t)}`))))
   }
 }
@@ -2549,12 +2658,12 @@ function setLoginStep(step: 'password' | 'code') {
   setText(
     $('#loginText'),
     code
-      ? 'Enter the 6-digit code from your authenticator app.'
+      ? t('Enter the 6-digit code from your authenticator app.')
       : S.tg
-        ? `Sign in once to link ${S.tg.name || 'this Telegram account'} - next time this opens by itself.`
-        : 'Sign in with the username and password you were given.',
+        ? t('Sign in once to link {name} - next time this opens by itself.', { name: S.tg.name || t('this Telegram account') })
+        : t('Sign in with the username and password you were given.'),
   )
-  setText($('#loginSubmit span'), code ? 'Verify' : 'Sign in')
+  setText($('#loginSubmit span'), code ? t('Verify') : t('Sign in'))
   $('#loginBack').classList.toggle('hidden', !code)
   if (code) setTimeout(() => ($('input[name=code]') as HTMLInputElement).focus(), 30)
 }
@@ -2572,17 +2681,17 @@ function initAuth() {
       const turnstile = site.turnstile && human ? await human.token() : ''
       if (S.tg) {
         // in the bot's Mini App: signing in links this Telegram account, then its page opens
-        const t = await tgCall<TgSession>('/api/tg/link', 'POST', {
+        const tg = await tgCall<TgSession>('/api/tg/link', 'POST', {
           init_data: S.tg.initData,
           username: String(fd.get('username') || '').trim(),
           password: String(fd.get('password') || ''),
           code: S.loginStep === 'code' ? String(fd.get('code') || '').replace(/\s/g, '') : '',
         })
-        if (t.totp_required) {
+        if (tg.totp_required) {
           setLoginStep('code')
           return
         }
-        location.replace(t.kind === 'admin' ? '/overview' : '/me')
+        location.replace(tg.kind === 'admin' ? '/overview' : '/me')
         return
       }
       const r = await api<LoginResult>('/api/login', {
@@ -2620,7 +2729,7 @@ function initAuth() {
       } finally {
         S.opening = false
       }
-      toast(S.me ? `Signed in as ${S.me.name || S.me.username}` : 'Signed in')
+      toast(S.me ? t('Signed in as {name}', { name: S.me.name || S.me.username }) : t('Signed in'))
     } catch (err) {
       human?.reset()
       if (S.view === 'signin') renderGate(false) // the umbrella back in place; the step stays
@@ -2628,7 +2737,7 @@ function initAuth() {
       const retry = (S.loginStep === 'code' ? $('input[name=code]') : $('input[name=password]')) as HTMLInputElement
       if (S.loginStep === 'code') retry.value = ''
       window.setTimeout(() => retry.focus({ preventScroll: true }), 60)
-      setText($('#loginErr'), err instanceof Error ? err.message : 'Signing in failed')
+      setText($('#loginErr'), err instanceof Error ? err.message : t('Signing in failed'))
       form.classList.remove('shake')
       void form.offsetWidth
       form.classList.add('shake')
@@ -2643,7 +2752,7 @@ function initAuth() {
       await api('/api/portal/logout', {})
     } catch (e) {
       if (!(e instanceof HttpError && e.status === 401)) {
-        toast('Could not sign out - check your connection and try again', true)
+        toast(t('Could not sign out - check your connection and try again'), true)
         return
       }
     }
@@ -2651,7 +2760,7 @@ function initAuth() {
     S.meState = 'none'
     meDaysFirst = true
     clear($('#meLink'))
-    toast('Signed out')
+    toast(t('Signed out'))
     renderAuth()
     go('#/')
   })
@@ -2660,7 +2769,7 @@ function initAuth() {
       await api('/api/logout', {})
     } catch (e) {
       if (!(e instanceof HttpError && e.status === 401)) {
-        toast('Could not sign out - check your connection and try again', true)
+        toast(t('Could not sign out - check your connection and try again'), true)
         return
       }
     }
@@ -2670,7 +2779,7 @@ function initAuth() {
     S.live.clear()
     resetCards()
     closeDrawer(true)
-    toast('Signed out')
+    toast(t('Signed out'))
     await loadStatus() // what visitors see: every server where the status page is public, else the sign-in
     renderAuth()
     go('#/')
@@ -2694,7 +2803,7 @@ function initAuth() {
     const fd = new FormData(pwForm)
     const next = String(fd.get('new') || '')
     if (next !== String(fd.get('again') || '')) {
-      setText($('#pwErr'), 'The new passwords do not match.')
+      setText($('#pwErr'), t('The new passwords do not match.'))
       return
     }
     const btn = $('#pwSubmit') as HTMLButtonElement
@@ -2702,25 +2811,78 @@ function initAuth() {
     try {
       await api('/api/portal/password', { current: String(fd.get('current') || ''), new: next })
       pwShow(false)
-      toast('Password changed')
+      toast(t('Password changed'))
     } catch (err) {
-      setText($('#pwErr'), err instanceof Error ? err.message : 'Could not change the password')
+      setText($('#pwErr'), err instanceof Error ? err.message : t('Could not change the password'))
     } finally {
       btn.disabled = false
     }
   })
 }
 
-// ================================================================ toast, tones, live indicator
+// ================================================================ toast, tones, languages, live indicator
 
 let toastTimer = 0
 function toast(msg: string, warn = false) {
-  const t = $('#toast')
-  clear(t).append(icon(warn ? 'alert' : 'check', 'sm'), msg)
-  t.classList.toggle('warn', warn)
-  t.classList.add('on')
+  const el = $('#toast')
+  clear(el).append(icon(warn ? 'alert' : 'check', 'sm'), msg)
+  el.classList.toggle('warn', warn)
+  el.classList.add('on')
   clearTimeout(toastTimer)
-  toastTimer = window.setTimeout(() => t.classList.remove('on'), 2600)
+  toastTimer = window.setTimeout(() => el.classList.remove('on'), 2600)
+}
+
+function applyStaticI18n() {
+  document.querySelectorAll<HTMLElement>('[data-i18n]').forEach((el) => {
+    const k = el.dataset.i18n
+    if (k) el.textContent = t(k)
+  })
+  document.querySelectorAll<HTMLElement>('[data-i18n-aria]').forEach((el) => {
+    const k = el.dataset.i18nAria
+    if (k) el.setAttribute('aria-label', t(k))
+  })
+  document.querySelectorAll<HTMLElement>('[data-i18n-title]').forEach((el) => {
+    const k = el.dataset.i18nTitle
+    if (k) el.setAttribute('title', t(k))
+  })
+}
+
+function initLangs() {
+  const btn = $('#langBtn')
+  const pop = $('#langPop')
+  const mark = () => $$('button', pop).forEach((b) => b.setAttribute('aria-checked', String(b.dataset.lang === currentLang())))
+  const close = () => {
+    pop.hidden = true
+    btn.setAttribute('aria-expanded', 'false')
+  }
+  const open = () => {
+    mark()
+    pop.hidden = false
+    btn.setAttribute('aria-expanded', 'true')
+    ;($("[aria-checked='true']", pop) || $('button', pop)).focus()
+  }
+  btn.addEventListener('click', (e) => {
+    e.stopPropagation()
+    if (pop.hidden) open()
+    else close()
+  })
+  document.addEventListener('click', (e) => {
+    if (!pop.hidden && !(e.target as Element).closest('#langWrap')) close()
+  })
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && !pop.hidden) {
+      close()
+      btn.focus()
+    }
+  })
+  $$('button', pop).forEach((b) =>
+    b.addEventListener('click', async () => {
+      const lang = normalizeLang(b.dataset.lang)
+      close()
+      if (!lang || lang === currentLang()) return
+      await setLang(lang)
+    }),
+  )
 }
 
 startTimeDial()
@@ -2749,7 +2911,7 @@ function initTones() {
     else close()
   })
   document.addEventListener('click', (e) => {
-    if (!pop.hidden && !(e.target as Element).closest('.pal')) close()
+    if (!pop.hidden && !(e.target as Element).closest('#palWrap')) close()
   })
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && !pop.hidden) {
@@ -2790,7 +2952,7 @@ function initTones() {
 
 function setLive(ok: boolean) {
   $('#live').classList.toggle('stale', !ok)
-  setText($('#liveText'), ok ? 'Live' : 'Reconnecting')
+  setText($('#liveText'), ok ? t('Live') : t('Reconnecting'))
 }
 
 // ================================================================ router
@@ -2903,7 +3065,7 @@ function applyStatus(d: StatusPayload) {
   S.pubState = 'ok'
   showMaintenance(d.maintenance || '')
   setPanelZone(d.timezone)
-  document.title = `${d.title} · Status`
+  document.title = t('{title} · Status', { title: d.title })
   applyShow()
   updateStatus()
   updateRes()
@@ -2927,14 +3089,14 @@ function statusFailed(e: unknown) {
     const was = S.pubState
     S.pub = null
     S.pubState = 'none'
-    if (e.status === 403 && /region/.test(e.message)) setText($('#gateText'), 'The status page is not available in your region.')
+    if (e.status === 403 && /region/.test(e.message)) setText($('#gateText'), t('The status page is not available in your region.'))
     applyShow()
     if (was === 'ok') route()
     return
   }
   if (!S.pub) {
     S.pubState = 'error'
-    setText($('#vTitle'), 'The status cannot be loaded right now - retrying')
+    setText($('#vTitle'), t('The status cannot be loaded right now - retrying'))
   }
 }
 
@@ -3074,11 +3236,11 @@ function startHuman() {
   const note = $('#humanNote')
   startCheck($('#humanCheck'), site.turnstile, (st, why) => {
     note.classList.toggle('hidden', st !== 'checking' && st !== 'needs-you')
-    setText(note, st === 'needs-you' ? 'Please confirm you are a person above.' : 'Checking that you are a person…')
+    setText(note, st === 'needs-you' ? t('Please confirm you are a person above.') : t('Checking that you are a person…'))
     if (why) setText($('#loginErr'), why)
   })
     .then((c) => (human = c))
-    .catch((e) => setText($('#loginErr'), e instanceof Error ? e.message : 'The check that you are a person could not start - reload the page'))
+    .catch((e) => setText($('#loginErr'), e instanceof Error ? e.message : t('The check that you are a person could not start - reload the page')))
 }
 
 // showMaintenance puts the maintenance notice at the top of the page and on the sign-in.
@@ -3089,7 +3251,7 @@ function showMaintenance(msg: string) {
   b.classList.toggle('hidden', !msg)
   if (msg) setText($('#gateText'), msg)
 }
-const gateNote = document.getElementById('gateText')?.textContent || ''
+const GATE_DEFAULT_NOTE = 'You will see the data you have left, the devices connected now and your link.'
 
 // renderGate is the visitor's page: the mark assembling, the name, and the way in.
 function renderGate(focus = true) {
@@ -3101,12 +3263,12 @@ function renderGate(focus = true) {
   $('#gateBack').classList.toggle('hidden', !S.pub)
   $('#loginForm').classList.toggle('hidden', away)
   if (away) {
-    setText($('#gateText'), 'The panel cannot be reached right now - this page tries again by itself.')
+    setText($('#gateText'), t('The panel cannot be reached right now - this page tries again by itself.'))
     retryLater()
     return
   }
-  if ($('#gateText').textContent?.startsWith('The panel cannot be reached')) setText($('#gateText'), gateNote)
-  if (S.tg) setLoginStep(S.loginStep) // in the bot's Mini App: this sign-in links the Telegram account (tg.ts)
+  if (!site.maintenance) setText($('#gateText'), t(GATE_DEFAULT_NOTE))
+  setLoginStep(S.loginStep)
   // with a mouse and keyboard the cursor waits in the form; on phones the keyboard stays down
   if (focus && matchMedia('(pointer: fine)').matches) focusLogin()
 }
@@ -3153,15 +3315,55 @@ async function startTelegram(): Promise<boolean> {
     }
     S.tg = { initData: tg.initData, name: r.name }
   } catch (e) {
-    window.setTimeout(() => toast(e instanceof Error ? e.message : 'Telegram could not be checked', true), 800)
+    window.setTimeout(() => toast(e instanceof Error ? e.message : t('Telegram could not be checked'), true), 800)
   }
   return true
 }
 
+function refreshAllLang() {
+  applyStaticI18n()
+  updateClock()
+  if (S.pub) document.title = t('{title} · Status', { title: S.pub.title })
+  else if (site.title) document.title = site.title
+  if ($('#live')?.classList.contains('stale') || $('#liveText')?.textContent === 'Live' || $('#liveText')?.textContent === t('Live')) {
+    setLive(!$('#live').classList.contains('stale'))
+  }
+  renderAuth()
+  if (S.pub) {
+    updateStatus()
+    updateRes()
+    updateEventsMini()
+    updateKpis()
+    updateTable()
+    updateQuota()
+    updateFlowStats()
+    if (S.flow === '30d') drawFlowBars(false)
+    updateGlobe()
+  }
+  if (S.me) {
+    updateMine()
+    if (S.view === 'me') updateMe()
+    void tgPanel?.reload()
+  }
+  if (S.view === 'servers') updateCards()
+  if (S.view === 'events') updateEventsPage()
+  if (S.view === 'signin') renderGate(false)
+  if (D) {
+    const sid = D.sid
+    closeDrawer(true)
+    openDrawer(sid)
+  }
+  refreshStrandingLang()
+}
+
 async function init() {
+  await loadLang()
+  applyStaticI18n()
   if (!(await startTelegram())) return
   readColors()
+  initLangs()
   initTones()
+  onLangChange(refreshAllLang)
   initClock()
   initReveal()
   initGlobe()
@@ -3170,8 +3372,8 @@ async function init() {
   initDrawer()
   initAuth()
   // a display, not a document: copying is off outside form fields and the user's own page
-  for (const t of ['copy', 'cut']) {
-    document.addEventListener(t, (e) => {
+  for (const evName of ['copy', 'cut']) {
+    document.addEventListener(evName, (e) => {
       const el = e.target as Element
       if (!(el.closest && el.closest('input, textarea, #v-me, dialog'))) e.preventDefault()
     })

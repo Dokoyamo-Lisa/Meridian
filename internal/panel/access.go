@@ -384,7 +384,8 @@ func (p *Panel) siteGate(next http.Handler) http.Handler {
 			w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'")
 			w.WriteHeader(http.StatusForbidden)
 			set := p.settings()
-			fmt.Fprintf(w, deniedPage, lookCSS(set.DefaultTone), html.EscapeString(set.SiteTitle))
+			lang := pickRequestLang(r, set.DefaultLang)
+			fmt.Fprint(w, renderDeniedPage(lang, string(lookCSS(set.DefaultTone)), html.EscapeString(set.SiteTitle)))
 			return
 		}
 		next.ServeHTTP(w, r)
@@ -406,6 +407,26 @@ body{margin:0;min-height:100vh;display:grid;place-items:center;background:var(--
 font:15px/1.6 -apple-system,system-ui,sans-serif}main{padding:24px;text-align:center}h1{margin:0 0 6px;font:var(--display-style) 400 22px/1.3 var(--display);
 color:var(--ink)}p{margin:0}</style><main><h1>%s</h1>
 <p>This site is not available in your region.</p></main></html>`
+
+func renderDeniedPage(lang, css, escapedTitle string) string {
+	if lang != "zh-Hans" && lang != "zh-Hant" {
+		return fmt.Sprintf(deniedPage, css, escapedTitle)
+	}
+	title, body := "无法访问", "此站点在您所在的地区不可用。"
+	font := `-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans CJK SC",system-ui,sans-serif`
+	display := `"Iowan Old Style","Palatino Linotype",Palatino,Georgia,楷体,楷体_gb2312,"Kaiti SC",STKaiti,KaiTi,"Songti SC",serif`
+	if lang == "zh-Hant" {
+		title, body = "無法存取", "此站點在您所在的地區無法使用。"
+		font = `-apple-system,BlinkMacSystemFont,"PingFang TC","PingFang HK","Microsoft JhengHei","Noto Sans CJK TC",system-ui,sans-serif`
+		display = `"Iowan Old Style","Palatino Linotype",Palatino,Georgia,"Kaiti TC",STKaiti,"AR PL UKai TW","Songti TC",DFKai-SB,serif`
+	}
+	return fmt.Sprintf(`<!doctype html><html lang="%s"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex"><title>%s</title><style>%s
+body{margin:0;min-height:100vh;display:grid;place-items:center;background:var(--page) fixed;background-image:var(--glow);color:var(--ink3);
+font:15px/1.7 %s;line-break:strict}main{padding:24px;text-align:center}h1{margin:0 0 8px;font:normal 500 22px/1.35 %s;
+color:var(--ink)}p{margin:0}</style><main><h1>%s</h1>
+<p>%s</p></main></html>`, lang, title, css, font, display, escapedTitle, body)
+}
 
 func (p *Panel) noteDenial(ip, cc, path string) {
 	p.acc.dmu.Lock()

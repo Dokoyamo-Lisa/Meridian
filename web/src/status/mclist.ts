@@ -1,6 +1,7 @@
 // The Minecraft look's overview: the fleet as the game lists its multiplayer servers. Each server is one
 // entry - a block for its state, its name, a line about where it is, a line of its load in the colours of
 // a server message, and bars of signal on the right. Everything here is what the servers table shows.
+import { t } from '../i18n.ts'
 import { clear, h, setText } from './dom'
 import { pctText, placeOf, rate } from './fmt'
 import { load, signal } from './mcsignal'
@@ -40,15 +41,15 @@ export function renderMcList(host: HTMLElement, servers: StatusServer[], level: 
     setText(r.place, [placeOf(sv.city, sv.cc) || '—', sv.addrs?.[0]].filter(Boolean).join(' · '))
     clear(r.sys)
     if (sv.online && sv.sys) {
-      for (const [label, v] of [['CPU', sv.sys.cpu], ['RAM', sv.sys.mem], ['Disk', sv.sys.disk]] as [string, number][]) {
+      for (const [label, v] of [[t('CPU'), sv.sys.cpu], [t('RAM'), sv.sys.mem], [t('Disk'), sv.sys.disk]] as [string, number][]) {
         r.sys.append(h('span', label + ' '), h('b', { cls: load(v) }, pctText(v, 0)), ' ')
       }
     } else if (!sv.online) {
-      r.sys.append(h('b.crit', "Can't connect to server"))
+      r.sys.append(h('b.crit', t("Can't connect to server")))
     }
     setText(r.rate, sv.online ? `↑ ${rate(sv.speed?.up || 0)}  ↓ ${rate(sv.speed?.down || 0)}` : '')
     const lit = signal(sv.online, sv.availability?.h24)
-    r.bars.title = sv.online ? `Available ${pctText(sv.availability?.h24, 2)} of the last 24 hours` : 'Offline'
+    r.bars.title = sv.online ? t('Available {pct} of the last 24 hours', { pct: pctText(sv.availability?.h24, 2) }) : t('Offline')
     r.bars.dataset.n = String(lit)
     Array.from(r.bars.children).forEach((b, k) => b.classList.toggle('on', k < lit))
   })

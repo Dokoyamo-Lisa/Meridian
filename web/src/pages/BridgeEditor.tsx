@@ -7,6 +7,7 @@
 // nothing passes to any more, and no traffic rule or load balancer uses - is removed after it.
 import { useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { IPChoice, NodeView, Routing, Server, del, flag, get, patch, post } from '../api'
+import { t, tCount } from '../i18n.ts'
 import { Icon } from '../icons'
 import { Modal, ask, errText, toast } from '../ui'
 
@@ -14,13 +15,15 @@ export const XRAY = ['vless', 'vmess', 'trojan', 'shadowsocks', 'socks', 'http']
 export const canExit = (kind: string) => !['wireguard', 'mieru', 'snell', 'anytls', ''].includes(kind)
 export const DIRECT = -1
 
-export const IP_CHOICES: [IPChoice, string][] = [
-  ['', 'Auto'],
-  ['prefer-v4', 'Prefer IPv4'],
-  ['prefer-v6', 'Prefer IPv6'],
-  ['v4', 'IPv4 only'],
-  ['v6', 'IPv6 only'],
-]
+export function ipChoices(): [IPChoice, string][] {
+  return [
+    ['', t('Auto')],
+    ['prefer-v4', t('Prefer IPv4')],
+    ['prefer-v6', t('Prefer IPv6')],
+    ['v4', t('IPv4 only')],
+    ['v6', t('IPv6 only')],
+  ]
+}
 export const ipShort = (c: IPChoice) => ({ '': '', 'prefer-v4': 'v4›v6', 'prefer-v6': 'v6›v4', v4: 'v4', v6: 'v6' })[c || '']
 
 // what a new protocol made for a line starts as; the panel fills in ports, keys and the site
@@ -32,38 +35,40 @@ export const PRESETS: { id: string; title: string; kind: string; settings: Recor
 ]
 
 // templates for a protocol written by hand: the request that makes it (POST /api/servers/{id}/nodes)
-const TEMPLATES: { title: string; text: string; body: Record<string, unknown> }[] = [
-  {
-    title: 'VLESS · REALITY · Vision',
-    text: 'The strongest default between your own servers.',
-    body: { kind: 'vless', port: 0, settings: { transport: 'raw', security: 'reality', flow: 'xtls-rprx-vision', sni: 'www.apple.com', fingerprint: 'chrome' } },
-  },
-  {
-    title: 'VLESS · XHTTP · REALITY',
-    text: 'Looks like ordinary HTTP/2 traffic; good across busy borders.',
-    body: { kind: 'vless', port: 0, settings: { transport: 'xhttp', security: 'reality', xhttp_mode: 'auto', path: '/', sni: 'www.microsoft.com', fingerprint: 'chrome' } },
-  },
-  {
-    title: 'Shadowsocks 2022',
-    text: 'Light and fast for short hops inside one network.',
-    body: { kind: 'shadowsocks', port: 0, settings: { method: '2022-blake3-aes-128-gcm' } },
-  },
-  {
-    title: 'Trojan · TLS (own certificate)',
-    text: 'A plain TLS hop with a certificate the panel makes and pins.',
-    body: { kind: 'trojan', port: 0, settings: { transport: 'raw', security: 'tls', cert_mode: 'self', sni: 'relay.example.com' } },
-  },
-  {
-    title: 'VLESS · gRPC · REALITY, with your own Xray settings',
-    text: 'Any Xray inbound fields go in "code", merged over what the panel makes.',
-    body: {
-      kind: 'vless',
-      port: 0,
-      settings: { transport: 'grpc', security: 'reality', service_name: 'bridge', sni: 'www.apple.com' },
-      code: '{\n  // fields merged into the inbound\n  "sniffing": { "enabled": true, "destOverride": ["http", "tls"] }\n}',
+function templates(): { title: string; text: string; body: Record<string, unknown> }[] {
+  return [
+    {
+      title: 'VLESS · REALITY · Vision',
+      text: t('The strongest default between your own servers.'),
+      body: { kind: 'vless', port: 0, settings: { transport: 'raw', security: 'reality', flow: 'xtls-rprx-vision', sni: 'www.apple.com', fingerprint: 'chrome' } },
     },
-  },
-]
+    {
+      title: 'VLESS · XHTTP · REALITY',
+      text: t('Looks like ordinary HTTP/2 traffic; good across busy borders.'),
+      body: { kind: 'vless', port: 0, settings: { transport: 'xhttp', security: 'reality', xhttp_mode: 'auto', path: '/', sni: 'www.microsoft.com', fingerprint: 'chrome' } },
+    },
+    {
+      title: 'Shadowsocks 2022',
+      text: t('Light and fast for short hops inside one network.'),
+      body: { kind: 'shadowsocks', port: 0, settings: { method: '2022-blake3-aes-128-gcm' } },
+    },
+    {
+      title: t('Trojan · TLS (own certificate)'),
+      text: t('A plain TLS hop with a certificate the panel makes and pins.'),
+      body: { kind: 'trojan', port: 0, settings: { transport: 'raw', security: 'tls', cert_mode: 'self', sni: 'relay.example.com' } },
+    },
+    {
+      title: t('VLESS · gRPC · REALITY, with your own Xray settings'),
+      text: t('Any Xray inbound fields go in "code", merged over what the panel makes.'),
+      body: {
+        kind: 'vless',
+        port: 0,
+        settings: { transport: 'grpc', security: 'reality', service_name: 'bridge', sni: 'www.apple.com' },
+        code: '{\n  // fields merged into the inbound\n  "sniffing": { "enabled": true, "destOverride": ["http", "tls"] }\n}',
+      },
+    },
+  ]
+}
 
 export type Entry = { n: NodeView; s: Server }
 export const nodeTitle = (n: NodeView) => n.name || n.label
@@ -161,7 +166,8 @@ async function tidy(cands: number[]): Promise<string[]> {
   return names
 }
 
-const removedText = (names: string[]) => (names.length ? ` Removed ${names.length} protocol${names.length === 1 ? '' : 's'} made only for it.` : '')
+const removedText = (names: string[]) =>
+  names.length ? ' ' + t('Removed {protocols} made only for it.', { protocols: tCount(names.length, '{n} protocol', '{n} protocols') }) : ''
 
 // ---------------------------------------------------------------- steps on lines (each asks first)
 
@@ -172,31 +178,35 @@ export async function deleteLine(byNode: Map<number, Entry>, st: Entry): Promise
   const made = after.filter((id) => byNode.get(id)?.n.pass_only).length
   let tidyToo = true
   const ok = await ask({
-    title: 'Delete this line?',
+    title: t('Delete this line?'),
     body: (
       <>
         <p style="margin-top:0">
-          <b>{wayText(path)} → sites</b>
-          {bks.length ? `, with ${bks.length} backup${bks.length === 1 ? '' : 's'}` : ''}.
+          <b>{t('{way} → sites', { way: wayText(path) })}</b>
+          {bks.length ? t(', with {backups}', { backups: tCount(bks.length, '{n} backup', '{n} backups') }) : ''}.
         </p>
         <p>
-          {st.s.name} · {nodeTitle(st.n)} stops passing on: its users reach sites from {st.s.name} again. Lines that share servers with this one keep their own way.
+          {t('{node} stops passing on: its users reach sites from {server} again. Lines that share servers with this one keep their own way.', {
+            node: `${st.s.name} · ${nodeTitle(st.n)}`,
+            server: st.s.name,
+          })}
         </p>
         {made > 0 && (
           <label class="check-row">
-            <input type="checkbox" defaultChecked onChange={(e) => (tidyToo = e.currentTarget.checked)} /> Also remove the protocols made only for this line that no other line, rule or load balancer uses
+            <input type="checkbox" defaultChecked onChange={(e) => (tidyToo = e.currentTarget.checked)} />{' '}
+            {t('Also remove the protocols made only for this line that no other line, rule or load balancer uses')}
           </label>
         )}
       </>
     ),
-    confirm: 'Delete the line',
+    confirm: t('Delete the line'),
     danger: true,
   })
   if (!ok) return false
   try {
     await patch(`/api/nodes/${st.n.id}`, { pass_node: 0, pass_backups: [], pass_ip: '' })
     const names = tidyToo ? await tidy(after) : []
-    toast('Line deleted.' + removedText(names))
+    toast(t('Line deleted.') + removedText(names))
   } catch (e) {
     toast(errText(e))
   }
@@ -209,35 +219,43 @@ export async function takeOut(byNode: Map<number, Entry>, x: Entry): Promise<boo
   const next = x.n.pass_node ? byNode.get(x.n.pass_node) : undefined
   if (!tk.length) return deleteLine(byNode, x)
   const ok = await ask({
-    title: `Take ${x.s.name} out?`,
+    title: t('Take {name} out?', { name: x.s.name }),
     body: (
       <>
         <p style="margin-top:0">
-          {tk.map((t) => `${t.s.name} · ${nodeTitle(t.n)}`).join(', ')} {tk.length === 1 ? 'passes' : 'pass'} to {x.s.name} now.{' '}
-          {next ? `Instead, ${tk.length === 1 ? 'it passes' : 'they pass'} straight on to ${next.s.name}.` : `Without it, traffic reaches sites from ${tk.length === 1 ? tk[0].s.name : 'each of them'}.`}
+          {tk.length === 1
+            ? t('{names} passes to {server} now.', { names: tk.map((item) => `${item.s.name} · ${nodeTitle(item.n)}`).join(', '), server: x.s.name })
+            : t('{names} pass to {server} now.', { names: tk.map((item) => `${item.s.name} · ${nodeTitle(item.n)}`).join(', '), server: x.s.name })}{' '}
+          {next
+            ? tk.length === 1
+              ? t('Instead, it passes straight on to {next}.', { next: next.s.name })
+              : t('Instead, they pass straight on to {next}.', { next: next.s.name })
+            : t('Without it, traffic reaches sites from {from}.', { from: tk.length === 1 ? tk[0].s.name : t('each of them') })}
         </p>
         <p class="muted">
           {x.n.pass_only
-            ? `${nodeTitle(x.n)} on ${x.s.name} serves only chains: it is removed once nothing uses it.`
-            : `Users who connect to ${x.s.name} · ${nodeTitle(x.n)} directly keep their way${next ? ` through ${next.s.name}` : ''}: it stays a line of its own.`}
+            ? t('{node} on {server} serves only chains: it is removed once nothing uses it.', { node: nodeTitle(x.n), server: x.s.name })
+            : next
+              ? t('Users who connect to {node} directly keep their way through {next}: it stays a line of its own.', { node: `${x.s.name} · ${nodeTitle(x.n)}`, next: next.s.name })
+              : t('Users who connect to {node} directly keep their way: it stays a line of its own.', { node: `${x.s.name} · ${nodeTitle(x.n)}` })}
         </p>
       </>
     ),
-    confirm: 'Take it out',
+    confirm: t('Take it out'),
     danger: true,
   })
   if (!ok) return false
   try {
-    for (const t of tk) {
-      const isMain = t.n.pass_node === x.n.id
-      const bk = (t.n.pass_backups || []).flatMap((b) => (b === x.n.id ? (next && next.s.id !== t.s.id ? [next.n.id] : []) : [b]))
+    for (const item of tk) {
+      const isMain = item.n.pass_node === x.n.id
+      const bk = (item.n.pass_backups || []).flatMap((b) => (b === x.n.id ? (next && next.s.id !== item.s.id ? [next.n.id] : []) : [b]))
       if (isMain) {
-        if (next && next.s.id !== t.s.id) await patch(`/api/nodes/${t.n.id}`, { pass_node: next.n.id, pass_ext: 0, pass_backups: dedupe(bk.filter((b) => b !== next.n.id)) })
-        else await patch(`/api/nodes/${t.n.id}`, { pass_node: 0, pass_backups: [], pass_ip: '' })
-      } else await patch(`/api/nodes/${t.n.id}`, { pass_backups: dedupe(bk.filter((b) => b !== t.n.pass_node)) })
+        if (next && next.s.id !== item.s.id) await patch(`/api/nodes/${item.n.id}`, { pass_node: next.n.id, pass_ext: 0, pass_backups: dedupe(bk.filter((b) => b !== next.n.id)) })
+        else await patch(`/api/nodes/${item.n.id}`, { pass_node: 0, pass_backups: [], pass_ip: '' })
+      } else await patch(`/api/nodes/${item.n.id}`, { pass_backups: dedupe(bk.filter((b) => b !== item.n.pass_node)) })
     }
     const names = await tidy([x.n.id])
-    toast(`${x.s.name} taken out.` + removedText(names))
+    toast(t('{name} taken out.', { name: x.s.name }) + removedText(names))
   } catch (e) {
     toast(errText(e))
   }
@@ -254,19 +272,23 @@ export async function stopHere(byNode: Map<number, Entry>, x: Entry): Promise<bo
   if (!takersOf(byNode, x.n.id).length) return deleteLine(byNode, x)
   const after = downstream(byNode, [x.n.id]).filter((id) => id !== x.n.id)
   const ok = await ask({
-    title: `Stop passing on at ${x.s.name}?`,
+    title: t('Stop passing on at {name}?', { name: x.s.name }),
     body: (
       <p style="margin-top:0">
-        Traffic that reaches {x.s.name} · {nodeTitle(x.n)} leaves for sites from {x.s.name}, and its backups go. What came after it ({wayText(pathFrom(byNode, x.n.id).slice(1))}) stays for other lines; what only this way used is removed.
+        {t('Traffic that reaches {node} leaves for sites from {server}, and its backups go. What came after it ({after}) stays for other lines; what only this way used is removed.', {
+          node: `${x.s.name} · ${nodeTitle(x.n)}`,
+          server: x.s.name,
+          after: wayText(pathFrom(byNode, x.n.id).slice(1)),
+        })}
       </p>
     ),
-    confirm: 'Stop here',
+    confirm: t('Stop here'),
     danger: true,
   })
   if (!ok) return false
   try {
     await patch(`/api/nodes/${x.n.id}`, { pass_node: 0, pass_backups: [], pass_ip: '' })
-    toast(`${x.s.name} now reaches sites itself.` + removedText(await tidy(after)))
+    toast(t('{name} now reaches sites itself.', { name: x.s.name }) + removedText(await tidy(after)))
   } catch (e) {
     toast(errText(e))
   }
@@ -276,19 +298,22 @@ export async function stopHere(byNode: Map<number, Entry>, x: Entry): Promise<bo
 export async function removeBackup(byNode: Map<number, Entry>, b: BackupRef): Promise<boolean> {
   const way = b.target > 0 ? pathFrom(byNode, b.target) : []
   const ok = await ask({
-    title: `Delete backup ${b.slot + 1} of ${b.from.s.name}?`,
+    title: t('Delete backup {n} of {server}?', { n: b.slot + 1, server: b.from.s.name }),
     body: (
       <p style="margin-top:0">
-        {b.target === DIRECT ? `Leaving directly from ${b.from.s.name}` : `${wayText(way)} → sites`} is no longer used when the main line of {b.from.s.name} · {nodeTitle(b.from.n)} does not answer. The backups after it move up.
+        {t('{what} is no longer used when the main line of {node} does not answer. The backups after it move up.', {
+          what: b.target === DIRECT ? t('Leaving directly from {server}', { server: b.from.s.name }) : t('{way} → sites', { way: wayText(way) }),
+          node: `${b.from.s.name} · ${nodeTitle(b.from.n)}`,
+        })}
       </p>
     ),
-    confirm: 'Delete the backup',
+    confirm: t('Delete the backup'),
     danger: true,
   })
   if (!ok) return false
   try {
     await patch(`/api/nodes/${b.from.n.id}`, { pass_backups: (b.from.n.pass_backups || []).filter((_, i) => i !== b.slot) })
-    toast('Backup deleted.' + removedText(b.target > 0 ? await tidy(downstream(byNode, [b.target])) : []))
+    toast(t('Backup deleted.') + removedText(b.target > 0 ? await tidy(downstream(byNode, [b.target])) : []))
   } catch (e) {
     toast(errText(e))
   }
@@ -302,7 +327,7 @@ export async function moveBackup(b: BackupRef, d: number): Promise<boolean> {
   ;[list[b.slot], list[to]] = [list[to], list[b.slot]]
   try {
     await patch(`/api/nodes/${b.from.n.id}`, { pass_backups: list })
-    toast(`Backup ${to + 1} now`)
+    toast(t('Backup {n} now', { n: to + 1 }))
   } catch (e) {
     toast(errText(e))
   }
@@ -314,19 +339,23 @@ export async function promoteBackup(byNode: Map<number, Entry>, b: BackupRef): P
   if (b.target <= 0) return false
   const main = byNode.get(b.from.n.pass_node)
   const ok = await ask({
-    title: 'Make this backup the main line?',
+    title: t('Make this backup the main line?'),
     body: (
       <p style="margin-top:0">
-        {b.from.s.name} passes to {wayText(pathFrom(byNode, b.target))} first; {main ? `${wayText(pathFrom(byNode, main.n.id))} becomes backup 1` : 'the old main line goes'}. Users stay connected; what they open next takes the new way.
+        {t('{server} passes to {way} first; {old}. Users stay connected; what they open next takes the new way.', {
+          server: b.from.s.name,
+          way: wayText(pathFrom(byNode, b.target)),
+          old: main ? t('{way} becomes backup 1', { way: wayText(pathFrom(byNode, main.n.id)) }) : t('the old main line goes'),
+        })}
       </p>
     ),
-    confirm: 'Make it main',
+    confirm: t('Make it main'),
   })
   if (!ok) return false
   try {
     const rest = (b.from.n.pass_backups || []).filter((_, i) => i !== b.slot)
     await patch(`/api/nodes/${b.from.n.id}`, { pass_node: b.target, pass_ext: 0, pass_backups: dedupe(main ? [main.n.id, ...rest] : rest) })
-    toast('Main line changed')
+    toast(t('Main line changed'))
   } catch (e) {
     toast(errText(e))
   }
@@ -432,8 +461,8 @@ export function RouteEditor(props: { mode: RouteMode; servers: Server[]; byNode:
   const origPath = useMemo(() => {
     if (mode.kind === 'line') return pathFrom(byNode, mode.start).slice(1)
     if (mode.kind === 'backup' && mode.slot != null) {
-      const t = (fixed?.n.pass_backups || [])[mode.slot]
-      return t > 0 ? pathFrom(byNode, t) : []
+      const tgt = (fixed?.n.pass_backups || [])[mode.slot]
+      return tgt > 0 ? pathFrom(byNode, tgt) : []
     }
     return []
   }, [])
@@ -460,10 +489,10 @@ export function RouteEditor(props: { mode: RouteMode; servers: Server[]; byNode:
     return existing(h)?.n.kind || ''
   }
   const pickTitle = (h: Hop) => {
-    if (h.pick.startsWith('new:')) return h.name.trim() || 'New ' + (PRESETS.find((x) => 'new:' + x.id === h.pick)?.title || '')
-    if (h.pick.startsWith('custom:')) return `Written ${String(custom[Number(h.pick.slice(7))]?.kind || '')}`
+    if (h.pick.startsWith('new:')) return h.name.trim() || t('New {title}', { title: PRESETS.find((x) => 'new:' + x.id === h.pick)?.title || '' })
+    if (h.pick.startsWith('custom:')) return t('Written {kind}', { kind: String(custom[Number(h.pick.slice(7))]?.kind || '') })
     const e = existing(h)
-    return e ? `${nodeTitle(e.n)} · ${e.n.port}` : 'a removed protocol'
+    return e ? `${nodeTitle(e.n)} · ${e.n.port}` : t('a removed protocol')
   }
   // a protocol that passes on and is not this route's own: the route ends by following its line
   const follows = (h: Hop | undefined) => {
@@ -474,7 +503,8 @@ export function RouteEditor(props: { mode: RouteMode; servers: Server[]; byNode:
   const tail = follows(last) ? pathFrom(byNode, Number(last.pick)).slice(1) : []
   const onRoute = new Set([...(fixed ? [fixed.s.id] : []), ...hops.map((h) => h.server)])
   const entryPick = mode.kind === 'new'
-  const role = (i: number) => (entryPick && i === 0 ? 'Users connect' : i === hops.length - 1 ? (follows(hops[i]) ? 'Then its line' : 'Reaches sites') : `Hop ${entryPick ? i : i + 1}`)
+  const role = (i: number) =>
+    entryPick && i === 0 ? t('Users connect') : i === hops.length - 1 ? (follows(hops[i]) ? t('Then its line') : t('Reaches sites')) : t('Hop {n}', { n: entryPick ? i : i + 1 })
 
   // the protocols a hop at place i may use on server s
   const usable = (s: Server, i: number, keep?: string) =>
@@ -499,11 +529,11 @@ export function RouteEditor(props: { mode: RouteMode; servers: Server[]; byNode:
   const insert = (server: number, at: number, pick?: string) => {
     setErr('')
     if (onRoute.has(server)) {
-      setErr('A route crosses a server once - it never comes back to one it crossed. Another line may use it again.')
+      setErr(t('A route crosses a server once - it never comes back to one it crossed. Another line may use it again.'))
       return false
     }
     if (at > 0 && at === hops.length && follows(last)) {
-      setErr(`After ${srv(last.server)?.name} the way is its own line's. Put the server before it, or give ${srv(last.server)?.name} another protocol.`)
+      setErr(t("After {server} the way is its own line's. Put the server before it, or give {server} another protocol.", { server: srv(last.server)?.name || '' }))
       return false
     }
     const s = srv(server)
@@ -539,17 +569,17 @@ export function RouteEditor(props: { mode: RouteMode; servers: Server[]; byNode:
   // ---- saving
   const save = async () => {
     setErr('')
-    if (mode.kind === 'new' && hops.length < 2) return setErr('Put two servers or more on the route: where users connect, and where their traffic leaves.')
+    if (mode.kind === 'new' && hops.length < 2) return setErr(t('Put two servers or more on the route: where users connect, and where their traffic leaves.'))
     if (mode.kind === 'new' && !XRAY.includes(kindOf(hops[0])))
-      return setErr('A line starts from an Xray protocol (VLESS, VMess, Trojan, Shadowsocks, SOCKS5 or HTTP): choose one for the first server.')
-    if (mode.kind === 'line' && !hops.length) return setErr(`Put at least one server after ${fixed!.s.name} - or delete the whole line from its menu.`)
-    if (mode.kind === 'backup' && !hops.length) return setErr('Choose at least one server for the backup route.')
+      return setErr(t('A line starts from an Xray protocol (VLESS, VMess, Trojan, Shadowsocks, SOCKS5 or HTTP): choose one for the first server.'))
+    if (mode.kind === 'line' && !hops.length) return setErr(t('Put at least one server after {server} - or delete the whole line from its menu.', { server: fixed!.s.name }))
+    if (mode.kind === 'backup' && !hops.length) return setErr(t('Choose at least one server for the backup route.'))
     const bad = hops.findIndex((h, i) => i < hops.length - 1 && follows(h))
-    if (bad >= 0) return setErr(`${srv(hops[bad].server)?.name} uses a protocol of another line: only the last server can follow another line. Give it another protocol.`)
+    if (bad >= 0) return setErr(t('{server} uses a protocol of another line: only the last server can follow another line. Give it another protocol.', { server: srv(hops[bad].server)?.name || '' }))
     const names = [...(fixed ? [fixed.s.name] : []), ...hops.map((h) => srv(h.server)!.name), ...tail.map((e) => e.s.name)]
     const made = hops.filter((h) => !existing(h))
     const dropped = origPath.filter((e) => !hops.some((h) => h.pick === String(e.n.id)))
-    const shared = origPath.filter((e, i) => takersOf(byNode, e.n.id).some((t) => t.n.id !== (i === 0 ? fixed?.n.id : origPath[i - 1].n.id)))
+    const shared = origPath.filter((e, i) => takersOf(byNode, e.n.id).some((item) => item.n.id !== (i === 0 ? fixed?.n.id : origPath[i - 1].n.id)))
     // names changed on protocols that exist already (new ones are made with theirs)
     const renames: { id: number; name: string; was: string }[] = hops.flatMap((h) => {
       const e = existing(h)
@@ -558,7 +588,7 @@ export function RouteEditor(props: { mode: RouteMode; servers: Server[]; byNode:
     if (mode.kind === 'line' && fixedName.trim() !== (fixed!.n.name || '')) renames.unshift({ id: fixed!.n.id, name: fixedName.trim(), was: nodeTitle(fixed!.n) })
     const firstBackups = mode.kind === 'backup' && !(fixed!.n.pass_backups || []).length
     const haveBackups = mode.kind === 'backup' ? (fixed!.n.pass_backups || []).filter((b) => b !== DIRECT).length : 0
-    const title = mode.kind === 'new' ? 'Lower the bridge?' : mode.kind === 'line' ? 'Change this line?' : mode.slot == null ? 'Add this backup route?' : 'Change this backup route?'
+    const title = mode.kind === 'new' ? t('Lower the bridge?') : mode.kind === 'line' ? t('Change this line?') : mode.slot == null ? t('Add this backup route?') : t('Change this backup route?')
     const ok = await ask({
       title,
       body: (
@@ -567,41 +597,53 @@ export function RouteEditor(props: { mode: RouteMode; servers: Server[]; byNode:
             {names.map((n, i) => (
               <li class={i === 0 && fixed ? 'fixed' : ''}>{n}</li>
             ))}
-            <li class="sites">Sites</li>
+            <li class="sites">{t('Sites')}</li>
           </ol>
           {mode.kind === 'backup' && (
             <p class="muted">
-              Used when {fixed!.s.name}'s main line does not answer{mode.slot == null && haveBackups ? ` and none of the ${haveBackups} backup${haveBackups === 1 ? '' : 's'} it has does` : ''}. Every line is checked each minute.
+              {mode.slot == null && haveBackups
+                ? t("Used when {server}'s main line does not answer and none of the {backups} it has does. Every line is checked each minute.", {
+                    server: fixed!.s.name,
+                    backups: tCount(haveBackups, '{n} backup', '{n} backups'),
+                  })
+                : t("Used when {server}'s main line does not answer. Every line is checked each minute.", { server: fixed!.s.name })}
             </p>
           )}
           {made.length > 0 && (
             <p class="muted">
-              New protocols, made for this route: {made.map((h) => `${srv(h.server)!.name} (${pickTitle(h).replace(/^New /, '')})`).join(', ')}.
+              {t('New protocols, made for this route: {list}.', {
+                list: made
+                  .map((h) => {
+                    const pr = h.pick.startsWith('new:') ? PRESETS.find((x) => 'new:' + x.id === h.pick)?.title || '' : ''
+                    return `${srv(h.server)!.name} (${h.name.trim() || pr || pickTitle(h)})`
+                  })
+                  .join(', '),
+              })}
             </p>
           )}
           {renames.length > 0 && (
             <p class="muted">
-              Renamed: {renames.map((r) => `${r.was} → ${r.name || 'its own label'}`).join(', ')}.{' '}
-              {renames.some((r) => !byNode.get(r.id)?.n.pass_only) ? 'Users see a new name in their apps once their link updates.' : ''}
+              {t('Renamed: {list}.', { list: renames.map((r) => `${r.was} → ${r.name || t('its own label')}`).join(', ') })}{' '}
+              {renames.some((r) => !byNode.get(r.id)?.n.pass_only) ? t('Users see a new name in their apps once their link updates.') : ''}
             </p>
           )}
           {dropped.length > 0 && (
             <p class="muted">
-              No longer on it: {dropped.map((e) => e.s.name).join(', ')}. What was made only for this route is removed; protocols users connect to stay.
+              {t('No longer on it: {servers}. What was made only for this route is removed; protocols users connect to stay.', { servers: dropped.map((e) => e.s.name).join(', ') })}
             </p>
           )}
           {shared.length > 0 && (
             <p class="warn-ink" style="font-size:12.5px">
-              Other lines also pass through {shared.map((e) => e.s.name).join(', ')}: changes after there change them too.
+              {t('Other lines also pass through {servers}: changes after there change them too.', { servers: shared.map((e) => e.s.name).join(', ') })}
             </p>
           )}
-          {firstBackups && <p class="muted">The first backup of a server starts checking after one Xray restart there; it shows as "restart needed" on its page and waits for your click.</p>}
+          {firstBackups && <p class="muted">{t('The first backup of a server starts checking after one Xray restart there; it shows as "restart needed" on its page and waits for your click.')}</p>}
           <p class="muted" style="margin-bottom:0">
-            Users stay connected; what they open next takes the new way.
+            {t('Users stay connected; what they open next takes the new way.')}
           </p>
         </>
       ),
-      confirm: mode.kind === 'new' ? 'Lower the bridge' : 'Apply',
+      confirm: mode.kind === 'new' ? t('Lower the bridge') : t('Apply'),
     })
     if (!ok) return
     setBusy(true)
@@ -654,7 +696,7 @@ export function RouteEditor(props: { mode: RouteMode; servers: Server[]; byNode:
         changed = true
       }
       const gone = await tidy(downstream(byNode, dropped.map((e) => e.n.id)))
-      toast((mode.kind === 'new' ? `Bridge lowered: ${names.join(' → ')}` : mode.kind === 'backup' ? 'Backup route saved' : 'Line changed') + '.' + removedText(gone))
+      toast((mode.kind === 'new' ? t('Bridge lowered: {way}', { way: names.join(' → ') }) : mode.kind === 'backup' ? t('Backup route saved') : t('Line changed')) + '.' + removedText(gone))
       props.onChanged()
       props.onDone?.(chain[0])
       props.onClose()
@@ -667,7 +709,7 @@ export function RouteEditor(props: { mode: RouteMode; servers: Server[]; byNode:
         props.onChanged()
         return
       }
-      toast(`Stopped part way: ${errText(e)} - open the line again to finish it.`)
+      toast(t('Stopped part way: {err} - open the line again to finish it.', { err: errText(e) }))
       props.onChanged()
       props.onClose()
     }
@@ -700,17 +742,23 @@ export function RouteEditor(props: { mode: RouteMode; servers: Server[]; byNode:
     return (
       <div class={'rx-gap' + (cursor === g ? ' cur' : '') + (over === g ? ' over' : '') + (before ? '' : ' first')} {...dropAt(g)}>
         {before && <i class="rx-cable" />}
-        <button type="button" class="rx-ins" onClick={() => setCursor(g)} aria-label={g === hops.length ? 'Add a server at the end' : 'Add a server here'} title={cursor === g ? 'The next server goes here' : 'Put the next server here'}>
+        <button
+          type="button"
+          class="rx-ins"
+          onClick={() => setCursor(g)}
+          aria-label={g === hops.length ? t('Add a server at the end') : t('Add a server here')}
+          title={cursor === g ? t('The next server goes here') : t('Put the next server here')}
+        >
           <Icon name="plus" size="sm" />
         </button>
         {ip && (
-          <select class="rx-ip" value={ip[0]} onChange={(e) => ip[1](e.currentTarget.value as IPChoice)} aria-label="IP version of this hop" title="The IP version this hop travels by">
-            {IP_CHOICES.map(([v, t]) => (
-              <option value={v}>{t}</option>
+          <select class="rx-ip" value={ip[0]} onChange={(e) => ip[1](e.currentTarget.value as IPChoice)} aria-label={t('IP version of this hop')} title={t('The IP version this hop travels by')}>
+            {ipChoices().map(([v, label]) => (
+              <option value={v}>{label}</option>
             ))}
           </select>
         )}
-        {mode.kind === 'backup' && g === 0 && <small class="rx-ipnote">{ipShort(fixed!.n.pass_ip) || 'auto'}</small>}
+        {mode.kind === 'backup' && g === 0 && <small class="rx-ipnote">{ipShort(fixed!.n.pass_ip) || t('auto')}</small>}
       </div>
     )
   }
@@ -719,7 +767,7 @@ export function RouteEditor(props: { mode: RouteMode; servers: Server[]; byNode:
     if (!s) return null
     const e = existing(h)
     const opts = usable(s, i, h.pick)
-    const sharedHere = !!e && owned.has(e.n.id) && takersOf(byNode, e.n.id).some((t) => t.n.id !== (i === 0 ? fixed?.n.id : Number(hops[i - 1]?.pick)))
+    const sharedHere = !!e && owned.has(e.n.id) && takersOf(byNode, e.n.id).some((item) => item.n.id !== (i === 0 ? fixed?.n.id : Number(hops[i - 1]?.pick)))
     return (
       <div
         class={'rx-plate' + (drag?.index === i ? ' lifting' : '') + (justAdded === h.server ? ' fresh' : '') + (follows(h) ? ' follows' : '')}
@@ -741,8 +789,8 @@ export function RouteEditor(props: { mode: RouteMode; servers: Server[]; byNode:
               ev.stopPropagation()
               removeAt(i)
             }}
-            aria-label={`Take ${s.name} off the route`}
-            title="Take it off the route"
+            aria-label={t('Take {name} off the route', { name: s.name })}
+            title={t('Take it off the route')}
           >
             <Icon name="close" size="sm" />
           </button>
@@ -761,46 +809,46 @@ export function RouteEditor(props: { mode: RouteMode; servers: Server[]; byNode:
             else if (/^\d+$/.test(v)) set(i, { pick: v, name: byNode.get(Number(v))?.n.name || '' })
             else set(i, { pick: v, name: existing(h) ? '' : h.name })
           }}
-          aria-label={`Protocol on ${s.name}`}
+          aria-label={t('Protocol on {name}', { name: s.name })}
         >
           {opts.map((n) => (
             <option value={String(n.id)}>
               {nodeTitle(n)} · {n.port}
-              {n.pass_node && !owned.has(n.id) ? ` → its line` : n.pass_only ? ' · chains only' : ''}
+              {n.pass_node && !owned.has(n.id) ? ` → ${t('its line')}` : n.pass_only ? ` · ${t('chains only')}` : ''}
             </option>
           ))}
-          <optgroup label="Make one for this route">
+          <optgroup label={t('Make one for this route')}>
             {PRESETS.filter((pr) => !(entryPick && i === 0) || XRAY.includes(pr.kind)).map((pr) => (
-              <option value={'new:' + pr.id}>New {pr.title}</option>
+              <option value={'new:' + pr.id}>{t('New {title}', { title: pr.title })}</option>
             ))}
             {custom.map((c, k) => (
               <option value={'custom:' + k}>
-                Written: {String(c.kind)} #{k + 1}
+                {t('Written: {kind} #{n}', { kind: String(c.kind), n: k + 1 })}
               </option>
             ))}
-            <option value="write">Write your own…</option>
+            <option value="write">{t('Write your own…')}</option>
           </optgroup>
         </select>
         <input
           class="input sm rx-pname"
           value={h.name}
           maxLength={40}
-          placeholder={e ? e.n.label : entryPick && i === 0 ? 'Name in users\' apps' : 'Name (optional)'}
+          placeholder={e ? e.n.label : entryPick && i === 0 ? t("Name in users' apps") : t('Name (optional)')}
           onClick={(ev) => ev.stopPropagation()}
           onInput={(ev) => set(i, { name: ev.currentTarget.value })}
-          aria-label={`Name of the protocol on ${s.name}`}
-          title={entryPick && i === 0 ? 'Users connect here: their apps show this name' : 'A name to know it by; users do not connect here'}
+          aria-label={t('Name of the protocol on {name}', { name: s.name })}
+          title={entryPick && i === 0 ? t('Users connect here: their apps show this name') : t('A name to know it by; users do not connect here')}
         />
         <div class="rx-tags">
-          {!e && <span class="rx-tag new">new</span>}
-          {e?.n.pass_only && <span class="rx-tag">chains only</span>}
-          {sharedHere && <span class="rx-tag warn">shared with another line</span>}
+          {!e && <span class="rx-tag new">{t('new')}</span>}
+          {e?.n.pass_only && <span class="rx-tag">{t('chains only')}</span>}
+          {sharedHere && <span class="rx-tag warn">{t('shared with another line')}</span>}
           {e && !e.n.pass_only && i < hops.length - 1 && !(entryPick && i === 0) && (
-            <span class="rx-tag warn" title={`Users who connect to ${s.name} · ${nodeTitle(e.n)} take this route on from here too`}>
-              its own users follow
+            <span class="rx-tag warn" title={t('Users who connect to {node} take this route on from here too', { node: `${s.name} · ${nodeTitle(e.n)}` })}>
+              {t('its own users follow')}
             </span>
           )}
-          {s.status !== 'online' && <span class={'rx-tag ' + (s.status === 'offline' ? 'crit' : 'warn')}>{s.status === 'offline' ? 'offline' : 'waiting for its agent'}</span>}
+          {s.status !== 'online' && <span class={'rx-tag ' + (s.status === 'offline' ? 'crit' : 'warn')}>{s.status === 'offline' ? t('offline') : t('waiting for its agent')}</span>}
         </div>
       </div>
     )
@@ -810,12 +858,12 @@ export function RouteEditor(props: { mode: RouteMode; servers: Server[]; byNode:
   const blockedEnd = cursor === hops.length && hops.length > 0 && follows(last)
   const title =
     mode.kind === 'new'
-      ? 'Draw a line'
+      ? t('Draw a line')
       : mode.kind === 'line'
-        ? `Line from ${fixed!.s.name}`
+        ? t('Line from {server}', { server: fixed!.s.name })
         : mode.slot == null
-          ? `New backup for ${fixed!.s.name}`
-          : `Backup ${mode.slot + 1} of ${fixed!.s.name}`
+          ? t('New backup for {server}', { server: fixed!.s.name })
+          : t('Backup {n} of {server}', { n: mode.slot + 1, server: fixed!.s.name })
   return (
     <Modal
       title={
@@ -828,13 +876,13 @@ export function RouteEditor(props: { mode: RouteMode; servers: Server[]; byNode:
       footer={
         <>
           <small class="left muted rx-foot-note">
-            {hops.length ? `${onRoute.size + tail.length} server${onRoute.size + tail.length === 1 ? '' : 's'} on this route` : 'Choose servers on the chart, or drag them onto the route.'}
+            {hops.length ? t('{servers} on this route', { servers: tCount(onRoute.size + tail.length, '{n} server', '{n} servers') }) : t('Choose servers on the chart, or drag them onto the route.')}
           </small>
           <button class="btn ghost" onClick={props.onClose} disabled={busy}>
-            Cancel
+            {t('Cancel')}
           </button>
           <button class="btn primary" onClick={save} disabled={busy}>
-            {busy ? 'Applying…' : mode.kind === 'new' ? 'Lower the bridge' : 'Save'}
+            {busy ? t('Applying…') : mode.kind === 'new' ? t('Lower the bridge') : t('Save')}
           </button>
         </>
       }
@@ -842,13 +890,13 @@ export function RouteEditor(props: { mode: RouteMode; servers: Server[]; byNode:
       <div class="rx-strip-wrap">
         <div class="rx-strip">
           <div class="rx-cap">
-            <span>{mode.kind === 'backup' ? 'When the main line fails' : 'Users connect'}</span>
+            <span>{mode.kind === 'backup' ? t('When the main line fails') : t('Users connect')}</span>
           </div>
           {fixed && (
-            <div class="rx-plate fixed" title={mode.kind === 'line' ? 'Users connect here. To start a line on another server, draw a new one.' : 'The hop this backup is for'}>
+            <div class="rx-plate fixed" title={mode.kind === 'line' ? t('Users connect here. To start a line on another server, draw a new one.') : t('The hop this backup is for')}>
               <div class="rx-plate-top">
                 <span class="rx-step">01</span>
-                <span class="rx-role">{mode.kind === 'line' ? 'Users connect' : 'Backup for'}</span>
+                <span class="rx-role">{mode.kind === 'line' ? t('Users connect') : t('Backup for')}</span>
                 <Icon name="lock" size="sm" />
               </div>
               <b class="rx-name">
@@ -862,13 +910,13 @@ export function RouteEditor(props: { mode: RouteMode; servers: Server[]; byNode:
                   maxLength={40}
                   placeholder={fixed.n.label}
                   onInput={(ev) => setFixedName(ev.currentTarget.value)}
-                  aria-label={`Name of the protocol on ${fixed.s.name}`}
-                  title="Users connect here: their apps show this name"
+                  aria-label={t('Name of the protocol on {name}', { name: fixed.s.name })}
+                  title={t('Users connect here: their apps show this name')}
                 />
               )}
               <small class="rx-fixed-p">
                 {mode.kind === 'line' ? fixed.n.label : nodeTitle(fixed.n)} · {fixed.n.port}
-                {mode.kind === 'backup' && byNode.get(fixed.n.pass_node) ? ` · main to ${byNode.get(fixed.n.pass_node)!.s.name}` : ''}
+                {mode.kind === 'backup' && byNode.get(fixed.n.pass_node) ? ` · ${t('main to {server}', { server: byNode.get(fixed.n.pass_node)!.s.name })}` : ''}
               </small>
             </div>
           )}
@@ -880,7 +928,7 @@ export function RouteEditor(props: { mode: RouteMode; servers: Server[]; byNode:
             </>
           ))}
           {tail.length > 0 && (
-            <div class="rx-tail" title="The rest of the way is that line's own">
+            <div class="rx-tail" title={t("The rest of the way is that line's own")}>
               {tail.map((e) => (
                 <span>
                   {flag(e.s.country)} {e.s.name}
@@ -890,15 +938,15 @@ export function RouteEditor(props: { mode: RouteMode; servers: Server[]; byNode:
           )}
           <div class="rx-sites">
             <Icon name="globe" size="sm" />
-            <b>Sites</b>
+            <b>{t('Sites')}</b>
             {hops.length > 0 && !follows(last) && XRAY.includes(kindOf(last)) ? (
-              <select class="rx-ip" value={outIP} onChange={(e) => setOutIP(e.currentTarget.value as IPChoice)} aria-label="IP version traffic reaches sites with">
-                {IP_CHOICES.map(([v, t]) => (
-                  <option value={v}>{t}</option>
+              <select class="rx-ip" value={outIP} onChange={(e) => setOutIP(e.currentTarget.value as IPChoice)} aria-label={t('IP version traffic reaches sites with')}>
+                {ipChoices().map(([v, label]) => (
+                  <option value={v}>{label}</option>
                 ))}
               </select>
             ) : (
-              <small>{follows(last) ? 'as that line does' : hops.length ? 'as the server does' : ''}</small>
+              <small>{follows(last) ? t('as that line does') : hops.length ? t('as the server does') : ''}</small>
             )}
           </div>
         </div>
@@ -912,23 +960,25 @@ export function RouteEditor(props: { mode: RouteMode; servers: Server[]; byNode:
       <div class="rx-next">
         {blockedEnd ? (
           <span>
-            The route follows another line after {srv(last.server)?.name}. To go on from there, give it a protocol of its own - or put servers before it with a <b>+</b>.
+            {t('The route follows another line after {server}. To go on from there, give it a protocol of its own - or put servers before it with a', { server: srv(last.server)?.name || '' })} <b>+</b>.
           </span>
         ) : justAdded && cursor === hops.length && hops.length > 0 ? (
           <span>
-            <b>{srv(last.server)?.name}</b> added. Traffic {mode.kind === 'new' && hops.length < 2 ? 'starts here - now choose where it goes.' : `reaches sites from there - add another server after it, or ${mode.kind === 'new' ? 'lower the bridge' : 'save'}.`}
+            <b>{srv(last.server)?.name}</b>{' '}
+            {mode.kind === 'new' && hops.length < 2
+              ? t('added. Traffic starts here - now choose where it goes.')
+              : mode.kind === 'new'
+                ? t('added. Traffic reaches sites from there - add another server after it, or lower the bridge.')
+                : t('added. Traffic reaches sites from there - add another server after it, or save.')}
           </span>
         ) : (
           <span>
-            {fromHere ? (
-              <>
-                Choose the server after <b>{fromHere.s.name}</b>
-                {cursor < hops.length ? ` (before ${srv(hops[cursor].server)?.name})` : ''}.
-              </>
-            ) : (
-              'Choose the server users connect to.'
-            )}{' '}
-            A server's protocols open beside the chart.
+            {fromHere
+              ? cursor < hops.length
+                ? t('Choose the server after {after} (before {before}).', { after: fromHere.s.name, before: srv(hops[cursor].server)?.name || '' })
+                : t('Choose the server after {after}.', { after: fromHere.s.name })
+              : t('Choose the server users connect to.')}{' '}
+            {t("A server's protocols open beside the chart.")}
           </span>
         )}
       </div>
@@ -1035,12 +1085,12 @@ function PeerPicker(props: {
     for (const s of props.servers) m.set(s.country || '', (m.get(s.country || '') || 0) + 1)
     return [...m.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
   }, [props.servers])
-  const t = q.trim().toLowerCase()
+  const needle = q.trim().toLowerCase()
   const shown = props.servers.filter(
     (s) =>
       (!cc.length || cc.includes(s.country || '')) &&
       (!hideOff || s.status === 'online' || props.route.has(s.id)) &&
-      (!t || [s.name, s.country, s.city, s.ipv4, s.address].some((x) => (x || '').toLowerCase().includes(t)) || s.nodes.some((n) => nodeTitle(n).toLowerCase().includes(t))),
+      (!needle || [s.name, s.country, s.city, s.ipv4, s.address].some((x) => (x || '').toLowerCase().includes(needle)) || s.nodes.some((n) => nodeTitle(n).toLowerCase().includes(needle))),
   )
 
   // a narrow chart (a small window): smaller plates, so two countries still share a shelf
@@ -1095,31 +1145,36 @@ function PeerPicker(props: {
   const chosen = props.servers.find((s) => s.id === open)
   const step = (id: number) => props.order.indexOf(id) + 1
   const summary = (s: Server) => {
-    if (props.route.has(s.id)) return `on this route, ${ordinal(step(s.id))}`
+    if (props.route.has(s.id)) return t('on this route, {order}', { order: ordinal(step(s.id)) })
     const ok = s.nodes.filter((n) => (props.entryPick ? XRAY.includes(n.kind) && !n.pass_only && !n.pass_node : canExit(n.kind) && (!n.pass_node || props.owned.has(n.id))))
     const lines = s.nodes.filter((n) => n.pass_node || n.pass_ext).length
-    return [ok.length ? `${ok.length} free` : 'a new protocol', lines && !props.entryPick ? `${lines} in lines` : ''].filter(Boolean).join(' · ')
+    return [ok.length ? t('{n} free', { n: ok.length }) : t('a new protocol'), lines && !props.entryPick ? t('{n} in lines', { n: lines }) : ''].filter(Boolean).join(' · ')
   }
 
   return (
     <div class={'pp' + (chosen ? ' with-ports' : '')}>
       <div class="pp-tools">
-        <input class="input sm" value={q} onInput={(e) => setQ(e.currentTarget.value)} placeholder="Find a server, place or protocol" aria-label="Find a server" />
-        <div class="pp-ccs" role="group" aria-label="Countries">
+        <input class="input sm" value={q} onInput={(e) => setQ(e.currentTarget.value)} placeholder={t('Find a server, place or protocol')} aria-label={t('Find a server')} />
+        <div class="pp-ccs" role="group" aria-label={t('Countries')}>
           {countries.length > 1 &&
             countries.map(([c, k]) => (
-              <button type="button" class={cc.includes(c) ? 'on' : ''} onClick={(e) => setCC(cc.includes(c) ? cc.filter((x) => x !== c) : e.shiftKey || e.metaKey ? [...cc, c] : [c])} title={c ? `Only ${c} (shift-click for more)` : 'Servers without a place'}>
+              <button
+                type="button"
+                class={cc.includes(c) ? 'on' : ''}
+                onClick={(e) => setCC(cc.includes(c) ? cc.filter((x) => x !== c) : e.shiftKey || e.metaKey ? [...cc, c] : [c])}
+                title={c ? t('Only {cc} (shift-click for more)', { cc: c }) : t('Servers without a place')}
+              >
                 {c ? `${flag(c)} ${c}` : '··'} <small>{k}</small>
               </button>
             ))}
           {cc.length > 0 && (
             <button type="button" class="clear" onClick={() => setCC([])}>
-              All
+              {t('All')}
             </button>
           )}
         </div>
         <label class="pp-off">
-          <input type="checkbox" checked={hideOff} onChange={(e) => setHideOff(e.currentTarget.checked)} /> Online only
+          <input type="checkbox" checked={hideOff} onChange={(e) => setHideOff(e.currentTarget.checked)} /> {t('Online only')}
         </label>
       </div>
       <div class="pp-body">
@@ -1169,7 +1224,7 @@ function PeerPicker(props: {
             <div class={'pp-from' + (props.from ? '' : ' users')} style={{ top: fromY - 30 + 'px', width: fromW + 'px' }}>
               {props.from ? (
                 <>
-                  <small>{props.entryPick ? 'Users connect' : 'From'}</small>
+                  <small>{props.entryPick ? t('Users connect') : t('From')}</small>
                   <b>
                     {flag(props.from.s.country)} {props.from.s.name}
                   </b>
@@ -1177,9 +1232,9 @@ function PeerPicker(props: {
                 </>
               ) : (
                 <>
-                  <small>Users</small>
-                  <b>Connect to…</b>
-                  <span>the first server</span>
+                  <small>{t('Users')}</small>
+                  <b>{t('Connect to…')}</b>
+                  <span>{t('the first server')}</span>
                 </>
               )}
             </div>
@@ -1203,7 +1258,7 @@ function PeerPicker(props: {
                     onFocus={() => setHover(p.s.id)}
                     onBlur={() => setHover(0)}
                     onClick={() => setOpen(open === p.s.id ? 0 : p.s.id)}
-                    title={taken ? `${p.s.name} is on this route already` : `${p.s.name}: show its protocols`}
+                    title={taken ? t('{name} is on this route already', { name: p.s.name }) : t('{name}: show its protocols', { name: p.s.name })}
                   >
                     <i class="pp-dia" />
                     <b>{p.s.name}</b>
@@ -1213,7 +1268,7 @@ function PeerPicker(props: {
                 )
               }),
             )}
-            {groups.length === 0 && <p class="pp-none">No server matches.</p>}
+            {groups.length === 0 && <p class="pp-none">{t('No server matches.')}</p>}
           </div>
         </div>
         {chosen && (
@@ -1239,7 +1294,14 @@ function PeerPicker(props: {
   )
 }
 
-const ordinal = (n: number) => n + (n % 10 === 1 && n % 100 !== 11 ? 'st' : n % 10 === 2 && n % 100 !== 12 ? 'nd' : n % 10 === 3 && n % 100 !== 13 ? 'rd' : 'th')
+const ordinal = (n: number) =>
+  n % 10 === 1 && n % 100 !== 11
+    ? t('{n}st', { n })
+    : n % 10 === 2 && n % 100 !== 12
+      ? t('{n}nd', { n })
+      : n % 10 === 3 && n % 100 !== 13
+        ? t('{n}rd', { n })
+        : t('{n}th', { n })
 
 // Ports: a server's protocols, as the ports of a router - each says whether this route can take it
 function Ports(props: {
@@ -1258,16 +1320,16 @@ function Ports(props: {
   const { s } = props
   const why = (n: NodeView): string => {
     if (props.entryPick) {
-      if (!XRAY.includes(n.kind)) return 'a line starts from an Xray protocol'
-      if (n.pass_only) return 'serves only chains'
-      if (n.pass_node || n.pass_ext) return 'starts another line already'
+      if (!XRAY.includes(n.kind)) return t('a line starts from an Xray protocol')
+      if (n.pass_only) return t('serves only chains')
+      if (n.pass_node || n.pass_ext) return t('starts another line already')
       return ''
     }
-    if (!canExit(n.kind)) return 'cannot pass traffic on'
-    if (n.id === props.mainOf) return 'the main line'
+    if (!canExit(n.kind)) return t('cannot pass traffic on')
+    if (n.id === props.mainOf) return t('the main line')
     if (props.owned.has(n.id) || (!n.pass_node && !n.pass_ext)) return ''
-    if (!props.atEnd) return 'in another line: only the last server can follow one'
-    if (pathFrom(props.byNode, n.id).slice(1).some((e) => props.route.has(e.s.id))) return 'its line comes back to a server on this route'
+    if (!props.atEnd) return t('in another line: only the last server can follow one')
+    if (pathFrom(props.byNode, n.id).slice(1).some((e) => props.route.has(e.s.id))) return t('its line comes back to a server on this route')
     return ''
   }
   const free = s.nodes.filter((n) => !n.pass_node && !n.pass_ext)
@@ -1280,14 +1342,23 @@ function Ports(props: {
         <span class="pp-port-k">{n.kind}</span>
         <span class="pp-port-t">
           {nodeTitle(n)} <small>:{n.port}</small>
-          <small class="pp-port-s">{no || (way.length ? `then ${wayText(way)} → sites` : n.pass_ext ? `then ${n.pass_name}` : n.pass_only ? 'free · chains only' : 'free · users connect to it too')}</small>
+          <small class="pp-port-s">
+            {no ||
+              (way.length
+                ? t('then {way} → sites', { way: wayText(way) })
+                : n.pass_ext
+                  ? t('then {name}', { name: n.pass_name || '' })
+                  : n.pass_only
+                    ? t('free · chains only')
+                    : t('free · users connect to it too'))}
+          </small>
         </span>
         {!no && <Icon name="plus" size="sm" />}
       </button>
     )
   }
   return (
-    <aside class="pp-ports" aria-label={`Protocols on ${s.name}`}>
+    <aside class="pp-ports" aria-label={t('Protocols on {name}', { name: s.name })}>
       <header>
         <i class={'rx-dia ' + s.status} />
         <div>
@@ -1295,39 +1366,39 @@ function Ports(props: {
             {flag(s.country)} {s.name}
           </b>
           <small>
-            {s.status === 'online' ? 'online' : s.status === 'offline' ? 'offline - the route waits for it' : 'waiting for its agent'}
+            {s.status === 'online' ? t('online') : s.status === 'offline' ? t('offline - the route waits for it') : t('waiting for its agent')}
             {s.ipv4 ? ` · ${s.ipv4}` : ''}
           </small>
         </div>
-        <button type="button" class="icon-btn sm" onClick={props.onClose} aria-label="Close">
+        <button type="button" class="icon-btn sm" onClick={props.onClose} aria-label={t('Close')}>
           <Icon name="close" size="sm" />
         </button>
       </header>
-      {free.length > 0 && <h5>Free protocols</h5>}
+      {free.length > 0 && <h5>{t('Free protocols')}</h5>}
       {free.map(row)}
-      {lined.length > 0 && <h5>{props.entryPick ? 'Already in lines' : props.atEnd ? 'Follow another line' : 'In other lines'}</h5>}
+      {lined.length > 0 && <h5>{props.entryPick ? t('Already in lines') : props.atEnd ? t('Follow another line') : t('In other lines')}</h5>}
       {lined.map(row)}
-      <h5>Make one for this route</h5>
+      <h5>{t('Make one for this route')}</h5>
       <div class="pp-make">
         {PRESETS.filter((pr) => !props.entryPick || XRAY.includes(pr.kind)).map((pr) => (
           <button type="button" class="pp-port mk" onClick={() => props.onPick('new:' + pr.id)}>
-            <span class="pp-port-k">new</span>
+            <span class="pp-port-k">{t('new')}</span>
             <span class="pp-port-t">{pr.title}</span>
             <Icon name="plus" size="sm" />
           </button>
         ))}
         {props.custom.map((c, k) => (
           <button type="button" class="pp-port mk" onClick={() => props.onPick('custom:' + k)}>
-            <span class="pp-port-k">yours</span>
+            <span class="pp-port-k">{t('yours')}</span>
             <span class="pp-port-t">
-              Written {String(c.kind)} #{k + 1}
+              {t('Written {kind} #{n}', { kind: String(c.kind), n: k + 1 })}
             </span>
             <Icon name="plus" size="sm" />
           </button>
         ))}
         <button type="button" class="pp-port mk" onClick={props.onWrite}>
-          <span class="pp-port-k">yours</span>
-          <span class="pp-port-t">Write your own…</span>
+          <span class="pp-port-k">{t('yours')}</span>
+          <span class="pp-port-t">{t('Write your own…')}</span>
           <Icon name="edit" size="sm" />
         </button>
       </div>
@@ -1338,12 +1409,13 @@ function Ports(props: {
 // a protocol written by hand, from a template: the request that makes it, checked by the panel when
 // the route is applied
 export function WriteProtocol(props: { server?: Server; onClose: () => void; onDone: (body: Record<string, unknown>) => void }) {
-  const [text, setText] = useState(JSON.stringify(TEMPLATES[0].body, null, 2))
+  const tpls = templates()
+  const [text, setText] = useState(() => JSON.stringify(tpls[0].body, null, 2))
   const [err, setErr] = useState('')
   const use = () => {
     try {
       const body = JSON.parse(text) as Record<string, unknown>
-      if (typeof body.kind !== 'string' || !body.kind) throw new Error('"kind" is missing: vless, vmess, trojan, shadowsocks, socks, http or hysteria2')
+      if (typeof body.kind !== 'string' || !body.kind) throw new Error(t('"kind" is missing: vless, vmess, trojan, shadowsocks, socks, http or hysteria2'))
       props.onDone(body)
     } catch (e) {
       setErr(e instanceof Error ? e.message : String(e))
@@ -1351,32 +1423,34 @@ export function WriteProtocol(props: { server?: Server; onClose: () => void; onD
   }
   return (
     <Modal
-      title={`Write a protocol${props.server ? ` for ${props.server.name}` : ''}`}
+      title={props.server ? t('Write a protocol for {server}', { server: props.server.name }) : t('Write a protocol')}
       onClose={props.onClose}
       wide
       footer={
         <>
           <button class="btn ghost" onClick={props.onClose}>
-            Cancel
+            {t('Cancel')}
           </button>
           <button class="btn primary" onClick={use}>
-            Use it
+            {t('Use it')}
           </button>
         </>
       }
     >
       <p class="muted" style="margin-top:0">
-        Start from a template and change what you like. It is made when the route is applied, with the same checks as any protocol: only combinations that work are accepted. "port": 0 picks a free one; "code" holds your own Xray inbound fields.
+        {t(
+          'Start from a template and change what you like. It is made when the route is applied, with the same checks as any protocol: only combinations that work are accepted. "port": 0 picks a free one; "code" holds your own Xray inbound fields.',
+        )}
       </p>
       <div class="dbx-templates">
-        {TEMPLATES.map((t) => (
-          <button type="button" class="dbx-tpl" onClick={() => setText(JSON.stringify(t.body, null, 2))}>
-            <b>{t.title}</b>
-            <small>{t.text}</small>
+        {tpls.map((tpl) => (
+          <button type="button" class="dbx-tpl" onClick={() => setText(JSON.stringify(tpl.body, null, 2))}>
+            <b>{tpl.title}</b>
+            <small>{tpl.text}</small>
           </button>
         ))}
       </div>
-      <textarea class="input mono dbx-json" spellcheck={false} value={text} onInput={(e) => setText(e.currentTarget.value)} rows={14} aria-label="The protocol, as JSON" />
+      <textarea class="input mono dbx-json" spellcheck={false} value={text} onInput={(e) => setText(e.currentTarget.value)} rows={14} aria-label={t('The protocol, as JSON')} />
       {err && (
         <p class="dbx-warn">
           <Icon name="alert" size="sm" />
