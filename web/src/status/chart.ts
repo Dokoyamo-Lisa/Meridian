@@ -1,6 +1,7 @@
 // Animation loop, number tweens, the tooltip and the charts of the status page: a flowing area chart
 // on canvas (live throughput) and daily bar charts in SVG.
 
+import { t } from '../i18n.ts'
 import { $, append, clear, h, numUnit, s } from './dom'
 import { bparts, clamp, hm, isoMD, md, now, rate } from './fmt'
 
@@ -664,7 +665,7 @@ export function dailyBars(host: HTMLElement, o: BarOpts) {
       if (barLit && barLit !== g) barLit.classList.remove('hl')
       barLit = g
       g.classList.add('hl')
-      showTip(ev.clientX, ev.clientY, bytesShort(v, 1), `${isoMD(days[i])}${i === vals.length - 1 ? ' (today, so far)' : ''}`, o.breakdown ? o.breakdown(i) : null)
+      showTip(ev.clientX, ev.clientY, bytesShort(v, 1), `${isoMD(days[i])}${i === vals.length - 1 ? t(' (today, so far)') : ''}`, o.breakdown ? o.breakdown(i) : null)
     }
     const hide = () => {
       g.classList.remove('hl')

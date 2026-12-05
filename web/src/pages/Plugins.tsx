@@ -1,5 +1,6 @@
 import { useState } from 'preact/hooks'
 import { ApiError, Plugin, PluginLogLine, PluginUpload, PluginsView, dateTime, del, get, post } from '../api'
+import { currentLang, t, tCount } from '../i18n.ts'
 import { Icon } from '../icons'
 import { Ago, Check, Empty, ErrorBox, Loading, Modal, ask, errText, run, toast, toastError, useAsync, usePoll } from '../ui'
 
@@ -11,40 +12,72 @@ import { Ago, Check, Empty, ErrorBox, Loading, Modal, ask, errText, run, toast, 
 const docsURL = 'https://github.com/Dokoyamo-Lisa/Meridian/blob/main/docs/plugins.md'
 const zipMax = 20 << 20
 
-const stateText: Record<Plugin['state'], [string, string]> = {
-  off: ['', 'off'],
-  on: ['good', 'on'],
-  starting: ['warn', 'starting'],
-  running: ['good', 'running'],
-  restarting: ['crit', 'crashed - starting again'],
-  held: ['warn', 'on, but held: the panel started without plugins'],
-  broken: ['crit', 'damaged - upload it again'],
+function pluginStateText(state: Plugin['state']): [string, string] {
+  switch (state) {
+    case 'off':
+      return ['', t('off')]
+    case 'on':
+      return ['good', t('on')]
+    case 'starting':
+      return ['warn', t('starting')]
+    case 'running':
+      return ['good', t('running')]
+    case 'restarting':
+      return ['crit', t('crashed - starting again')]
+    case 'held':
+      return ['warn', t('on, but held: the panel started without plugins')]
+    case 'broken':
+      return ['crit', t('damaged - upload it again')]
+    default:
+      return ['', state]
+  }
 }
 
 // what each part and permission is, in a few words (its warnings say what it lets the plugin do)
-const askText: Record<string, string> = {
-  'panel.css': 'panel styles',
-  'panel.js': 'panel script',
-  'status_page.css': 'status page styles',
-  'status_page.js': 'status page script',
-  server: 'a program',
-  public_pages: 'public pages',
-  events: 'hears events',
-  'api:read': 'reads the API',
-  'api:write': 'changes things through the API',
-  'filter:compile': 'filters what servers run',
-  'filter:subscription': 'filters subscriptions',
-  'filter:status': 'filters the status page',
-  'filter:notify': 'filters notifications',
-  routes: 'its own API',
-  mcp: 'MCP tools',
-  schedule: 'timers',
-  notify: 'sends notifications',
+function pluginAskText(key: string): string {
+  switch (key) {
+    case 'panel.css':
+      return t('panel styles')
+    case 'panel.js':
+      return t('panel script')
+    case 'status_page.css':
+      return t('status page styles')
+    case 'status_page.js':
+      return t('status page script')
+    case 'server':
+      return t('a program')
+    case 'public_pages':
+      return t('public pages')
+    case 'events':
+      return t('hears events')
+    case 'api:read':
+      return t('reads the API')
+    case 'api:write':
+      return t('changes things through the API')
+    case 'filter:compile':
+      return t('filters what servers run')
+    case 'filter:subscription':
+      return t('filters subscriptions')
+    case 'filter:status':
+      return t('filters the status page')
+    case 'filter:notify':
+      return t('filters notifications')
+    case 'routes':
+      return t('its own API')
+    case 'mcp':
+      return t('MCP tools')
+    case 'schedule':
+      return t('timers')
+    case 'notify':
+      return t('sends notifications')
+    default:
+      return key
+  }
 }
 
 // sendZip uploads a plugin's zip as the request body.
 async function sendZip(method: 'POST' | 'PUT', path: string, file: File): Promise<PluginUpload> {
-  if (file.size > zipMax) throw new Error(`The file is ${Math.ceil(file.size / (1 << 20))} MB - a plugin can be at most 20 MB (zipped)`)
+  if (file.size > zipMax) throw new Error(t('The file is {mb} MB - a plugin can be at most 20 MB (zipped)', { mb: Math.ceil(file.size / (1 << 20)) }))
   const res = await fetch(path, { method, headers: { 'X-Meridian': '1', 'Content-Type': 'application/zip' }, body: file, credentials: 'same-origin' })
   const text = await res.text()
   let data: any = null
@@ -53,7 +86,7 @@ async function sendZip(method: 'POST' | 'PUT', path: string, file: File): Promis
   } catch {
     data = null
   }
-  if (!res.ok) throw new ApiError(res.status, data?.error || res.statusText || 'the upload failed')
+  if (!res.ok) throw new ApiError(res.status, data?.error || res.statusText || t('the upload failed'))
   return data as PluginUpload
 }
 
@@ -106,33 +139,40 @@ export function Plugins() {
       <section class="panel">
         <div class="ph">
           <span class="pn">01</span>
-          <h2 class="h">Plugins</h2>
+          <h2 class="h">{t('Plugins')}</h2>
           <span class="pm">
-            <ZipButton label="Upload a plugin" icon="plus" busy={busy === 'install'} primary onFile={(f) => void install(f)} />
+            <ZipButton label={t('Upload a plugin')} icon="plus" busy={busy === 'install'} primary onFile={(f) => void install(f)} />
           </span>
         </div>
         <p class="muted" style="margin-top:0">
-          A plugin is a zip file that changes how the panel and the status page look and work: styles and scripts for the pages, and a program that runs beside the panel to filter what servers run and what users' apps receive, add its own API, pages, MCP tools and timers.{' '}
+          {t("A plugin is a zip file that changes how the panel and the status page look and work: styles and scripts for the pages, and a program that runs beside the panel to filter what servers run and what users' apps receive, add its own API, pages, MCP tools and timers.")}{' '}
           <a href={docsURL} target="_blank" rel="noopener noreferrer">
-            How plugins work
+            {t('How plugins work')}
           </a>
         </p>
         <div class="callout warn">
           <Icon name="alert" size="sm" />
           <div>
-            <b>Only install plugins from people you trust.</b> A plugin that is on can do whatever it asks for - a program runs with the panel's rights and can read every key and password Rosélune holds. New plugins arrive turned off, and turning one on lists what it may do. If a plugin keeps the panel from working, run <code>sudo -u meridian meridian plugins disable ID</code> on the panel's host, or start the panel with <code>MERIDIAN_NO_PLUGINS=1</code>.
+            <b>{t('Only install plugins from people you trust.')}</b>{' '}
+            {t("A plugin that is on can do whatever it asks for - a program runs with the panel's rights and can read every key and password Rosélune holds. New plugins arrive turned off, and turning one on lists what it may do. If a plugin keeps the panel from working, run")}{' '}
+            <code>sudo -u meridian meridian plugins disable ID</code> {t("on the panel's host, or start the panel with")} <code>MERIDIAN_NO_PLUGINS=1</code>
+            {currentLang() === 'en' ? '.' : '。'}
           </div>
         </div>
         {v.data.disabled && (
           <div class="callout crit">
             <Icon name="power" size="sm" />
             <div>
-              <b>The panel was started without plugins</b> (<code>--no-plugins</code> or <code>MERIDIAN_NO_PLUGINS=1</code>): none of them runs or is served, whatever it says below. You can still turn them off or remove them. Start the panel normally to bring back the ones that are on.
+              <b>{t('The panel was started without plugins')}</b>
+              {currentLang() === 'en' ? ' (' : '（'}
+              <code>--no-plugins</code> {t('or')} <code>MERIDIAN_NO_PLUGINS=1</code>
+              {currentLang() === 'en' ? ')' : '）'}
+              {t(': none of them runs or is served, whatever it says below. You can still turn them off or remove them. Start the panel normally to bring back the ones that are on.')}
             </div>
           </div>
         )}
         {list.length === 0 ? (
-          <Empty title="No plugins yet">Upload a plugin's zip file to install it. It stays off until you turn it on.</Empty>
+          <Empty title={t('No plugins yet')}>{t("Upload a plugin's zip file to install it. It stays off until you turn it on.")}</Empty>
         ) : (
           list.map((p) => <PluginCard plugin={p} onTurnOn={() => setTurnOn(p)} onLog={() => setLog(p)} onChanged={v.reload} />)
         )}
@@ -157,7 +197,7 @@ function Chips(props: { list: string[] }) {
     <>
       {props.list.map((a) => (
         <span class="chip" title={a}>
-          {askText[a] || a}
+          {pluginAskText(a)}
         </span>
       ))}
     </>
@@ -167,42 +207,42 @@ function Chips(props: { list: string[] }) {
 function PluginCard(props: { plugin: Plugin; onTurnOn: () => void; onLog: () => void; onChanged: () => void }) {
   const p = props.plugin
   const [busy, setBusy] = useState('')
-  const [cls, text] = stateText[p.state] || ['', p.state]
-  const reloadNote = p.parts.includes('panel.js') ? ' Reload this page to stop its script in this browser.' : ''
+  const [cls, text] = pluginStateText(p.state)
+  const reloadNote = p.parts.includes('panel.js') ? ' ' + t('Reload this page to stop its script in this browser.') : ''
 
   const turnOff = async () => {
     const ok = await ask({
-      title: `Turn off ${p.name}?`,
+      title: t('Turn off {name}?', { name: p.name }),
       body: (
         <>
           <p style="margin-top:0">
-            {p.parts.includes('server') ? 'Its program stops. ' : ''}Its styles, scripts, pages, tools and filters are gone at once. It stays installed: you can turn it on again.
+            {p.parts.includes('server') ? t('Its program stops.') + ' ' : ''}{t('Its styles, scripts, pages, tools and filters are gone at once. It stays installed: you can turn it on again.')}
           </p>
           {(p.permissions.includes('filter:compile') || p.permissions.includes('filter:subscription')) && (
             <p>
-              If its filters changed what your servers run or what users' apps receive, the panel's own configuration returns at once: connections that depended on the plugin's changes stop.
+              {t("If its filters changed what your servers run or what users' apps receive, the panel's own configuration returns at once: connections that depended on the plugin's changes stop.")}
             </p>
           )}
         </>
       ),
-      confirm: 'Turn off',
+      confirm: t('Turn off'),
     })
     if (!ok) return
     setBusy('off')
-    if (await run(() => post(`/api/settings/plugins/${p.id}/disable`), `${p.name} is off.${reloadNote}`)) props.onChanged()
+    if (await run(() => post(`/api/settings/plugins/${p.id}/disable`), `${t('{name} is off.', { name: p.name })}${reloadNote}`)) props.onChanged()
     setBusy('')
   }
 
   const update = async (f: File) => {
     const ok = await ask({
-      title: `Upload a new version of ${p.name}?`,
+      title: t('Upload a new version of {name}?', { name: p.name }),
       body: (
         <p style="margin-top:0">
-          {f.name} replaces version {p.version}; what the plugin keeps in its data folder stays.{' '}
-          {p.enabled ? 'If the new version asks for nothing more, it stays on (its program restarts); if it asks for more, it is turned off until you agree to that.' : 'It stays off.'}
+          {t('{file} replaces version {version}; what the plugin keeps in its data folder stays.', { file: f.name, version: p.version })}{' '}
+          {p.enabled ? t('If the new version asks for nothing more, it stays on (its program restarts); if it asks for more, it is turned off until you agree to that.') : t('It stays off.')}
         </p>
       ),
-      confirm: 'Upload',
+      confirm: t('Upload'),
     })
     if (!ok) return
     setBusy('update')
@@ -220,19 +260,21 @@ function PluginCard(props: { plugin: Plugin; onTurnOn: () => void; onLog: () => 
 
   const remove = async () => {
     const ok = await ask({
-      title: `Remove ${p.name}?`,
+      title: t('Remove {name}?', { name: p.name }),
       body: (
         <p style="margin-top:0">
-          {p.parts.includes('server') ? 'Its program stops, and its' : 'Its'} files and everything it keeps in its data folder are deleted. This cannot be undone - to use it again, upload it again.
+          {p.parts.includes('server')
+            ? t('Its program stops, and its files and everything it keeps in its data folder are deleted. This cannot be undone - to use it again, upload it again.')
+            : t('Its files and everything it keeps in its data folder are deleted. This cannot be undone - to use it again, upload it again.')}
         </p>
       ),
-      confirm: 'Remove',
+      confirm: t('Remove'),
       danger: true,
       typed: p.id,
     })
     if (!ok) return
     setBusy('remove')
-    if (await run(() => del(`/api/settings/plugins/${p.id}`), `${p.name} is removed.${p.enabled ? reloadNote : ''}`)) props.onChanged()
+    if (await run(() => del(`/api/settings/plugins/${p.id}`), `${t('{name} is removed.', { name: p.name })}${p.enabled ? reloadNote : ''}`)) props.onChanged()
     setBusy('')
   }
 
@@ -244,12 +286,12 @@ function PluginCard(props: { plugin: Plugin; onTurnOn: () => void; onLog: () => 
         <span class={'badge ' + cls}>{text}</span>
         <span class="faint" style="font-size:11.5px">
           {p.id}
-          {p.author && ` · by ${p.author}`}
+          {p.author && ` · ${t('by {author}', { author: p.author })}`}
           {p.homepage && (
             <>
               {' · '}
               <a href={p.homepage} target="_blank" rel="noopener noreferrer">
-                home page
+                {t('home page')}
               </a>
             </>
           )}
@@ -258,23 +300,23 @@ function PluginCard(props: { plugin: Plugin; onTurnOn: () => void; onLog: () => 
         {p.enabled ? (
           <button class="btn sm" onClick={() => void turnOff()} disabled={busy !== ''}>
             {busy === 'off' ? <span class="spin" /> : <Icon name="power" size="sm" />}
-            Turn off
+            {t('Turn off')}
           </button>
         ) : (
           <button class="btn sm primary" onClick={props.onTurnOn} disabled={busy !== '' || p.state === 'broken'}>
             <Icon name="power" size="sm" />
-            Turn on
+            {t('Turn on')}
           </button>
         )}
-        <ZipButton label="Upload new version" icon="refresh" busy={busy === 'update'} onFile={(f) => void update(f)} />
+        <ZipButton label={t('Upload new version')} icon="refresh" busy={busy === 'update'} onFile={(f) => void update(f)} />
         {p.parts.includes('server') && (
           <button class="btn sm ghost" onClick={props.onLog}>
-            Log
+            {t('Log')}
           </button>
         )}
         <button class="btn sm ghost" onClick={() => void remove()} disabled={busy !== ''}>
           {busy === 'remove' ? <span class="spin" /> : <Icon name="trash" size="sm" />}
-          Remove
+          {t('Remove')}
         </button>
       </div>
       {p.description && <p class="muted" style="margin:6px 0 0">{p.description}</p>}
@@ -291,9 +333,9 @@ function PluginCard(props: { plugin: Plugin; onTurnOn: () => void; onLog: () => 
       )}
       {p.running && <Running plugin={p} />}
       <div class="faint" style="font-size:11.5px;margin-top:6px">
-        Installed {dateTime(p.installed_at)}
-        {p.updated_at !== p.installed_at && <> · this version since {dateTime(p.updated_at)}</>}
-        {p.restarts > 0 && ` · its program stopped ${p.restarts} time${p.restarts === 1 ? '' : 's'} in a row`}
+        {t('Installed {time}', { time: dateTime(p.installed_at) })}
+        {p.updated_at !== p.installed_at && <> · {t('this version since {time}', { time: dateTime(p.updated_at) })}</>}
+        {p.restarts > 0 && ` · ${tCount(p.restarts, 'its program stopped {n} time in a row', 'its program stopped {n} times in a row')}`}
       </div>
     </div>
   )
@@ -303,17 +345,17 @@ function PluginCard(props: { plugin: Plugin; onTurnOn: () => void; onLog: () => 
 function Running(props: { plugin: Plugin }) {
   const r = props.plugin.running!
   const rows: [string, string[]][] = [
-    ['Hooks', r.hooks],
-    ['API', r.routes],
-    ['Public pages', r.pages],
-    ['MCP tools', r.tools],
-    ['Timers', r.schedules],
+    [t('Hooks'), r.hooks],
+    [t('API'), r.routes],
+    [t('Public pages'), r.pages],
+    [t('MCP tools'), r.tools],
+    [t('Timers'), r.schedules],
   ]
   return (
     <div class="kv-list plugin-run">
       <div class="faint">
-        Its program started <Ago ts={r.since} />
-        {r.dropped_events ? ` · it was too slow to take ${r.dropped_events} events` : ''}
+        {t('Its program started')} <Ago ts={r.since} />
+        {r.dropped_events ? ` · ${tCount(r.dropped_events, 'it was too slow to take {n} event', 'it was too slow to take {n} events')}` : ''}
       </div>
       {rows
         .filter(([, l]) => l.length > 0)
@@ -338,7 +380,7 @@ function TurnOn(props: { plugin: Plugin; onClose: () => void; onDone: () => void
     setErr('')
     try {
       await post(`/api/settings/plugins/${p.id}/enable`, { asks: p.asks })
-      toast(`${p.name} is on.${p.parts.includes('panel.js') ? ' Reload this page to load its panel script.' : ''}`)
+      toast(`${t('{name} is on.', { name: p.name })}${p.parts.includes('panel.js') ? ' ' + t('Reload this page to load its panel script.') : ''}`)
       props.onDone()
     } catch (e) {
       setErr(errText(e))
@@ -348,34 +390,34 @@ function TurnOn(props: { plugin: Plugin; onClose: () => void; onDone: () => void
   }
   return (
     <Modal
-      title={`Turn on ${p.name} ${p.version}?`}
+      title={t('Turn on {name} {version}?', { name: p.name, version: p.version })}
       onClose={props.onClose}
       wide
       footer={
         <>
           <button class="btn ghost" onClick={props.onClose}>
-            Cancel
+            {t('Cancel')}
           </button>
           <button class="btn primary" onClick={() => void go()} disabled={!agreed || busy}>
-            {busy ? <span class="spin" /> : 'Turn on'}
+            {busy ? <span class="spin" /> : t('Turn on')}
           </button>
         </>
       }
     >
       {err && <ErrorBox error={err} />}
-      <p style="margin-top:0">Turning it on lets it do this:</p>
+      <p style="margin-top:0">{t('Turning it on lets it do this:')}</p>
       <ul class="plugin-warnings">
         {p.warnings.map((w) => (
           <li>{w}</li>
         ))}
       </ul>
       <p class="muted">
-        It asks for: <Chips list={[...p.parts, ...p.permissions]} />
+        {t('It asks for:')} <Chips list={[...p.parts, ...p.permissions]} />
       </p>
       <p class="muted">
-        You can turn it off at any time. If it keeps the panel from working, run <code>sudo -u meridian meridian plugins disable {p.id}</code> on the panel's host.
+        {t('You can turn it off at any time. If it keeps the panel from working, run')} <code>sudo -u meridian meridian plugins disable {p.id}</code> {t("on the panel's host.")}
       </p>
-      <Check checked={agreed} onChange={setAgreed} label="I trust where this plugin comes from and agree to all of the above" />
+      <Check checked={agreed} onChange={setAgreed} label={t('I trust where this plugin comes from and agree to all of the above')} />
     </Modal>
   )
 }
@@ -387,23 +429,23 @@ function LogView(props: { plugin: Plugin; onClose: () => void }) {
   const lines = v.data?.lines || []
   return (
     <Modal
-      title={`${p.name}: its program's log`}
+      title={t("{name}: its program's log", { name: p.name })}
       onClose={props.onClose}
       wide
       footer={
         <button class="btn" onClick={props.onClose}>
-          Close
+          {t('Close')}
         </button>
       }
     >
       {v.error && <ErrorBox error={v.error} retry={v.reload} />}
       <p class="muted" style="margin-top:0">
-        What its program logged or wrote to standard error, and what the panel noted about it - oldest first, the last 300 lines. Lines that begin with "the panel:" are the panel's.
+        {t('What its program logged or wrote to standard error, and what the panel noted about it - oldest first, the last 300 lines. Lines that begin with "the panel:" are the panel\'s.')}
       </p>
       {!v.data && !v.error ? (
         <Loading />
       ) : lines.length === 0 ? (
-        <Empty title="Nothing yet">Its program has not written anything.</Empty>
+        <Empty title={t('Nothing yet')}>{t('Its program has not written anything.')}</Empty>
       ) : (
         <pre class="code plugin-log">{lines.map((l) => `${dateTime(l.t)}  ${l.text}`).join('\n')}</pre>
       )}

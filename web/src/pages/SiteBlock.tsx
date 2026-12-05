@@ -1,4 +1,5 @@
 import { Server } from '../api'
+import { t, tCount } from '../i18n.ts'
 import { Check, Field } from '../ui'
 
 // One user's blocked sites: the sites, and the protocols they hold on. Xray protocols, mieru and AnyTLS
@@ -31,10 +32,14 @@ export function SiteBlockFields(props: { servers: Server[]; value: SiteBlockStat
   const set = (id: number, on: boolean) => props.onChange({ ...v, protocols: on ? [...v.protocols, id] : v.protocols.filter((x) => x !== id) })
   return (
     <details class="adv" open={count > 0}>
-      <summary>Blocked sites{count ? ` (${count} on ${v.protocols.length} protocol${v.protocols.length === 1 ? '' : 's'})` : ''}</summary>
+      <summary>
+        {count ? t('Blocked sites ({count} on {protocols})', { count, protocols: tCount(v.protocols.length, '{n} protocol', '{n} protocols') }) : t('Blocked sites')}
+      </summary>
       <Field
-        label={`Sites ${props.name} does not reach`}
-        hint="One per line or separated by commas, such as anthropic.com - its subdomains are blocked too. Nobody else is affected. Xray protocols take it at once, for new connections; mieru and AnyTLS when you click Restart now on the server. An app that connects by address, without naming the site, is not stopped."
+        label={t('Sites {name} does not reach', { name: props.name })}
+        hint={t(
+          'One per line or separated by commas, such as anthropic.com - its subdomains are blocked too. Nobody else is affected. Xray protocols take it at once, for new connections; mieru and AnyTLS when you click Restart now on the server. An app that connects by address, without naming the site, is not stopped.',
+        )}
       >
         <textarea
           class="input mono"
@@ -42,17 +47,17 @@ export function SiteBlockFields(props: { servers: Server[]; value: SiteBlockStat
           value={v.text}
           placeholder={'anthropic.com\ngoogle.com'}
           spellcheck={false}
-          aria-label="Blocked sites"
+          aria-label={t('Blocked sites')}
           onInput={(e) => props.onChange({ ...v, text: e.currentTarget.value })}
         />
       </Field>
-      <Field label="On these protocols">
+      <Field label={t('On these protocols')}>
         <div class="row" style="gap:6px">
           <button type="button" class="btn sm" onClick={() => props.onChange({ ...v, protocols: usable })}>
-            All
+            {t('All')}
           </button>
           <button type="button" class="btn sm" onClick={() => props.onChange({ ...v, protocols: [] })}>
-            None
+            {t('None')}
           </button>
         </div>
       </Field>
@@ -70,7 +75,13 @@ export function SiteBlockFields(props: { servers: Server[]; value: SiteBlockStat
                     disabled={noBlock.has(n.kind)}
                     onChange={(on) => set(n.id, on)}
                     label={n.name || n.label}
-                    hint={noBlock.has(n.kind) ? (n.kind === 'hysteria2' ? 'Only for everyone: Protocols › Edit › Blocked sites' : 'Cannot block sites') : `${n.name ? n.label + ' · ' : ''}port ${n.public_port || n.port}${n.enabled ? '' : ' · off'}`}
+                    hint={
+                      noBlock.has(n.kind)
+                        ? n.kind === 'hysteria2'
+                          ? t('Only for everyone: Protocols › Edit › Blocked sites')
+                          : t('Cannot block sites')
+                        : `${n.name ? n.label + ' · ' : ''}${t('port {port}', { port: n.public_port || n.port })}${n.enabled ? '' : ` · ${t('off')}`}`
+                    }
                   />
                 ))}
               </div>

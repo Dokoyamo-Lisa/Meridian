@@ -2,6 +2,7 @@
 
 import { useState } from 'preact/hooks'
 import { get } from '../api'
+import { t, tCount } from '../i18n.ts'
 import { ErrorBox, Loading, Search, useAsync } from '../ui'
 
 interface Schema {
@@ -54,9 +55,9 @@ function typeOf(doc: Doc, s?: Schema): string {
   if (!s) return ''
   if (s.$ref) return s.$ref.split('/').pop() || ''
   if (s.enum) return s.enum.map((x) => JSON.stringify(x)).join(' | ')
-  const t = Array.isArray(s.type) ? s.type.join(' | ') : s.type || ''
-  if (t === 'array') return typeOf(doc, s.items) + '[]'
-  return t + (s.format ? ` (${s.format})` : '')
+  const typ = Array.isArray(s.type) ? s.type.join(' | ') : s.type || ''
+  if (typ === 'array') return typeOf(doc, s.items) + '[]'
+  return typ + (s.format ? ` (${s.format})` : '')
 }
 
 function Props(props: { doc: Doc; schema?: Schema }) {
@@ -92,8 +93,8 @@ export function ApiReference() {
       if (['get', 'post', 'put', 'patch', 'delete'].includes(method)) ops.push({ method, path, op })
     }
   }
-  const t = q.trim().toLowerCase()
-  const shown = ops.filter((o) => !t || o.path.toLowerCase().includes(t) || (o.op.summary || '').toLowerCase().includes(t) || (o.op.tags || []).some((x) => x.toLowerCase().includes(t)))
+  const qLower = q.trim().toLowerCase()
+  const shown = ops.filter((o) => !qLower || o.path.toLowerCase().includes(qLower) || (o.op.summary || '').toLowerCase().includes(qLower) || (o.op.tags || []).some((x) => x.toLowerCase().includes(qLower)))
   const tags = (doc.tags || []).map((x) => x.name)
   for (const o of shown) for (const tg of o.op.tags || ['Other']) if (!tags.includes(tg)) tags.push(tg)
 
@@ -101,9 +102,9 @@ export function ApiReference() {
     <div class="api-ref">
       <div class="row" style="margin:14px 0 6px">
         <span class="muted grow">
-          {ops.length} endpoints · {doc.info.title} {doc.info.version}
+          {tCount(ops.length, '{n} endpoint', '{n} endpoints')} · {doc.info.title} {doc.info.version}
         </span>
-        <Search value={q} onInput={setQ} placeholder="Find an endpoint" />
+        <Search value={q} onInput={setQ} placeholder={t('Find an endpoint')} />
       </div>
       {tags.map((tag) => {
         const list = shown.filter((o) => (o.op.tags || ['Other'])[0] === tag)
@@ -111,7 +112,7 @@ export function ApiReference() {
         const desc = doc.tags?.find((x) => x.name === tag)?.description
         return (
           <div class="api-group">
-            <h3>{tag}</h3>
+            <h3>{tag === 'Other' ? t('Other') : tag}</h3>
             {desc && <p class="muted">{desc}</p>}
             {list.map((o) => {
               const key = o.method + ' ' + o.path
@@ -130,22 +131,22 @@ export function ApiReference() {
                       {o.op.description && <p style="white-space:pre-wrap">{o.op.description}</p>}
                       <p class="faint" style="font-size:11.5px">
                         {o.op['x-scope'] === 'session'
-                          ? 'Browser session only - API tokens cannot call this.'
+                          ? t('Browser session only - API tokens cannot call this.')
                           : o.op['x-scope'] === 'user'
-                            ? "A user's own sign-in (the mrd_u cookie), not the supervisor's."
+                            ? t("A user's own sign-in (the mrd_u cookie), not the supervisor's.")
                             : o.op['x-scope'] === 'public'
-                              ? 'Public - no sign-in.'
+                              ? t('Public - no sign-in.')
                               : o.op['x-scope'] === 'status'
-                                ? "Public while the status page shows the servers to everyone; otherwise the supervisor's (browser session or token)."
+                                ? t("Public while the status page shows the servers to everyone; otherwise the supervisor's (browser session or token).")
                                 : o.op['x-scope'] === 'token'
-                                  ? 'API token only - read-only tokens see the read tools.'
+                                  ? t('API token only - read-only tokens see the read tools.')
                                   : o.method === 'get' || o.op['x-scope'] === 'read'
-                                    ? 'Read-only tokens may call this (it changes nothing).'
-                                    : 'Needs a full-access token or a browser session.'}
+                                    ? t('Read-only tokens may call this (it changes nothing).')
+                                    : t('Needs a full-access token or a browser session.')}
                       </p>
                       {(o.op.parameters || []).length > 0 && (
                         <>
-                          <div class="label">Parameters</div>
+                          <div class="label">{t('Parameters')}</div>
                           <table class="t api-props">
                             <tbody>
                               {(o.op.parameters || []).map((p) => (
@@ -166,14 +167,14 @@ export function ApiReference() {
                       )}
                       {body && (
                         <>
-                          <div class="label">Request body {typeOf(doc, body) && <span class="mono faint">{typeOf(doc, body)}</span>}</div>
+                          <div class="label">{t('Request body')} {typeOf(doc, body) && <span class="mono faint">{typeOf(doc, body)}</span>}</div>
                           <Props doc={doc} schema={body} />
                         </>
                       )}
                       {okResp && (
                         <>
                           <div class="label">
-                            Response <span class="faint">{okResp.description}</span>{' '}
+                            {t('Response')} <span class="faint">{okResp.description}</span>{' '}
                             <span class="mono faint">{typeOf(doc, okResp.content?.['application/json']?.schema)}</span>
                           </div>
                           <Props doc={doc} schema={okResp.content?.['application/json']?.schema} />

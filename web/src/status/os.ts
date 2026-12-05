@@ -1,6 +1,7 @@
 // Operating system badges: a small mark in the system's own colour, drawn here from simple shapes
 // (no logo files are loaded), and the plain-English name of what a server runs in.
 
+import { t } from '../i18n.ts'
 import { s } from './dom'
 
 interface OSMark {
@@ -144,5 +145,5 @@ const VIRT: Record<string, string> = {
 // virtName is what a server runs in, in words ('' when its agent does not say).
 export function virtName(v: string | undefined): string {
   if (!v) return ''
-  return VIRT[v] || v.charAt(0).toUpperCase() + v.slice(1)
+  return VIRT[v] ? t(VIRT[v]) : v.charAt(0).toUpperCase() + v.slice(1)
 }

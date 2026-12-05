@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { mergeByAddress } from '../livegroup'
 import { DestRow, PanelEvent, IPRow, Server, SpeedView, User, bits, dateTime, del, flag, get, post } from '../api'
+import { intlLocale, t, tCount } from '../i18n.ts'
 import { Icon } from '../icons'
 import { navigate, setQuery, useLocation } from '../router'
 import { Ago, Empty, ErrorBox, Field, Loading, Modal, PageHead, Search, Seg, Tabs, ask, errText, run, toast, useAsync, usePoll } from '../ui'
@@ -36,7 +37,7 @@ export function Where(props: { country?: string; city?: string; org?: string; as
     <div>
       <div class="nowrap">
         {props.country ? flag(props.country) + ' ' : ''}
-        {place || <span class="faint">unknown</span>}
+        {place || <span class="faint">{t('unknown')}</span>}
       </div>
       {!!(props.org || props.asn) && (
         <div class="cell-sub ellipsis" style="max-width:240px" title={props.org}>
@@ -61,7 +62,7 @@ export function BlockIPModal(props: { ip?: string; onClose: () => void; onSaved?
     try {
       const body: Record<string, unknown> = { ip: ip.trim(), reason: reason.trim(), hours }
       await post('/api/blocks', body)
-      toast(`${ip.trim()} blocked`)
+      toast(t('{ip} blocked', { ip: ip.trim() }))
       props.onSaved?.()
       props.onClose()
     } catch (e) {
@@ -72,15 +73,15 @@ export function BlockIPModal(props: { ip?: string; onClose: () => void; onSaved?
   }
   return (
     <Modal
-      title="Block an IP"
+      title={t('Block an IP')}
       onClose={props.onClose}
       footer={
         <>
           <button class="btn ghost" onClick={props.onClose}>
-            Cancel
+            {t('Cancel')}
           </button>
           <button class="btn danger" form="block-form" disabled={busy || !ip.trim()}>
-            {busy ? <span class="spin" /> : 'Block'}
+            {busy ? <span class="spin" /> : t('Block')}
           </button>
         </>
       }
@@ -88,24 +89,24 @@ export function BlockIPModal(props: { ip?: string; onClose: () => void; onSaved?
       <form id="block-form" onSubmit={save}>
         {err && <ErrorBox error={err} />}
         <p class="muted" style="margin-top:0">
-          The address can no longer reach any protocol on your servers, and its open connections are dropped. SSH and other services on the servers are not affected.
+          {t('The address can no longer reach any protocol on your servers, and its open connections are dropped. SSH and other services on the servers are not affected.')}
         </p>
-        <Field label="IP address or range" hint="e.g. 203.0.113.7 or 203.0.113.0/24">
+        <Field label={t('IP address or range')} hint={t('e.g. 203.0.113.7 or 203.0.113.0/24')}>
           <input class="input mono" value={ip} onInput={(e) => setIp(e.currentTarget.value)} autoComplete="off" spellcheck={false} required />
         </Field>
-        <Field label="For">
+        <Field label={t('For')}>
           <Seg
             value={hours}
             onChange={setHours}
             options={[
-              [1, '1 hour'],
-              [24, '1 day'],
-              [168, '7 days'],
-              [0, 'Until removed'],
+              [1, t('1 hour')],
+              [24, t('1 day')],
+              [168, t('7 days')],
+              [0, t('Until removed')],
             ]}
           />
         </Field>
-        <Field label="Reason" hint="Optional - for your records.">
+        <Field label={t('Reason')} hint={t('Optional - for your records.')}>
           <input class="input" value={reason} maxLength={200} onInput={(e) => setReason(e.currentTarget.value)} />
         </Field>
       </form>
@@ -133,16 +134,16 @@ export function Monitor() {
   const srvName = useMemo(() => new Map((servers.data || []).map((s) => [s.id, s.name])), [servers.data])
   return (
     <>
-      <PageHead title="Monitor" sub="Who is on now and how fast, what they reached, and how the servers are." />
+      <PageHead title={t('Monitor')} sub={t('Who is on now and how fast, what they reached, and how the servers are.')} />
       <Tabs<Tab>
         value={tab}
-        onChange={(t) => setQuery('tab', t === 'live' ? null : t)}
+        onChange={(next) => setQuery('tab', next === 'live' ? null : next)}
         tabs={[
-          ['live', 'Live'],
-          ['history', 'History'],
-          ['events', 'Events'],
-          ['health', 'Health'],
-          ['ping', 'Ping'],
+          ['live', t('Live')],
+          ['history', t('History')],
+          ['events', t('Events')],
+          ['health', t('Health')],
+          ['ping', t('Ping')],
         ]}
       />
       {tab === 'live' && <LiveTab servers={servers.data || []} />}
@@ -160,11 +161,11 @@ export function Monitor() {
                 navigate(`${location.pathname}?${q}`, { replace: true })
               }}
               options={[
-                ['ips', 'Addresses'],
-                ['dests', 'Destinations'],
-                ['blocks', 'Blocked'],
+                ['ips', t('Addresses')],
+                ['dests', t('Destinations')],
+                ['blocks', t('Blocked')],
               ]}
-              label="Show"
+              label={t('Show')}
             />
           </div>
           {view === 'ips' && <IPsTab subName={subName} srvName={srvName} servers={servers.data || []} />}
@@ -188,7 +189,10 @@ interface LiveNow {
 
 const updown = (d: number, u: number) => (
   <>
-    <span title="Download">↓ {bits(d)}</span> <span class="faint" title="Upload">↑ {bits(u)}</span>
+    <span title={t('Download')}>↓ {bits(d)}</span>{' '}
+    <span class="faint" title={t('Upload')}>
+      ↑ {bits(u)}
+    </span>
   </>
 )
 
@@ -234,15 +238,15 @@ function LiveTab(props: { servers: Server[] }) {
   if (!live.data) return live.error ? <ErrorBox error={live.error} retry={live.reload} /> : <Loading />
   const sp = speed.data
   const userSpeed = new Map((sp?.users || []).map((u) => [u.user_id, u]))
-  const t = q.trim().toLowerCase()
-  const rows = live.data.filter((r) => !t || [r.ip, r.user, r.server, r.protocol, r.country, r.city, r.org].some((x) => (x || '').toLowerCase().includes(t)))
+  const term = q.trim().toLowerCase()
+  const rows = live.data.filter((r) => !term || [r.ip, r.user, r.server, r.protocol, r.country, r.city, r.org].some((x) => (x || '').toLowerCase().includes(term)))
   const groups = new Map<number, LiveRow[]>()
   for (const r of rows) groups.set(r.user_id, [...(groups.get(r.user_id) || []), r])
   const total = (id: number) => {
     const u = userSpeed.get(id)
     return u ? u.up + u.down : 0
   }
-  const order = [...groups.keys()].sort((a, b) => total(b) - total(a) || groups.get(a)![0].user.localeCompare(groups.get(b)![0].user))
+  const order = [...groups.keys()].sort((a, b) => total(b) - total(a) || groups.get(a)![0].user.localeCompare(groups.get(b)![0].user, intlLocale()))
   const usersOnline = new Set(live.data.map((r) => r.user_id)).size
   const over = new Set(live.data.filter((r) => r.ip_limit > 0 && r.user_ips > r.ip_limit).map((r) => r.user_id)).size
   return (
@@ -250,37 +254,40 @@ function LiveTab(props: { servers: Server[] }) {
       <div class="kpis">
         <div class="kpi">
           <div class="v num">{usersOnline}</div>
-          <div class="l">Users online</div>
-          <div class="s">{over > 0 ? <span class="crit-ink">{over} over their IP limit</span> : 'with at least one connection'}</div>
+          <div class="l">{t('Users online')}</div>
+          <div class="s">{over > 0 ? <span class="crit-ink">{t('{n} over their IP limit', { n: over })}</span> : t('with at least one connection')}</div>
         </div>
         <div class="kpi">
           <div class="v num">{new Set(live.data.map((r) => r.ip)).size}</div>
-          <div class="l">Addresses online</div>
-          <div class="s">one per address, as IP limits count</div>
+          <div class="l">{t('Addresses online')}</div>
+          <div class="s">{t('one per address, as IP limits count')}</div>
         </div>
         <div class="kpi">
           <div class="v num">{sp ? bits(sp.down) : '—'}</div>
-          <div class="l">Users downloading</div>
-          <div class="s">all users, each counted once</div>
+          <div class="l">{t('Users downloading')}</div>
+          <div class="s">{t('all users, each counted once')}</div>
         </div>
         <div class="kpi">
           <div class="v num">{sp ? bits(sp.up) : '—'}</div>
-          <div class="l">Users uploading</div>
-          <div class="s">all users, each counted once</div>
+          <div class="l">{t('Users uploading')}</div>
+          <div class="s">{t('all users, each counted once')}</div>
         </div>
       </div>
       {sp && sp.unmeasured.length > 0 && (
         <div class="callout warn" style="margin-bottom:12px">
-          Speed is not measured on {sp.unmeasured.join(', ')}: their agent is older. Upgrade it (server page › More actions › Upgrade agent - nobody is disconnected).
+          {t('Speed is not measured on {servers}: their agent is older. Upgrade it (server page › More actions › Upgrade agent - nobody is disconnected).', {
+            servers: sp.unmeasured.join(', '),
+          })}
         </div>
       )}
       <div class="row wrap" style="margin-bottom:12px">
         <span class="muted grow" style="font-size:12.5px">
-          Updates every {pace / 1000} s{sp ? ` · speed over each server's last ${sp.interval} s` : ''}
+          {t('Updates every {n} s', { n: pace / 1000 })}
+          {sp ? ` · ${t("speed over each server's last {n} s", { n: sp.interval })}` : ''}
           {now.data && (
-            <span title="What every server's network carries now. A proxy pass counts on both its servers - the users' speed above counts each user once.">
+            <span title={t("What every server's network carries now. A proxy pass counts on both its servers - the users' speed above counts each user once.")}>
               {' '}
-              · servers' network {updown(now.data.rx, now.data.tx)}
+              · {t("servers' network")} {updown(now.data.rx, now.data.tx)}
             </span>
           )}
         </span>
@@ -288,27 +295,27 @@ function LiveTab(props: { servers: Server[] }) {
           value={view}
           onChange={setView}
           options={[
-            ['sessions', 'Sessions'],
-            ['list', 'List'],
+            ['sessions', t('Sessions')],
+            ['list', t('List')],
           ]}
-          label="Show"
+          label={t('Show')}
         />
-        {view === 'list' && <Search value={q} onInput={setQ} placeholder="User, IP, server, place…" />}
+        {view === 'list' && <Search value={q} onInput={setQ} placeholder={t('User, IP, server, place…')} />}
       </div>
       {view === 'sessions' ? (
         <LiveGraph rows={live.data} speed={sp} servers={props.servers} history={history.current} onBlock={setBlock} />
       ) : order.length === 0 ? (
-        <Empty title={live.data.length ? 'Nothing matches' : 'Nobody is connected right now'} />
+        <Empty title={live.data.length ? t('Nothing matches') : t('Nobody is connected right now')} />
       ) : (
         <div class="table-wrap">
           <table class="t live-t">
             <thead>
               <tr>
-                <th>User · address</th>
-                <th>From</th>
-                <th class="hide-sm">Server · protocol</th>
-                <th class="right">Speed now</th>
-                <th class="hide-sm">Connected</th>
+                <th>{t('User · address')}</th>
+                <th>{t('From')}</th>
+                <th class="hide-sm">{t('Server · protocol')}</th>
+                <th class="right">{t('Speed now')}</th>
+                <th class="hide-sm">{t('Connected')}</th>
                 <th />
               </tr>
             </thead>
@@ -319,6 +326,7 @@ function LiveTab(props: { servers: Server[] }) {
                 const u = userSpeed.get(id)
                 const overLimit = r0.ip_limit > 0 && r0.user_ips > r0.ip_limit
                 const addresses = mergeByAddress(list, u?.ips || [])
+                const ipText = tCount(r0.user_ips, '{n} IP', '{n} IPs')
                 return [
                   <tr class="group">
                     <td colSpan={3}>
@@ -326,20 +334,19 @@ function LiveTab(props: { servers: Server[] }) {
                         {r0.user}
                       </a>
                       <span class={'cell-sub' + (overLimit ? ' crit-ink' : '')} style="margin-left:8px">
-                        {r0.user_ips} IP{r0.user_ips === 1 ? '' : 's'}
-                        {r0.ip_limit > 0 ? ` of ${r0.ip_limit} allowed` : ''}
+                        {r0.ip_limit > 0 ? t('{ips} of {limit} allowed', { ips: ipText, limit: r0.ip_limit }) : ipText}
                       </span>
                     </td>
-                    <td class="right nowrap num live-total" title="This user now: all their servers and protocols, counted once">
+                    <td class="right nowrap num live-total" title={t('This user now: all their servers and protocols, counted once')}>
                       {u ? (
                         <>
-                          <span title="Download">↓ {bits(u.down)}</span>
-                          <span class="lt-up" title="Upload">
+                          <span title={t('Download')}>↓ {bits(u.down)}</span>
+                          <span class="lt-up" title={t('Upload')}>
                             ↑ {bits(u.up)}
                           </span>
                         </>
                       ) : (
-                        <span class="faint">idle</span>
+                        <span class="faint">{t('idle')}</span>
                       )}
                     </td>
                     <td class="hide-sm" />
@@ -352,8 +359,16 @@ function LiveTab(props: { servers: Server[] }) {
                         <td class="mono" style="padding-left:24px">
                           {a.ip}
                           {a.shared > 0 && (
-                            <span class="badge warn" style="margin-left:6px" title={`${a.shared} other user${a.shared === 1 ? ' is' : 's are'} online from this address: its speed is theirs too`}>
-                              shared
+                            <span
+                              class="badge warn"
+                              style="margin-left:6px"
+                              title={tCount(
+                                a.shared,
+                                '{n} other user is online from this address: its speed is theirs too',
+                                '{n} other users are online from this address: its speed is theirs too',
+                              )}
+                            >
+                              {t('shared')}
                             </span>
                           )}
                         </td>
@@ -368,7 +383,7 @@ function LiveTab(props: { servers: Server[] }) {
                                 <span class="live-conn">
                                   <a href={`/servers/${c.server_id}`}>{c.server}</a> <span class="faint">· {c.protocol}</span>
                                   {n && (
-                                    <span class="num lc-speed" title="This user on this protocol, all their addresses">
+                                    <span class="num lc-speed" title={t('This user on this protocol, all their addresses')}>
                                       ↓ {bits(n.down)} ↑ {bits(n.up)}
                                     </span>
                                   )}
@@ -377,16 +392,16 @@ function LiveTab(props: { servers: Server[] }) {
                             })}
                           </div>
                         </td>
-                        <td class="right nowrap num" title="This address, every protocol, all that crossed the network">
+                        <td class="right nowrap num" title={t('This address, every protocol, all that crossed the network')}>
                           {a.up || a.down ? updown(a.down, a.up) : <span class="faint">—</span>}
                         </td>
                         <td class="hide-sm nowrap muted">
                           <Ago ts={a.since} />
                         </td>
                         <td class="actions">
-                          <button class="btn sm ghost" onClick={() => setBlock(r)} title={`Block ${a.ip}`}>
+                          <button class="btn sm ghost" onClick={() => setBlock(r)} title={t('Block {ip}', { ip: a.ip })}>
                             <Icon name="ban" size="sm" />
-                            <span class="hide-sm">Block</span>
+                            <span class="hide-sm">{t('Block')}</span>
                           </button>
                         </td>
                       </tr>
@@ -409,13 +424,13 @@ export function IPTable(props: { rows: IPRow[]; subName?: Map<number, User>; srv
       <table class="t">
         <thead>
           <tr>
-            <th>IP</th>
-            <th>From</th>
-            {props.showSubs && <th>Users</th>}
-            <th class="hide-sm">Servers</th>
-            <th class="right hide-sm">Connections</th>
-            <th class="right hide-sm">Days</th>
-            <th>Last seen</th>
+            <th>{t('IP')}</th>
+            <th>{t('From')}</th>
+            {props.showSubs && <th>{t('Users')}</th>}
+            <th class="hide-sm">{t('Servers')}</th>
+            <th class="right hide-sm">{t('Connections')}</th>
+            <th class="right hide-sm">{t('Days')}</th>
+            <th>{t('Last seen')}</th>
             <th />
           </tr>
         </thead>
@@ -423,7 +438,7 @@ export function IPTable(props: { rows: IPRow[]; subName?: Map<number, User>; srv
           {props.rows.map((r) => (
             <tr>
               <td class="mono nowrap">
-                {r.online && <span class="dot good live" style="margin-right:8px" title="online now" />}
+                {r.online && <span class="dot good live" style="margin-right:8px" title={t('online now')} />}
                 {r.ip}
               </td>
               <td>
@@ -437,20 +452,24 @@ export function IPTable(props: { rows: IPRow[]; subName?: Map<number, User>; srv
                         {props.subName?.get(id)?.name || `#${id}`}
                       </a>
                     ))}
-                    {(r.users || []).length > 1 && <span class="badge warn" title="More than one user connected from this IP">shared</span>}
+                    {(r.users || []).length > 1 && (
+                      <span class="badge warn" title={t('More than one user connected from this IP')}>
+                        {t('shared')}
+                      </span>
+                    )}
                   </div>
                 </td>
               )}
               <td class="hide-sm muted">{r.servers.map((id) => props.srvName.get(id) || `#${id}`).join(', ')}</td>
-              <td class="right hide-sm">{r.conns.toLocaleString()}</td>
+              <td class="right hide-sm">{r.conns.toLocaleString(intlLocale())}</td>
               <td class="right hide-sm">{r.days}</td>
-              <td class="nowrap muted" title={`first seen ${dateTime(r.first)}`}>
+              <td class="nowrap muted" title={t('first seen {time}', { time: dateTime(r.first) })}>
                 <Ago ts={r.last} />
               </td>
               <td class="actions">
                 <button class="btn sm ghost" onClick={() => props.onBlock(r.ip)}>
                   <Icon name="ban" size="sm" />
-                  Block
+                  {t('Block')}
                 </button>
               </td>
             </tr>
@@ -468,34 +487,34 @@ function IPsTab(props: { subName: Map<number, User>; srvName: Map<number, string
   const [debounced, setDebounced] = useState('')
   const [block, setBlock] = useState<string | null>(null)
   useEffect(() => {
-    const t = window.setTimeout(() => setDebounced(q.trim()), 300)
-    return () => window.clearTimeout(t)
+    const timer = window.setTimeout(() => setDebounced(q.trim()), 300)
+    return () => window.clearTimeout(timer)
   }, [q])
   const ips = useAsync(() => get<IPRow[]>(`/api/ips?days=${days}&q=${encodeURIComponent(debounced)}${server ? `&server=${server}` : ''}`), [days, debounced, server])
   return (
     <>
       <div class="row wrap" style="margin-bottom:12px">
-        <Seg value={days} onChange={setDays} options={[[1, '24 h'], [7, '7 days'], [30, '30 days'], [90, '90 days']]} label="Period" />
+        <Seg value={days} onChange={setDays} options={[[1, t('24 h')], [7, t('7 days')], [30, t('30 days')], [90, t('90 days')]]} label={t('Period')} />
         {props.servers.length > 1 && (
-          <select class="input" style="width:auto" value={server} onChange={(e) => setServer(Number(e.currentTarget.value))} aria-label="Server">
-            <option value={0}>All servers</option>
+          <select class="input" style="width:auto" value={server} onChange={(e) => setServer(Number(e.currentTarget.value))} aria-label={t('Server')}>
+            <option value={0}>{t('All servers')}</option>
             {props.servers.map((s) => (
               <option value={s.id}>{s.name}</option>
             ))}
           </select>
         )}
         <span class="grow" />
-        <Search value={q} onInput={setQ} placeholder="IP, network, city, country code" />
+        <Search value={q} onInput={setQ} placeholder={t('IP, network, city, country code')} />
       </div>
       {ips.error && <ErrorBox error={ips.error} retry={ips.reload} />}
       {!ips.data ? (
         <Loading />
       ) : ips.data.length === 0 ? (
-        <Empty title="No connections in this period" />
+        <Empty title={t('No connections in this period')} />
       ) : (
         <>
           <IPTable rows={ips.data} subName={props.subName} srvName={props.srvName} onBlock={setBlock} showSubs />
-          {ips.data.length >= 1000 && <p class="muted">Showing the 1,000 most recent IPs - narrow the search to see others.</p>}
+          {ips.data.length >= 1000 && <p class="muted">{t('Showing the 1,000 most recent IPs - narrow the search to see others.')}</p>}
         </>
       )}
       {block && <BlockIPModal ip={block} onClose={() => setBlock(null)} />}
@@ -512,10 +531,10 @@ export function DestTable(props: { rows: DestRow[]; subName?: Map<number, User>;
       <table class="t">
         <thead>
           <tr>
-            <th>Destination</th>
-            <th class="right">Visits</th>
-            {props.showSubs && <th class="hide-sm">Users</th>}
-            <th class="hide-sm">Last</th>
+            <th>{t('Destination')}</th>
+            <th class="right">{t('Visits')}</th>
+            {props.showSubs && <th class="hide-sm">{t('Users')}</th>}
+            <th class="hide-sm">{t('Last')}</th>
           </tr>
         </thead>
         <tbody>
@@ -530,7 +549,7 @@ export function DestTable(props: { rows: DestRow[]; subName?: Map<number, User>;
                   <i style={{ width: (r.conns * 100) / max + '%' }} />
                 </div>
               </td>
-              <td class="right nowrap num">{r.conns.toLocaleString()}</td>
+              <td class="right nowrap num">{r.conns.toLocaleString(intlLocale())}</td>
               {props.showSubs && (
                 <td class="hide-sm">
                   <div class="row wrap" style="gap:4px">
@@ -561,8 +580,8 @@ function DestsTab(props: { subName: Map<number, User>; subs: User[]; servers: Se
   const [sub, setSub] = useState(0)
   const [server, setServer] = useState(0)
   useEffect(() => {
-    const t = window.setTimeout(() => setDebounced(q.trim()), 300)
-    return () => window.clearTimeout(t)
+    const timer = window.setTimeout(() => setDebounced(q.trim()), 300)
+    return () => window.clearTimeout(timer)
   }, [q])
   const dests = useAsync(
     () => get<DestRow[]>(`/api/dests?days=${days}&q=${encodeURIComponent(debounced)}${sub ? `&user=${sub}` : ''}${server ? `&server=${server}` : ''}`),
@@ -571,29 +590,31 @@ function DestsTab(props: { subName: Map<number, User>; subs: User[]; servers: Se
   return (
     <>
       <div class="row wrap" style="margin-bottom:12px">
-        <Seg value={days} onChange={setDays} options={[[1, 'Today'], [7, '7 days'], [30, '30 days']]} label="Period" />
-        <select class="input" style="width:auto" value={sub} onChange={(e) => setSub(Number(e.currentTarget.value))} aria-label="User">
-          <option value={0}>All users</option>
+        <Seg value={days} onChange={setDays} options={[[1, t('Today')], [7, t('7 days')], [30, t('30 days')]]} label={t('Period')} />
+        <select class="input" style="width:auto" value={sub} onChange={(e) => setSub(Number(e.currentTarget.value))} aria-label={t('User')}>
+          <option value={0}>{t('All users')}</option>
           {props.subs.map((s) => (
             <option value={s.id}>{s.name}</option>
           ))}
         </select>
         {props.servers.length > 1 && (
-          <select class="input" style="width:auto" value={server} onChange={(e) => setServer(Number(e.currentTarget.value))} aria-label="Server">
-            <option value={0}>All servers</option>
+          <select class="input" style="width:auto" value={server} onChange={(e) => setServer(Number(e.currentTarget.value))} aria-label={t('Server')}>
+            <option value={0}>{t('All servers')}</option>
             {props.servers.map((s) => (
               <option value={s.id}>{s.name}</option>
             ))}
           </select>
         )}
         <span class="grow" />
-        <Search value={q} onInput={setQ} placeholder="Domain or IP" />
+        <Search value={q} onInput={setQ} placeholder={t('Domain or IP')} />
       </div>
       {dests.error && <ErrorBox error={dests.error} retry={dests.reload} />}
       {!dests.data ? (
         <Loading />
       ) : dests.data.length === 0 ? (
-        <Empty title="No destinations recorded">Destination logging can be turned off in Settings; WireGuard needs “Log the names devices look up” to show names.</Empty>
+        <Empty title={t('No destinations recorded')}>
+          {t('Destination logging can be turned off in Settings; WireGuard needs “Log the names devices look up” to show names.')}
+        </Empty>
       ) : (
         <DestTable rows={dests.data} subName={props.subName} showSubs={!sub} />
       )}
@@ -631,13 +652,13 @@ function EventsTab(props: { servers: Server[] }) {
           value={level}
           onChange={setLevel}
           options={[
-            ['all', 'Everything'],
-            ['warn', 'Warnings'],
+            ['all', t('Everything')],
+            ['warn', t('Warnings')],
           ]}
         />
         {props.servers.length > 1 && (
-          <select class="input" style="width:auto" value={server} onChange={(e) => setQuery('server', e.currentTarget.value === '0' ? null : e.currentTarget.value)} aria-label="Server">
-            <option value={0}>All servers</option>
+          <select class="input" style="width:auto" value={server} onChange={(e) => setQuery('server', e.currentTarget.value === '0' ? null : e.currentTarget.value)} aria-label={t('Server')}>
+            <option value={0}>{t('All servers')}</option>
             {props.servers.map((s) => (
               <option value={s.id}>{s.name}</option>
             ))}
@@ -647,14 +668,14 @@ function EventsTab(props: { servers: Server[] }) {
       {!ev.data ? (
         <Loading />
       ) : all.length === 0 ? (
-        <Empty title="No events" />
+        <Empty title={t('No events')} />
       ) : (
         <>
           <EventList events={all} />
           {more && all.length >= 100 && (
             <div style="text-align:center;margin-top:14px">
               <button class="btn" onClick={loadMore}>
-                Load older
+                {t('Load older')}
               </button>
             </div>
           )}
@@ -676,31 +697,33 @@ function BlocksTab() {
   const list = useAsync(() => get<Block[]>('/api/blocks'))
   const [adding, setAdding] = useState(false)
   const remove = async (b: Block) => {
-    if (await ask({ title: `Unblock ${b.ip}?`, body: <p style="margin-top:0">It can connect again right away.</p>, confirm: 'Unblock' }))
-      await run(() => del(`/api/blocks/${b.id}`), `${b.ip} unblocked`).then(list.reload)
+    if (await ask({ title: t('Unblock {ip}?', { ip: b.ip }), body: <p style="margin-top:0">{t('It can connect again right away.')}</p>, confirm: t('Unblock') }))
+      await run(() => del(`/api/blocks/${b.id}`), t('{ip} unblocked', { ip: b.ip })).then(list.reload)
   }
   return (
     <>
       <div class="row" style="margin-bottom:12px">
-        <span class="muted grow">Blocked addresses cannot reach any protocol or forward on your servers. Use it against abuse; to stop a person, pause the user instead. Whole countries are blocked on the Access page.</span>
+        <span class="muted grow">
+          {t('Blocked addresses cannot reach any protocol or forward on your servers. Use it against abuse; to stop a person, pause the user instead. Whole countries are blocked on the Access page.')}
+        </span>
         <button class="btn" onClick={() => setAdding(true)}>
           <Icon name="ban" size="sm" />
-          Block an IP
+          {t('Block an IP')}
         </button>
       </div>
       {!list.data ? (
         list.error ? <ErrorBox error={list.error} retry={list.reload} /> : <Loading />
       ) : list.data.length === 0 ? (
-        <Empty title="No blocked IPs" />
+        <Empty title={t('No blocked IPs')} />
       ) : (
         <div class="table-wrap">
           <table class="t">
             <thead>
               <tr>
-                <th>IP</th>
-                <th>Reason</th>
-                <th>Since</th>
-                <th>Until</th>
+                <th>{t('IP')}</th>
+                <th>{t('Reason')}</th>
+                <th>{t('Since')}</th>
+                <th>{t('Until')}</th>
                 <th />
               </tr>
             </thead>
@@ -712,10 +735,10 @@ function BlocksTab() {
                   <td class="nowrap muted">
                     <Ago ts={b.created_at} />
                   </td>
-                  <td class="nowrap">{b.expires_at ? dateTime(b.expires_at) : 'removed by hand'}</td>
+                  <td class="nowrap">{b.expires_at ? dateTime(b.expires_at) : t('removed by hand')}</td>
                   <td class="actions">
                     <button class="btn sm ghost" onClick={() => remove(b)}>
-                      Unblock
+                      {t('Unblock')}
                     </button>
                   </td>
                 </tr>

@@ -5,6 +5,7 @@
 // page. The route map (DrawBridge) sits above it, folded away until wanted.
 import { useMemo, useState } from 'preact/hooks'
 import { NodeView, Server, flag } from '../api'
+import { t, tCount } from '../i18n.ts'
 import { Icon } from '../icons'
 import { navigate } from '../router'
 import { Search } from '../ui'
@@ -85,27 +86,27 @@ export function ProtoModern(props: { servers: Server[]; onEdit: (n: NodeView) =>
             {count.online}
             <small>/{count.servers}</small>
           </b>
-          <span>Servers online</span>
+          <span>{t('Servers online')}</span>
         </div>
         <div class="pm-stat static">
           <b>{count.protocols}</b>
-          <span>Protocols</span>
+          <span>{t('Protocols')}</span>
         </div>
         <div class="pm-stat static">
           <b>{count.users}</b>
-          <span>Online now</span>
+          <span>{t('Online now')}</span>
         </div>
-        {stat('passing', 'Passing on', count.passing)}
-        {stat('backups', 'With backups', count.backups)}
-        {stat('off', 'Turned off', count.off, count.off ? 'warn' : '')}
-        {stat('trouble', 'Need a look', count.trouble, count.trouble ? 'crit' : '')}
+        {stat('passing', t('Passing on'), count.passing)}
+        {stat('backups', t('With backups'), count.backups)}
+        {stat('off', t('Turned off'), count.off, count.off ? 'warn' : '')}
+        {stat('trouble', t('Need a look'), count.trouble, count.trouble ? 'crit' : '')}
       </div>
 
       <div class="pm-tools">
-        <Search value={q} onInput={setQ} placeholder="Find a server, protocol, port or where it passes" />
-        <div class="pm-kinds" role="group" aria-label="Protocol">
+        <Search value={q} onInput={setQ} placeholder={t('Find a server, protocol, port or where it passes')} />
+        <div class="pm-kinds" role="group" aria-label={t('Protocol')}>
           <button type="button" class={kind === '' ? 'on' : ''} onClick={() => setKind('')}>
-            All
+            {t('All')}
           </button>
           {kinds.map((k) => (
             <button type="button" class={kind === k ? 'on' : ''} onClick={() => setKind(kind === k ? '' : k)}>
@@ -114,19 +115,23 @@ export function ProtoModern(props: { servers: Server[]; onEdit: (n: NodeView) =>
           ))}
         </div>
         <span class="grow" />
-        <select class="input sm" value={sort} onChange={(e) => setSort(e.currentTarget.value as Sort)} aria-label="Order">
-          <option value="name">By name</option>
-          <option value="size">Most protocols first</option>
-          <option value="state">Offline first</option>
+        <select class="input sm" value={sort} onChange={(e) => setSort(e.currentTarget.value as Sort)} aria-label={t('Order')}>
+          <option value="name">{t('By name')}</option>
+          <option value="size">{t('Most protocols first')}</option>
+          <option value="state">{t('Offline first')}</option>
         </select>
         <button type="button" class="btn sm ghost" onClick={() => setFolded(folded.size ? new Set() : new Set(props.servers.map((s) => s.id)))}>
-          {folded.size ? 'Open all' : 'Fold all'}
+          {folded.size ? t('Open all') : t('Fold all')}
         </button>
       </div>
 
       {filtering && (
         <p class="pm-note">
-          {rows.reduce((a, r) => a + r.nodes.length, 0)} of {count.protocols} protocols on {rows.length} server{rows.length === 1 ? '' : 's'}.{' '}
+          {t('{shown} of {total} on {servers}.', {
+            shown: rows.reduce((a, r) => a + r.nodes.length, 0),
+            total: tCount(count.protocols, '{n} protocol', '{n} protocols'),
+            servers: tCount(rows.length, '{n} server', '{n} servers'),
+          })}{' '}
           <button
             type="button"
             class="linkish"
@@ -136,7 +141,7 @@ export function ProtoModern(props: { servers: Server[]; onEdit: (n: NodeView) =>
               setOnly('')
             }}
           >
-            Show all
+            {t('Show all')}
           </button>
         </p>
       )}
@@ -147,7 +152,7 @@ export function ProtoModern(props: { servers: Server[]; onEdit: (n: NodeView) =>
           return (
             <div class={'pm-row ' + s.status}>
               <div class="pm-srv">
-                <button type="button" class="pm-fold" onClick={() => toggle(s.id)} aria-expanded={open} aria-label={open ? `Fold ${s.name}` : `Open ${s.name}`}>
+                <button type="button" class="pm-fold" onClick={() => toggle(s.id)} aria-expanded={open} aria-label={open ? t('Fold {name}', { name: s.name }) : t('Open {name}', { name: s.name })}>
                   <Icon name="chevron" size="sm" />
                 </button>
                 <i class={'pm-dia ' + s.status} />
@@ -156,7 +161,7 @@ export function ProtoModern(props: { servers: Server[]; onEdit: (n: NodeView) =>
                     {flag(s.country)} {s.name}
                   </a>
                   <small>
-                    {s.status === 'pending' ? 'waiting for its agent' : s.status === 'offline' ? 'offline' : `${s.nodes.length} protocol${s.nodes.length === 1 ? '' : 's'}`}
+                    {s.status === 'pending' ? t('waiting for its agent') : s.status === 'offline' ? t('offline') : tCount(s.nodes.length, '{n} protocol', '{n} protocols')}
                     {s.ipv4 ? ` · ${s.ipv4}` : ''}
                   </small>
                 </div>
@@ -169,7 +174,7 @@ export function ProtoModern(props: { servers: Server[]; onEdit: (n: NodeView) =>
                         type="button"
                         class={'pm-chip' + (n.enabled ? '' : ' off') + (n.pass_broken ? ' broken' : '') + (passes(n) ? ' passes' : '') + (n.pass_only ? ' only' : '')}
                         onClick={() => props.onEdit(n)}
-                        title={[n.label, n.pass_name ? `passes to ${n.pass_name}` : '', n.pass_broken || '', n.pass_only ? 'serves only chains' : ''].filter(Boolean).join(' · ')}
+                        title={[n.label, n.pass_name ? t('passes to {name}', { name: n.pass_name }) : '', n.pass_broken || '', n.pass_only ? t('serves only chains') : ''].filter(Boolean).join(' · ')}
                       >
                         <span class="pm-chip-k">{kindNames[n.kind] || n.kind}</span>
                         <span class="pm-chip-l">{n.name || n.label}</span>
@@ -183,27 +188,27 @@ export function ProtoModern(props: { servers: Server[]; onEdit: (n: NodeView) =>
                         )}
                       </button>
                     ))}
-                    {nodes.length === 0 && <span class="pm-none">{s.nodes.length ? 'None of its protocols match.' : 'No protocols yet.'}</span>}
+                    {nodes.length === 0 && <span class="pm-none">{s.nodes.length ? t('None of its protocols match.') : t('No protocols yet.')}</span>}
                   </>
                 ) : (
                   <span class="pm-none">
-                    {nodes.length} protocol{nodes.length === 1 ? '' : 's'}
-                    {nodes.some((n) => n.pass_broken) ? ' · a chain needs a look' : ''}
+                    {tCount(nodes.length, '{n} protocol', '{n} protocols')}
+                    {nodes.some((n) => n.pass_broken) ? ` · ${t('a chain needs a look')}` : ''}
                   </span>
                 )}
               </div>
               <div class="pm-act">
-                <button type="button" class="icon-btn sm" onClick={() => props.onAdd(s)} aria-label={`Add a protocol on ${s.name}`} title="Add a protocol">
+                <button type="button" class="icon-btn sm" onClick={() => props.onAdd(s)} aria-label={t('Add a protocol on {name}', { name: s.name })} title={t('Add a protocol')}>
                   <Icon name="plus" size="sm" />
                 </button>
-                <button type="button" class="icon-btn sm" onClick={() => navigate(`/protocols?server=${s.id}`)} aria-label={`Only ${s.name}`} title="Show only this server">
+                <button type="button" class="icon-btn sm" onClick={() => navigate(`/protocols?server=${s.id}`)} aria-label={t('Only {name}', { name: s.name })} title={t('Show only this server')}>
                   <Icon name="search" size="sm" />
                 </button>
               </div>
             </div>
           )
         })}
-        {rows.length === 0 && <p class="muted">No server matches.</p>}
+        {rows.length === 0 && <p class="muted">{t('No server matches.')}</p>}
       </div>
     </div>
   )

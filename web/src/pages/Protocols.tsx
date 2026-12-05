@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
-import { ApiError, AppSupport, Cert, ExtNode, NodeView, ProtocolCatalog, ProtocolCheck, Server, User, del, get, patch, plural, post } from '../api'
+import { ApiError, AppSupport, Cert, ExtNode, NodeView, ProtocolCatalog, ProtocolCheck, Server, User, del, get, patch, post } from '../api'
 import { covers as coversName, sharedName } from '../certname'
+import { t, tCount } from '../i18n.ts'
 import { Icon } from '../icons'
 import { navigate, setQuery, useLocation } from '../router'
 import { Check, Code, Empty, ErrorBox, Field, Loading, Menu, Modal, PageHead, Search, Seg, Toggle, ask, errText, run, toast, useAsync, usePoll } from '../ui'
@@ -16,7 +17,7 @@ export async function waitAction(id: number, timeoutMs = 90000): Promise<{ statu
     if (r.status !== 'pending') return r
     await new Promise((res) => setTimeout(res, 1500))
   }
-  return { status: 'timeout', output: 'The agent has not answered yet - check again in a minute.' }
+  return { status: 'timeout', output: t('The agent has not answered yet - check again in a minute.') }
 }
 
 let catalogCache: Promise<ProtocolCatalog> | null = null
@@ -36,18 +37,22 @@ const transportNames: Record<string, string> = {
   xhttp: 'XHTTP',
 }
 
-const securityNames: Record<string, string> = { none: 'None', tls: 'TLS', reality: 'REALITY' }
+const securityName = (s: string) => (s === 'none' ? t('None') : s === 'tls' ? 'TLS' : s === 'reality' ? 'REALITY' : s)
 
 // how VLESS Encryption makes the traffic look, and how the server proves itself
-const encLooks: [string, string][] = [
-  ['native', 'Native - with TLS or REALITY'],
-  ['xorpub', 'Native with the key disguised'],
-  ['random', 'Random - looks like random data, the choice without TLS'],
-]
-const encAuthNames: [string, string][] = [
-  ['x25519', 'X25519 - short links'],
-  ['mlkem768', 'ML-KEM-768 - post-quantum too, links about 1.6 KB longer'],
-]
+function encLooks(): [string, string][] {
+  return [
+    ['native', t('Native - with TLS or REALITY')],
+    ['xorpub', t('Native with the key disguised')],
+    ['random', t('Random - looks like random data, the choice without TLS')],
+  ]
+}
+function encAuthNames(): [string, string][] {
+  return [
+    ['x25519', t('X25519 - short links')],
+    ['mlkem768', t('ML-KEM-768 - post-quantum too, links about 1.6 KB longer')],
+  ]
+}
 
 // ---------------------------------------------------------------- the page
 
@@ -141,22 +146,22 @@ export function Protocols() {
   return (
     <>
       <PageHead
-        title="Protocols"
-        sub={list.data ? `${count} protocol${count === 1 ? '' : 's'} on ${servers.length} server${servers.length === 1 ? '' : 's'}` : ' '}
+        title={t('Protocols')}
+        sub={list.data ? t('{protocols} on {servers}', { protocols: tCount(count, '{n} protocol', '{n} protocols'), servers: tCount(servers.length, '{n} server', '{n} servers') }) : ' '}
         actions={
           <>
             <Seg
               value={layout}
               onChange={setLayout}
-              label="Layout"
+              label={t('Layout')}
               options={[
-                ['classic', 'Classic'],
-                ['modern', 'Modern'],
+                ['classic', t('Classic')],
+                ['modern', t('Modern')],
               ]}
             />
             <button class="btn primary" disabled={servers.length === 0} onClick={() => setQuery('add', '1')}>
               <Icon name="plus" size="sm" />
-              Add protocol
+              {t('Add protocol')}
             </button>
           </>
         }
@@ -164,8 +169,8 @@ export function Protocols() {
       {list.error && !list.data && <ErrorBox error={list.error} retry={list.reload} />}
       {!list.data && !list.error && <Loading />}
       {list.data && servers.length === 0 && (
-        <Empty title="Add a server first" action={<a class="btn primary" href="/servers?add=1">Add server</a>}>
-          Protocols run on your servers. Add one, then come back here.
+        <Empty title={t('Add a server first')} action={<a class="btn primary" href="/servers?add=1">{t('Add server')}</a>}>
+          {t('Protocols run on your servers. Add one, then come back here.')}
         </Empty>
       )}
       {modern && list.data && servers.length > 0 && (
@@ -173,8 +178,8 @@ export function Protocols() {
           <div class={'pm-map' + (mapOpen ? ' open' : '')}>
             <button type="button" class="pm-map-head" onClick={() => setMapOpen(!mapOpen)} aria-expanded={mapOpen}>
               <Icon name="route" size="sm" />
-              <span>DrawBridge · route map</span>
-              <small>{servers.reduce((a, s) => a + s.nodes.filter((n) => n.pass_node || n.pass_ext).length, 0)} passing</small>
+              <span>{t('DrawBridge · route map')}</span>
+              <small>{t('{n} passing', { n: servers.reduce((a, s) => a + s.nodes.filter((n) => n.pass_node || n.pass_ext).length, 0) })}</small>
               <Icon name="chevron" size="sm" />
             </button>
             {mapOpen && <DrawBridge servers={servers} onChanged={reload} />}
@@ -184,18 +189,18 @@ export function Protocols() {
       )}
       {!modern && list.data && count > 0 && (
         <div class="proto-tools">
-          <Search value={q} onInput={setQ} placeholder="Find by name, port or server" />
+          <Search value={q} onInput={setQ} placeholder={t('Find by name, port or server')} />
           {kinds.length > 1 && (
-            <select class="input" value={kind} onChange={(e) => setKind(e.currentTarget.value)} aria-label="Protocol">
-              <option value="">Every protocol</option>
+            <select class="input" value={kind} onChange={(e) => setKind(e.currentTarget.value)} aria-label={t('Protocol')}>
+              <option value="">{t('Every protocol')}</option>
               {kinds.map((k) => (
                 <option value={k}>{kindNames[k] || k}</option>
               ))}
             </select>
           )}
           {servers.length > 1 && (
-            <select class="input" value={only} onChange={(e) => setQuery('server', Number(e.currentTarget.value) ? e.currentTarget.value : null)} aria-label="Server">
-              <option value={0}>Every server</option>
+            <select class="input" value={only} onChange={(e) => setQuery('server', Number(e.currentTarget.value) ? e.currentTarget.value : null)} aria-label={t('Server')}>
+              <option value={0}>{t('Every server')}</option>
               {servers.map((s) => (
                 <option value={s.id}>{s.name}</option>
               ))}
@@ -209,11 +214,11 @@ export function Protocols() {
                 setHas('all')
                 setQuery('user', Number(e.currentTarget.value) ? e.currentTarget.value : null)
               }}
-              aria-label="Users"
+              aria-label={t('Users')}
             >
-              <option value={0}>For every user</option>
+              <option value={0}>{t('For every user')}</option>
               {people.map((u) => (
-                <option value={u.id}>What {u.name} can use</option>
+                <option value={u.id}>{t('What {name} can use', { name: u.name })}</option>
               ))}
             </select>
           )}
@@ -221,10 +226,10 @@ export function Protocols() {
           <Seg
             value={view}
             onChange={setView}
-            label="View"
+            label={t('View')}
             options={[
-              ['cards', 'Cards'],
-              ['list', 'List'],
+              ['cards', t('Cards')],
+              ['list', t('List')],
             ]}
           />
         </div>
@@ -233,26 +238,36 @@ export function Protocols() {
       {user && (
         <div class="proto-user">
           <div class="grow">
-            <b>{user.name}</b> can use {userCan} of {plural(count, 'protocol')}
-            {!user.scope?.none && !user.scope?.servers?.length && !user.scope?.protocols?.length ? ' - everything, new servers included' : ''}. Tick a protocol to give it to {user.name}, untick it to take it - applied live.
+            <b>{user.name}</b>{' '}
+            {!user.scope?.none && !user.scope?.servers?.length && !user.scope?.protocols?.length
+              ? t('can use {can} of {total} - everything, new servers included. Tick a protocol to give it to {name}, untick it to take it - applied live.', {
+                  can: userCan,
+                  total: tCount(count, '{n} protocol', '{n} protocols'),
+                  name: user.name,
+                })
+              : t('can use {can} of {total}. Tick a protocol to give it to {name}, untick it to take it - applied live.', {
+                  can: userCan,
+                  total: tCount(count, '{n} protocol', '{n} protocols'),
+                  name: user.name,
+                })}
           </div>
           <Seg
             value={has}
             onChange={setHas}
             options={[
-              ['all', 'Every protocol'],
-              ['yes', 'Can use'],
-              ['no', 'Cannot use'],
+              ['all', t('Every protocol')],
+              ['yes', t('Can use')],
+              ['no', t('Cannot use')],
             ]}
           />
           <button class="btn sm ghost" onClick={() => setQuery('user', null)}>
-            Done
+            {t('Done')}
           </button>
         </div>
       )}
       {!modern && filtered && list.data && (
         <p class="muted" style="margin:-6px 0 14px">
-          {total === 0 ? 'No protocol matches.' : `${plural(total, 'protocol')} shown.`}{' '}
+          {total === 0 ? t('No protocol matches.') : t('{protocols} shown.', { protocols: tCount(total, '{n} protocol', '{n} protocols') })}{' '}
           <button
             class="linkish"
             onClick={() => {
@@ -261,7 +276,7 @@ export function Protocols() {
               setHas('all')
             }}
           >
-            Show all
+            {t('Show all')}
           </button>
         </p>
       )}
@@ -273,15 +288,21 @@ export function Protocols() {
                 <a href={`/servers/${s.id}`}>{s.name}</a>
               </h2>
               <span class="pm">
-                {s.status === 'pending' ? 'waiting for its agent - protocols start once it connects' : s.status === 'offline' ? 'offline' : `${s.nodes.length} protocol${s.nodes.length === 1 ? '' : 's'}`}
+                {s.status === 'pending'
+                  ? t('waiting for its agent - protocols start once it connects')
+                  : s.status === 'offline'
+                    ? t('offline')
+                    : tCount(s.nodes.length, '{n} protocol', '{n} protocols')}
                 <button class="btn sm" style="margin-left:10px" onClick={() => navigate(`/protocols?add=1&server=${s.id}`)}>
                   <Icon name="plus" size="sm" />
-                  Add
+                  {t('Add')}
                 </button>
               </span>
             </div>
             {s.nodes.length === 0 ? (
-              <p class="muted" style="margin:0 0 8px">No protocols yet. VLESS with REALITY is the best start - it needs no domain and looks like a visit to a big website.</p>
+              <p class="muted" style="margin:0 0 8px">
+                {t('No protocols yet. VLESS with REALITY is the best start - it needs no domain and looks like a visit to a big website.')}
+              </p>
             ) : view === 'list' ? (
               <ProtoTable
                 server={s}
@@ -355,9 +376,9 @@ function ProtoTable(props: {
     if (
       !on &&
       !(await ask({
-        title: `Turn off ${n.label}?`,
-        body: <p style="margin-top:0">Everyone connected through this protocol on {props.server.name} is disconnected and it stops accepting connections until you turn it back on.</p>,
-        confirm: 'Turn off',
+        title: t('Turn off {label}?', { label: n.label }),
+        body: <p style="margin-top:0">{t('Everyone connected through this protocol on {server} is disconnected and it stops accepting connections until you turn it back on.', { server: props.server.name })}</p>,
+        confirm: t('Turn off'),
         danger: true,
       }))
     )
@@ -365,7 +386,7 @@ function ProtoTable(props: {
     await run(async () => {
       await patch(`/api/nodes/${n.id}`, { enabled: on })
       props.onChanged()
-    }, on ? `${n.label} turned on` : `${n.label} turned off`)
+    }, on ? t('{label} turned on', { label: n.label }) : t('{label} turned off', { label: n.label }))
   }
   return (
     <div class="table-wrap">
@@ -383,8 +404,8 @@ function ProtoTable(props: {
                       class="check-box"
                       checked={a !== 'none'}
                       disabled={n.pass_only}
-                      title={n.pass_only ? 'It serves only proxy passes' : accessText[a]}
-                      aria-label={`${props.user.name} can use ${n.name || n.label}`}
+                      title={n.pass_only ? t('It serves only proxy passes') : accessText(a)}
+                      aria-label={t('{user} can use {node}', { user: props.user.name, node: n.name || n.label })}
                       onChange={(e) => {
                         const el = e.currentTarget
                         const want = el.checked
@@ -398,24 +419,24 @@ function ProtoTable(props: {
                 <td>
                   <span class="badge accent">{n.label}</span> <b>{n.name}</b>
                   <div class="cell-sub">
-                    port <span class="mono">{n.public_port || n.port}</span> {n.net === 'both' ? 'tcp+udp' : n.net}
-                    {n.pass_broken ? <span class="crit-ink"> · proxy pass blocked</span> : n.pass_name ? ` · through ${n.pass_name}` : ''}
+                    {t('port')} <span class="mono">{n.public_port || n.port}</span> {n.net === 'both' ? 'tcp+udp' : n.net}
+                    {n.pass_broken ? <span class="crit-ink"> · {t('proxy pass blocked')}</span> : n.pass_name ? ` · ${t('through {name}', { name: n.pass_name })}` : ''}
                   </div>
                 </td>
                 <td class="hide-sm">
                   {n.pass_only ? (
-                    <span class="faint">only proxy passes</span>
+                    <span class="faint">{t('only proxy passes')}</span>
                   ) : (
-                    <button class="linkish" onClick={() => props.onAccess(n)} title="Who can use it">
-                      {can === props.users.length && props.users.length ? 'every user' : `${can} of ${plural(props.users.length, 'user')}`}
+                    <button class="linkish" onClick={() => props.onAccess(n)} title={t('Who can use it')}>
+                      {can === props.users.length && props.users.length ? t('every user') : t('{can} of {total}', { can, total: tCount(props.users.length, '{n} user', '{n} users') })}
                     </button>
                   )}
                 </td>
-                <td class="faint hide-sm nowrap">{n.online} online</td>
+                <td class="faint hide-sm nowrap">{t('{n} online', { n: n.online })}</td>
                 <td class="actions">
-                  <Toggle on={n.enabled} onChange={(v) => void toggle(n, v)} label={`${n.label} enabled`} />
+                  <Toggle on={n.enabled} onChange={(v) => void toggle(n, v)} label={t('{label} enabled', { label: n.label })} />
                   <button class="btn sm" onClick={() => props.onEdit(n)}>
-                    Edit
+                    {t('Edit')}
                   </button>
                 </td>
               </tr>
@@ -433,7 +454,7 @@ export function AppDots(props: { apps: AppSupport[] }) {
   const ok = props.apps.filter((a) => a.ok)
   return (
     <span class="apps-inline" title={props.apps.map((a) => `${a.ok ? '✓' : '✗'} ${a.name}${a.why ? ' - ' + a.why : ''}`).join('\n')}>
-      {ok.length === props.apps.length ? 'Works in every app' : `Works in ${ok.length} of ${props.apps.length} app families`}
+      {ok.length === props.apps.length ? t('Works in every app') : t('Works in {ok} of {total} app families', { ok: ok.length, total: props.apps.length })}
     </span>
   )
 }
@@ -463,12 +484,12 @@ export function ProtocolCard(props: {
     <>
       {entries.length > 0 && (
         <p>
-          {entries.length === 1 ? 'One protocol passes' : `${entries.length} protocols pass`} through it: <b>{entries.join(', ')}</b>. {what}
+          {tCount(entries.length, 'One protocol passes through it:', '{n} protocols pass through it:')} <b>{entries.join(', ')}</b>. {what}
         </p>
       )}
       {rules.length > 0 && (
         <p>
-          {rules.length === 1 ? 'A traffic rule sends' : `${rules.length} traffic rules send`} traffic through it: <b>{rules.join(', ')}</b>. {forRules}
+          {tCount(rules.length, 'A traffic rule sends traffic through it:', '{n} traffic rules send traffic through it:')} <b>{rules.join(', ')}</b>. {forRules}
         </p>
       )}
     </>
@@ -479,17 +500,17 @@ export function ProtocolCard(props: {
     if (
       !on &&
       !(await ask({
-        title: `Turn off ${n.label}?`,
+        title: t('Turn off {label}?', { label: n.label }),
         body: (
           <>
-            <p style="margin-top:0">Everyone connected through this protocol on {props.server.name} is disconnected and it stops accepting connections until you turn it back on.</p>
+            <p style="margin-top:0">{t('Everyone connected through this protocol on {server} is disconnected and it stops accepting connections until you turn it back on.', { server: props.server.name })}</p>
             {passedThrough(
-              'Their traffic is blocked while this one is off - nobody leaves from their own servers instead.',
-              'That traffic is blocked while this one is off - it never leaves directly instead.',
+              t('Their traffic is blocked while this one is off - nobody leaves from their own servers instead.'),
+              t('That traffic is blocked while this one is off - it never leaves directly instead.'),
             )}
           </>
         ),
-        confirm: 'Turn off',
+        confirm: t('Turn off'),
         danger: true,
       }))
     )
@@ -497,35 +518,35 @@ export function ProtocolCard(props: {
     await run(async () => {
       await patch(`/api/nodes/${n.id}`, { enabled: on })
       props.onChanged()
-    }, on ? `${n.label} turned on` : `${n.label} turned off`)
+    }, on ? t('{label} turned on', { label: n.label }) : t('{label} turned off', { label: n.label }))
   }
 
   const regen = async () => {
     const ok = await ask({
-      title: `New keys for ${n.label}?`,
-      body: <p style="margin-top:0">The protocol gets fresh keys (and a new self-signed certificate where it has one). Every device using it stops working until it refreshes its subscription. Use this if keys leaked.</p>,
-      confirm: 'Regenerate keys',
+      title: t('New keys for {label}?', { label: n.label }),
+      body: <p style="margin-top:0">{t('The protocol gets fresh keys (and a new self-signed certificate where it has one). Every device using it stops working until it refreshes its subscription. Use this if keys leaked.')}</p>,
+      confirm: t('Regenerate keys'),
       danger: true,
     })
-    if (ok) await run(() => post(`/api/nodes/${n.id}/regenerate`), 'New keys issued - devices must refresh').then(props.onChanged)
+    if (ok) await run(() => post(`/api/nodes/${n.id}/regenerate`), t('New keys issued - devices must refresh')).then(props.onChanged)
   }
 
   const remove = async () => {
     const ok = await ask({
-      title: `Remove ${n.label} from ${props.server.name}?`,
+      title: t('Remove {label} from {server}?', { label: n.label, server: props.server.name }),
       body: (
         <>
-          <p style="margin-top:0">Everyone connected through it is disconnected, and it disappears from every user's link the next time their apps refresh.</p>
+          <p style="margin-top:0">{t("Everyone connected through it is disconnected, and it disappears from every user's link the next time their apps refresh.")}</p>
           {passedThrough(
-            'Their traffic is blocked until you choose another exit (or Off) for them - nobody leaves from their own servers instead.',
-            'That traffic is blocked until you send those rules elsewhere - it never leaves directly instead.',
+            t('Their traffic is blocked until you choose another exit (or Off) for them - nobody leaves from their own servers instead.'),
+            t('That traffic is blocked until you send those rules elsewhere - it never leaves directly instead.'),
           )}
         </>
       ),
-      confirm: 'Remove protocol',
+      confirm: t('Remove protocol'),
       danger: true,
     })
-    if (ok) await run(() => del(`/api/nodes/${n.id}`), `${n.label} removed`).then(props.onChanged)
+    if (ok) await run(() => del(`/api/nodes/${n.id}`), t('{label} removed', { label: n.label })).then(props.onChanged)
   }
 
   const test = async () => {
@@ -550,67 +571,81 @@ export function ProtocolCard(props: {
 
   const facts: [string, preact.ComponentChildren][] = [
     [
-      'Port',
+      t('Port'),
       <span class="mono">
         {n.port} <span class="faint">{n.net === 'both' ? 'tcp+udp' : n.net}</span>
-        {n.public_port ? <span class="faint"> · devices use {n.public_port}</span> : null}
+        {n.public_port ? <span class="faint"> · {t('devices use {port}', { port: n.public_port })}</span> : null}
       </span>,
     ],
   ]
-  facts.push(['Address', <span class="mono ellipsis">{st.cdn ? `${st.cdn_host}:${st.cdn_port} (CDN)` : host || '—'}{n.bind_ip ? <span class="faint"> · its own{own !== n.bind_ip ? ` (${n.bind_ip})` : ''}</span> : null}</span>])
-  if (st.security === 'reality') facts.push(['Camouflage', <span class="ellipsis">{st.own_site ? `your site ${st.sni} (${st.target})` : st.sni}</span>])
+  facts.push([
+    t('Address'),
+    <span class="mono ellipsis">
+      {st.cdn ? `${st.cdn_host}:${st.cdn_port} (CDN)` : host || '—'}
+      {n.bind_ip ? <span class="faint"> · {t('its own')}{own !== n.bind_ip ? ` (${n.bind_ip})` : ''}</span> : null}
+    </span>,
+  ])
+  if (st.security === 'reality') facts.push([t('Camouflage'), <span class="ellipsis">{st.own_site ? t('your site {sni} ({target})', { sni: st.sni, target: st.target }) : st.sni}</span>])
   if (st.security === 'tls' || n.kind === 'hysteria2' || n.kind === 'anytls')
-    facts.push(['Certificate', <span class="ellipsis">{st.sni} <span class="faint">· {({ self: 'self-signed, pinned', acme: "Let's Encrypt", custom: 'your own', shared: 'shared' } as Record<string, string>)[st.cert_mode] || st.cert_mode}</span></span>])
-  if (st.path) facts.push(['Path', <span class="mono ellipsis">{st.path}</span>])
-  if (st.service_name) facts.push(['Service', <span class="mono ellipsis">{st.service_name}</span>])
+    facts.push([
+      t('Certificate'),
+      <span class="ellipsis">
+        {st.sni}{' '}
+        <span class="faint">
+          · {({ self: t('self-signed, pinned'), acme: "Let's Encrypt", custom: t('your own'), shared: t('shared') } as Record<string, string>)[st.cert_mode] || st.cert_mode}
+        </span>
+      </span>,
+    ])
+  if (st.path) facts.push([t('Path'), <span class="mono ellipsis">{st.path}</span>])
+  if (st.service_name) facts.push([t('Service'), <span class="mono ellipsis">{st.service_name}</span>])
   if (st.encryption)
     facts.push([
-      'Encryption',
+      t('Encryption'),
       <span class="ellipsis">
         VLESS Encryption · {st.encryption}
         {st.enc_auth === 'mlkem768' ? ' · ML-KEM-768' : ''}
       </span>,
     ])
-  if (st.hop_ports) facts.push(['Port hopping', <span class="mono ellipsis">UDP {st.hop_ports}</span>])
-  if (n.kind === 'shadowsocks') facts.push(['Cipher', <span class="ellipsis">{st.method}</span>])
-  if (n.kind === 'wireguard') facts.push(['Network', <span class="mono ellipsis">{st.subnet4}</span>])
+  if (st.hop_ports) facts.push([t('Port hopping'), <span class="mono ellipsis">UDP {st.hop_ports}</span>])
+  if (n.kind === 'shadowsocks') facts.push([t('Cipher'), <span class="ellipsis">{st.method}</span>])
+  if (n.kind === 'wireguard') facts.push([t('Network'), <span class="mono ellipsis">{st.subnet4}</span>])
   if (solo(n.kind))
     facts.push([
-      "Users' ports",
+      t("Users' ports"),
       <span class="mono ellipsis">
         {n.port} - {n.port + (Number(st.users) || 50) - 1}
-        <span class="faint"> · {n.kind === 'snell' ? 'TCP and UDP' : n.kind === 'anytls' ? 'TCP' : String(st.transport || 'tcp').toUpperCase()} · one each</span>
+        <span class="faint"> · {n.kind === 'snell' ? t('TCP and UDP') : n.kind === 'anytls' ? 'TCP' : String(st.transport || 'tcp').toUpperCase()} · {t('one each')}</span>
       </span>,
     ])
   if (n.pass_node > 0 || n.pass_ext > 0)
     facts.push([
-      'Proxy pass',
+      t('Proxy pass'),
       <span class={'ellipsis' + (n.pass_broken ? ' crit-ink' : '')}>
-        {n.pass_name || (n.pass_ext ? `external node #${n.pass_ext}` : `protocol #${n.pass_node}`)}
-        {n.pass_broken ? ' · blocked' : ''}
+        {n.pass_name || (n.pass_ext ? t('external node #{id}', { id: n.pass_ext }) : t('protocol #{id}', { id: n.pass_node }))}
+        {n.pass_broken ? ` · ${t('blocked')}` : ''}
       </span>,
     ])
   if (n.blocked_sites?.length) {
     const sites = n.blocked_sites
-    facts.push(['Blocks', <span class="ellipsis" title={sites.join(', ')}>{sites.length > 2 ? `${sites.slice(0, 2).join(', ')} +${sites.length - 2}` : sites.join(', ')}</span>])
+    facts.push([t('Blocks'), <span class="ellipsis" title={sites.join(', ')}>{sites.length > 2 ? `${sites.slice(0, 2).join(', ')} +${sites.length - 2}` : sites.join(', ')}</span>])
   }
-  if (n.pass_only) facts.push(['Users', <span class="ellipsis">only through proxy passes</span>])
+  if (n.pass_only) facts.push([t('Users'), <span class="ellipsis">{t('only through proxy passes')}</span>])
   else if (props.users && props.onAccess) {
     const can = props.users.filter((u) => accessOf(u, n) !== 'none').length
     facts.push([
-      'Users',
-      <button class="linkish ellipsis" style="font-size:12px;text-align:left" onClick={props.onAccess} title="Who can use it">
-        {props.users.length === 0 ? 'no users yet' : can === props.users.length ? `every user (${can})` : `${can} of ${props.users.length}`}
+      t('Users'),
+      <button class="linkish ellipsis" style="font-size:12px;text-align:left" onClick={props.onAccess} title={t('Who can use it')}>
+        {props.users.length === 0 ? t('no users yet') : can === props.users.length ? t('every user ({n})', { n: can }) : t('{can} of {total}', { can, total: props.users.length })}
       </button>,
     ])
   }
-  if (n.code) facts.push(['Settings', <span class="ellipsis">advanced, as code{n.kind !== 'hysteria2' ? <span class="faint"> · tag n{n.id}</span> : null}</span>])
-  facts.push(['Online', <span>{n.online} IPs</span>])
+  if (n.code) facts.push([t('Settings'), <span class="ellipsis">{t('advanced, as code')}{n.kind !== 'hysteria2' ? <span class="faint"> · {t('tag n{id}', { id: n.id })}</span> : null}</span>])
+  facts.push([t('Online'), <span>{t('{n} IPs', { n: n.online })}</span>])
 
   return (
     <div class={'proto' + (n.enabled ? '' : ' off') + (props.forUser && accessOf(props.forUser.user, n) !== 'none' && !n.pass_only ? ' chosen' : '')}>
       {props.forUser && (
-        <label class="proto-for" title={n.pass_only ? 'It serves only proxy passes' : accessText[accessOf(props.forUser.user, n)]}>
+        <label class="proto-for" title={n.pass_only ? t('It serves only proxy passes') : accessText(accessOf(props.forUser.user, n))}>
           <input
             type="checkbox"
             class="check-box"
@@ -624,13 +659,22 @@ export function ProtocolCard(props: {
               })
             }}
           />
-          {n.pass_only ? 'only proxy passes' : `${props.forUser.user.name} ${accessOf(props.forUser.user, n) === 'none' ? 'cannot use it' : accessOf(props.forUser.user, n) === 'protocol' ? 'can use it' : 'can use it (' + (accessOf(props.forUser.user, n) === 'all' ? 'everything' : 'whole server') + ')'}`}
+          {n.pass_only
+            ? t('only proxy passes')
+            : (() => {
+                const acc = accessOf(props.forUser.user, n)
+                return acc === 'none'
+                  ? t('{name} cannot use it', { name: props.forUser.user.name })
+                  : acc === 'protocol'
+                    ? t('{name} can use it', { name: props.forUser.user.name })
+                    : t('{name} can use it ({scope})', { name: props.forUser.user.name, scope: acc === 'all' ? t('everything') : t('whole server') })
+              })()}
         </label>
       )}
       <div class="head">
         <span class="badge accent">{n.label}</span>
         <b class="grow ellipsis">{n.name || ''}</b>
-        <Toggle on={n.enabled} onChange={toggle} label={`${n.label} enabled`} />
+        <Toggle on={n.enabled} onChange={toggle} label={t('{label} enabled', { label: n.label })} />
       </div>
       <div class="kv">
         {facts.map(([k, v]) => (
@@ -642,7 +686,7 @@ export function ProtocolCard(props: {
       </div>
       {n.pass_broken && (
         <p class="crit-ink" style="font-size:11.5px;margin:8px 0 0;line-height:1.45">
-          Proxy pass does not work: {n.pass_broken}. Its traffic is blocked until the exit is back - or choose another exit (or Off) in its settings.
+          {t('Proxy pass does not work: {err}. Its traffic is blocked until the exit is back - or choose another exit (or Off) in its settings.', { err: n.pass_broken })}
         </p>
       )}
       {n.apps && n.apps.length > 0 && (
@@ -656,7 +700,7 @@ export function ProtocolCard(props: {
             <div class="row" style="gap:8px">
               <span class={'dot ' + (r.ok ? 'good' : 'crit')} />
               <span class="grow ellipsis">{r.target}</span>
-              <span class="muted nowrap">{r.ok ? `${r.ms} ms` : r.error || 'failed'}</span>
+              <span class="muted nowrap">{r.ok ? `${r.ms} ms` : r.error || t('failed')}</span>
             </div>
           ))}
         </div>
@@ -664,29 +708,29 @@ export function ProtocolCard(props: {
       <div class="foot">
         <button class="btn sm" onClick={props.onEdit}>
           <Icon name="edit" size="sm" />
-          Edit
+          {t('Edit')}
         </button>
         {st.security === 'reality' && (
-          <button class="btn sm" onClick={test} disabled={testing || props.server.status !== 'online'} title="Check the camouflage from the server">
+          <button class="btn sm" onClick={test} disabled={testing || props.server.status !== 'online'} title={t('Check the camouflage from the server')}>
             {testing ? <span class="spin" /> : <Icon name="zap" size="sm" />}
-            Test from server
+            {t('Test from server')}
           </button>
         )}
         <span class="grow" />
-        <Menu label="Protocol actions">
+        <Menu label={t('Protocol actions')}>
           {!props.forUser && (
             <button onClick={() => setCopying(true)}>
               <Icon name="copy" size="sm" />
-              Copy to other servers…
+              {t('Copy to other servers…')}
             </button>
           )}
           <button onClick={regen}>
             <Icon name="key" size="sm" />
-            Regenerate keys…
+            {t('Regenerate keys…')}
           </button>
           <button onClick={remove}>
             <Icon name="trash" size="sm" />
-            Remove…
+            {t('Remove…')}
           </button>
         </Menu>
       </div>
@@ -721,7 +765,11 @@ function CopyProtocol(props: { node: NodeView; server: Server; onClose: () => vo
           if (!(e instanceof ApiError) || (e.status !== 409 && !/port/i.test(e.message))) throw e
           made = await post<{ port: number }>(`/api/servers/${x.id}/nodes`, { kind: n.kind, settings: body })
         }
-        results.push({ name: x.name, ok: true, text: made.port === n.port ? `on port ${made.port}` : `on port ${made.port} (${n.port} is taken there)` })
+        results.push({
+          name: x.name,
+          ok: true,
+          text: made.port === n.port ? t('on port {port}', { port: made.port }) : t('on port {port} ({old} is taken there)', { port: made.port, old: n.port }),
+        })
       } catch (e) {
         results.push({ name: x.name, ok: false, text: errText(e) })
       }
@@ -732,20 +780,20 @@ function CopyProtocol(props: { node: NodeView; server: Server; onClose: () => vo
   }
   return (
     <Modal
-      title={`Copy ${n.label} to other servers`}
+      title={t('Copy {label} to other servers', { label: n.label })}
       onClose={props.onClose}
       footer={
         out.length ? (
           <button class="btn primary" onClick={props.onClose}>
-            Done
+            {t('Done')}
           </button>
         ) : (
           <>
             <button class="btn ghost" onClick={props.onClose} disabled={busy}>
-              Cancel
+              {t('Cancel')}
             </button>
             <button class="btn primary" onClick={() => void go()} disabled={busy || !pick.size}>
-              {busy ? <span class="spin" /> : `Copy to ${pick.size || ''} server${pick.size === 1 ? '' : 's'}`.replace('  ', ' ')}
+              {busy ? <span class="spin" /> : pick.size ? tCount(pick.size, 'Copy to {n} server', 'Copy to {n} servers') : t('Copy to servers')}
             </button>
           </>
         )
@@ -757,7 +805,7 @@ function CopyProtocol(props: { node: NodeView; server: Server; onClose: () => vo
             <div class="li">
               <span class={'dot ' + (r.ok ? 'good' : 'crit')} />
               <span class="grow">
-                <b>{r.name}</b> - {r.ok ? `added ${r.text}` : r.text}
+                <b>{r.name}</b> - {r.ok ? t('added {where}', { where: r.text }) : r.text}
               </span>
             </div>
           ))}
@@ -765,20 +813,24 @@ function CopyProtocol(props: { node: NodeView; server: Server; onClose: () => vo
       ) : (
         <>
           <p style="margin-top:0">
-            The same settings on each server you pick, with keys of its own (users’ links get a new entry for each), on port {n.port} where it is free - else on a free one. Its name, own address,
-            address override and proxy pass stay with this one.
+            {t(
+              'The same settings on each server you pick, with keys of its own (users’ links get a new entry for each), on port {port} where it is free - else on a free one. Its name, own address, address override and proxy pass stay with this one.',
+              { port: n.port },
+            )}
           </p>
           {ownDomain && (
             <div class="callout warn">
               <Icon name="alert" size="sm" />
               <div>
-                It uses its own domain{st.sni ? <> (<span class="mono">{st.sni}</span>)</> : null} and certificate: on another server they work only where that domain points at that server too.
+                {st.sni
+                  ? t('It uses its own domain ({sni}) and certificate: on another server they work only where that domain points at that server too.', { sni: st.sni })
+                  : t('It uses its own domain and certificate: on another server they work only where that domain points at that server too.')}
               </div>
             </div>
           )}
           {servers.error && <ErrorBox error={servers.error} retry={servers.reload} />}
           {!servers.data && !servers.error && <Loading />}
-          {servers.data && others.length === 0 && <p class="muted">There is no other server of yours to copy it to.</p>}
+          {servers.data && others.length === 0 && <p class="muted">{t('There is no other server of yours to copy it to.')}</p>}
           <div class="radios">
             {others.map((x) => (
               <Check
@@ -792,7 +844,12 @@ function CopyProtocol(props: { node: NodeView; server: Server; onClose: () => vo
                   })
                 }
                 label={x.name}
-                hint={[x.status === 'online' ? 'online' : x.status === 'offline' ? 'offline - it gets the protocol when it is back' : 'waiting for its agent', x.nodes.some((o) => o.kind === n.kind && o.port === n.port) ? `port ${n.port} is in use there` : ''].filter(Boolean).join(' · ')}
+                hint={[
+                  x.status === 'online' ? t('online') : x.status === 'offline' ? t('offline - it gets the protocol when it is back') : t('waiting for its agent'),
+                  x.nodes.some((o) => o.kind === n.kind && o.port === n.port) ? t('port {port} is in use there', { port: n.port }) : '',
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
               />
             ))}
           </div>
@@ -961,20 +1018,28 @@ function settingsFor(kind: string, d: Draft, editing: boolean): Record<string, u
   return o
 }
 
-const presets: { id: string; title: string; text: string; kind: string; d: Partial<Draft> }[] = [
-  { id: 'reality', title: 'VLESS · REALITY', text: 'Best default. No domain needed; looks like a visit to a big website.', kind: 'vless', d: { transport: 'raw', security: 'reality', flow: 'xtls-rprx-vision' } },
-  { id: 'hy2', title: 'Hysteria2', text: 'Fast on long or lossy routes (UDP).', kind: 'hysteria2', d: {} },
-  { id: 'cdn', title: 'VLESS · WebSocket · CDN', text: 'Hides the server behind Cloudflare or another CDN. Needs a domain on the CDN.', kind: 'vless', d: { transport: 'ws', security: 'none', cdn: true, flow: '' } },
-  { id: 'vision', title: 'VLESS · TLS · Vision', text: 'A real domain and certificate, with the Vision flow. Looks like an HTTPS website.', kind: 'vless', d: { transport: 'raw', security: 'tls', flow: 'xtls-rprx-vision', cert_mode: 'acme' } },
-  { id: 'vmess', title: 'VMess · WebSocket · TLS', text: 'Works in almost every app, including Surge.', kind: 'vmess', d: { transport: 'ws', security: 'tls' } },
-  { id: 'trojan', title: 'Trojan · TLS', text: 'Looks like an HTTPS server. Best with a real domain.', kind: 'trojan', d: { transport: 'raw', security: 'tls' } },
-  { id: 'ss', title: 'Shadowsocks 2022', text: 'Simple and supported everywhere. TCP + UDP.', kind: 'shadowsocks', d: {} },
-  { id: 'wg', title: 'WireGuard', text: 'A full VPN for laptops and phones.', kind: 'wireguard', d: {} },
-  { id: 'socks', title: 'SOCKS5 / HTTP proxy', text: 'For apps that only speak a plain proxy.', kind: 'socks', d: {} },
-  { id: 'mieru', title: 'mieru', text: 'Looks like random data. Each user gets their own port. mihomo apps, Stash and Shadowrocket.', kind: 'mieru', d: { mtransport: 'tcp', users: '50' } },
-  { id: 'snell', title: 'Snell', text: "Surge's own protocol. Each user gets their own port. Surge, Stash, mihomo apps, sing-box.", kind: 'snell', d: { users: '50' } },
-  { id: 'anytls', title: 'AnyTLS', text: 'TLS that hides the TLS-inside-TLS pattern. Each user gets their own port. mihomo apps, sing-box, Surge and Loon; with a domain also Stash, Hiddify and Shadowrocket.', kind: 'anytls', d: { users: '50', cert_mode: 'self' } },
-]
+function presets(): { id: string; title: string; text: string; kind: string; d: Partial<Draft> }[] {
+  return [
+    { id: 'reality', title: 'VLESS · REALITY', text: t('Best default. No domain needed; looks like a visit to a big website.'), kind: 'vless', d: { transport: 'raw', security: 'reality', flow: 'xtls-rprx-vision' } },
+    { id: 'hy2', title: 'Hysteria2', text: t('Fast on long or lossy routes (UDP).'), kind: 'hysteria2', d: {} },
+    { id: 'cdn', title: 'VLESS · WebSocket · CDN', text: t('Hides the server behind Cloudflare or another CDN. Needs a domain on the CDN.'), kind: 'vless', d: { transport: 'ws', security: 'none', cdn: true, flow: '' } },
+    { id: 'vision', title: 'VLESS · TLS · Vision', text: t('A real domain and certificate, with the Vision flow. Looks like an HTTPS website.'), kind: 'vless', d: { transport: 'raw', security: 'tls', flow: 'xtls-rprx-vision', cert_mode: 'acme' } },
+    { id: 'vmess', title: 'VMess · WebSocket · TLS', text: t('Works in almost every app, including Surge.'), kind: 'vmess', d: { transport: 'ws', security: 'tls' } },
+    { id: 'trojan', title: 'Trojan · TLS', text: t('Looks like an HTTPS server. Best with a real domain.'), kind: 'trojan', d: { transport: 'raw', security: 'tls' } },
+    { id: 'ss', title: 'Shadowsocks 2022', text: t('Simple and supported everywhere. TCP + UDP.'), kind: 'shadowsocks', d: {} },
+    { id: 'wg', title: 'WireGuard', text: t('A full VPN for laptops and phones.'), kind: 'wireguard', d: {} },
+    { id: 'socks', title: t('SOCKS5 / HTTP proxy'), text: t('For apps that only speak a plain proxy.'), kind: 'socks', d: {} },
+    { id: 'mieru', title: 'mieru', text: t('Looks like random data. Each user gets their own port. mihomo apps, Stash and Shadowrocket.'), kind: 'mieru', d: { mtransport: 'tcp', users: '50' } },
+    { id: 'snell', title: 'Snell', text: t("Surge's own protocol. Each user gets their own port. Surge, Stash, mihomo apps, sing-box."), kind: 'snell', d: { users: '50' } },
+    {
+      id: 'anytls',
+      title: 'AnyTLS',
+      text: t('TLS that hides the TLS-inside-TLS pattern. Each user gets their own port. mihomo apps, sing-box, Surge and Loon; with a domain also Stash, Hiddify and Shadowrocket.'),
+      kind: 'anytls',
+      d: { users: '50', cert_mode: 'self' },
+    },
+  ]
+}
 
 export function ProtocolEditor(props: { servers: Server[]; server?: Server; node?: NodeView; onClose: () => void; onSaved: () => void }) {
   const editing = !!props.node
@@ -1035,7 +1100,7 @@ export function ProtocolEditor(props: { servers: Server[]; server?: Server; node
     if (!kind || !body) return
     const my = ++seq.current
     setChecking(true)
-    const t = window.setTimeout(() => {
+    const timer = window.setTimeout(() => {
       void runCheck().then((c) => {
         if (my !== seq.current) return
         if (hadWarnings.current === null && c.valid) hadWarnings.current = c.warnings || []
@@ -1043,7 +1108,7 @@ export function ProtocolEditor(props: { servers: Server[]; server?: Server; node
         setChecking(false)
       })
     }, 250)
-    return () => window.clearTimeout(t)
+    return () => window.clearTimeout(timer)
   }, [kind, JSON.stringify(body), serverId, port, bindIP, host, adv, code])
   const blocked = !!kind && !!check && !check.valid
   const warning = useRef<HTMLDivElement>(null)
@@ -1061,9 +1126,9 @@ export function ProtocolEditor(props: { servers: Server[]; server?: Server; node
   const switchAdv = async (on: boolean) => {
     if (!on && code.trim()) {
       const ok = await ask({
-        title: 'Turn advanced settings off?',
-        body: <p style="margin-top:0">They are removed when you save, and the settings on the left decide this protocol again.</p>,
-        confirm: 'Turn off',
+        title: t('Turn advanced settings off?'),
+        body: <p style="margin-top:0">{t('They are removed when you save, and the settings on the left decide this protocol again.')}</p>,
+        confirm: t('Turn off'),
       })
       if (!ok) return
     }
@@ -1071,7 +1136,8 @@ export function ProtocolEditor(props: { servers: Server[]; server?: Server; node
     if (on) window.setTimeout(() => codeBox.current?.focus(), 30)
   }
 
-  const choose = (p: (typeof presets)[number]) => {
+  const presetList = presets()
+  const choose = (p: (typeof presetList)[number]) => {
     setCode('')
     setKind(p.kind)
     setD({ ...draftFrom(p.kind, undefined), ...p.d } as Draft)
@@ -1100,7 +1166,7 @@ export function ProtocolEditor(props: { servers: Server[]; server?: Server; node
     const risks = (c.warnings || []).filter((w) => !(hadWarnings.current || []).includes(w))
     if (risks.length) {
       const ok = await ask({
-        title: 'Behind Cloudflare - a risk of abuse',
+        title: t('Behind Cloudflare - a risk of abuse'),
         body: (
           <>
             <div class="callout crit" role="alert">
@@ -1111,10 +1177,10 @@ export function ProtocolEditor(props: { servers: Server[]; server?: Server; node
                 ))}
               </div>
             </div>
-            <p class="muted" style="margin:0">You can save it anyway - Rosélune does not block it - but the risk is yours.</p>
+            <p class="muted" style="margin:0">{t('You can save it anyway - Rosélune does not block it - but the risk is yours.')}</p>
           </>
         ),
-        confirm: 'Save anyway',
+        confirm: t('Save anyway'),
         danger: true,
       })
       if (!ok) {
@@ -1130,21 +1196,23 @@ export function ProtocolEditor(props: { servers: Server[]; server?: Server; node
     const restarts = !!(editing && (c.restarts || (blockedChanged && k?.engine === 'hysteria')))
     if (changes.length) {
       const ok = await ask({
-        title: 'Devices must refresh',
+        title: t('Devices must refresh'),
         body: (
           <p style="margin-top:0">
-            This changes how apps connect ({changes.join(', ')}). Devices using this protocol stop working until they refresh their subscription - most apps do that by themselves within
-            hours, or when the user taps refresh.{restarts && ' Hysteria2 also restarts once to take it.'}
+            {t('This changes how apps connect ({changes}). Devices using this protocol stop working until they refresh their subscription - most apps do that by themselves within hours, or when the user taps refresh.', {
+              changes: changes.join(', '),
+            })}
+            {restarts && ' ' + t('Hysteria2 also restarts once to take it.')}
           </p>
         ),
-        confirm: 'Save',
+        confirm: t('Save'),
       })
       if (!ok) return
     } else if (restarts) {
       const ok = await ask({
-        title: 'Restart this protocol?',
-        body: <p style="margin-top:0">Hysteria2 takes this change by restarting once: its devices drop for a moment and reconnect by themselves.</p>,
-        confirm: 'Save and restart',
+        title: t('Restart this protocol?'),
+        body: <p style="margin-top:0">{t('Hysteria2 takes this change by restarting once: its devices drop for a moment and reconnect by themselves.')}</p>,
+        confirm: t('Save and restart'),
       })
       if (!ok) return
     }
@@ -1154,18 +1222,18 @@ export function ProtocolEditor(props: { servers: Server[]; server?: Server; node
     const exitNow = passNode ? exitOf(passNode) : undefined
     if (exitNow && !exitDirect && !exitNow.pass_only) {
       const xs = props.servers.find((x) => x.id === exitNow.server_id)
-      cutOff.push(`${xs?.name || 'the exit'} · ${exitNow.label}`)
+      cutOff.push(`${xs?.name || t('the exit')} · ${exitNow.label}`)
     }
     if (cutOff.length) {
       const ok = await ask({
-        title: 'Serve only proxy passes?',
+        title: t('Serve only proxy passes?'),
         body: (
           <p style="margin-top:0">
-            Users can no longer connect to <b>{cutOff.join(' and ')}</b> directly, and it leaves their links: it serves only the protocols on other servers that pass through it.
-            Its users who connect now are disconnected.
+            {t('Users can no longer connect to')} <b>{cutOff.join(t(' and '))}</b>{' '}
+            {t('directly, and it leaves their links: it serves only the protocols on other servers that pass through it. Its users who connect now are disconnected.')}
           </p>
         ),
-        confirm: 'Make it pass-only',
+        confirm: t('Make it pass-only'),
         danger: true,
       })
       if (!ok) return
@@ -1187,12 +1255,12 @@ export function ProtocolEditor(props: { servers: Server[]; server?: Server; node
       if (exit && !!exit.pass_only === exitDirect) await patch(`/api/nodes/${exit.id}`, { pass_only: !exitDirect })
       toast(
         !editing
-          ? 'Protocol added - the server sets it up in a few seconds'
+          ? t('Protocol added - the server sets it up in a few seconds')
           : restarts
-            ? 'Saved - Hysteria2 restarts once, its devices reconnect by themselves'
+            ? t('Saved - Hysteria2 restarts once, its devices reconnect by themselves')
             : blockedChanged && k?.engine === 'solo'
-              ? 'Saved - the blocked sites take effect when you click Restart now on the server'
-            : 'Saved - applied without restarting anything',
+              ? t('Saved - the blocked sites take effect when you click Restart now on the server')
+              : t('Saved - applied without restarting anything'),
       )
       props.onSaved()
     } catch (e) {
@@ -1230,11 +1298,11 @@ export function ProtocolEditor(props: { servers: Server[]; server?: Server; node
   const securities = k?.securities || []
   const cdnable = !!k?.cdn && ['ws', 'httpupgrade', 'xhttp'].includes(d.transport)
 
-  if (!cat.data) return <Modal title="Add protocol" onClose={props.onClose}>{cat.error ? <ErrorBox error={cat.error} retry={cat.reload} /> : <Loading />}</Modal>
+  if (!cat.data) return <Modal title={t('Add protocol')} onClose={props.onClose}>{cat.error ? <ErrorBox error={cat.error} retry={cat.reload} /> : <Loading />}</Modal>
 
   return (
     <Modal
-      title={editing ? `Edit ${n?.label}` : 'Add protocol'}
+      title={editing ? t('Edit {label}', { label: n?.label || '' }) : t('Add protocol')}
       onClose={props.onClose}
       wide
       class="proto-modal"
@@ -1242,20 +1310,20 @@ export function ProtocolEditor(props: { servers: Server[]; server?: Server; node
         <>
           {blocked && (
             <button type="button" class="left linkish faint" onClick={showWarning}>
-              Does not work yet - see why
+              {t('Does not work yet - see why')}
             </button>
           )}
           <button class="btn ghost" onClick={props.onClose}>
-            Cancel
+            {t('Cancel')}
           </button>
           <button
             class="btn primary"
             form="proto-form"
             disabled={busy || !kind}
             aria-disabled={blocked || undefined}
-            title={blocked ? 'This combination does not work - fix what the warning says first' : undefined}
+            title={blocked ? t('This combination does not work - fix what the warning says first') : undefined}
           >
-            {busy ? <span class="spin" /> : editing ? 'Save' : 'Add protocol'}
+            {busy ? <span class="spin" /> : editing ? t('Save') : t('Add protocol')}
           </button>
         </>
       }
@@ -1265,7 +1333,7 @@ export function ProtocolEditor(props: { servers: Server[]; server?: Server; node
         <div class="proto-cols">
           <div class="proto-main">
             {!editing && props.servers.length > 1 && (
-              <Field label="Server">
+              <Field label={t('Server')}>
                 <select class="input" value={serverId} onChange={(e) => setServerId(Number(e.currentTarget.value))}>
                   {props.servers.map((s) => (
                     <option value={s.id}>{s.name}</option>
@@ -1277,23 +1345,23 @@ export function ProtocolEditor(props: { servers: Server[]; server?: Server; node
               <div class="callout lock-note">
                 <Icon name="info" size="sm" />
                 <div>
-                  <b>Advanced settings are in use.</b> They take precedence over this form, so its settings are locked. Turn advanced settings off to use the form again; port, name, address and proxy pass
-                  stay yours to change.
+                  <b>{t('Advanced settings are in use.')}</b>{' '}
+                  {t('They take precedence over this form, so its settings are locked. Turn advanced settings off to use the form again; port, name, address and proxy pass stay yours to change.')}
                 </div>
               </div>
             )}
             {!editing && (
               <fieldset class="lockable" disabled={locked}>
-                <div class="label">Start from</div>
+                <div class="label">{t('Start from')}</div>
                 <div class="presets">
-                  {presets.map((p) => (
+                  {presetList.map((p) => (
                     <button type="button" class={'preset' + (kind === p.kind && JSON.stringify({ ...draftFrom(p.kind, undefined), ...p.d }) === JSON.stringify(d) ? ' on' : '')} onClick={() => choose(p)}>
                       <b>{p.title}</b>
                       <span>{p.text}</span>
                     </button>
                   ))}
                 </div>
-                <Field label="Protocol">
+                <Field label={t('Protocol')}>
                   <Seg
                     value={kind}
                     onChange={(v) => {
@@ -1311,41 +1379,42 @@ export function ProtocolEditor(props: { servers: Server[]; server?: Server; node
             {kind && (
               <div class="inline-fields">
                 <Field
-                  label="Port"
+                  label={t('Port')}
                   hint={
                     server?.public_ports
-                      ? `On this server: one of the ports from the provider (${server.public_ports}). Empty = pick a free one.`
+                      ? t('On this server: one of the ports from the provider ({ports}). Empty = pick a free one.', { ports: server.public_ports })
                       : check?.ports?.length
-                        ? `Empty = a free one of ${check.ports.slice(0, 4).join(', ')}.`
-                        : 'Empty = pick a free one.'
+                        ? t('Empty = a free one of {ports}.', { ports: check.ports.slice(0, 4).join(', ') })
+                        : t('Empty = pick a free one.')
                   }
                 >
-                  <input class="input mono" inputMode="numeric" value={port} placeholder="auto" onInput={(e) => setPort(e.currentTarget.value.replace(/[^0-9]/g, ''))} />
+                  <input class="input mono" inputMode="numeric" value={port} placeholder={t('auto')} onInput={(e) => setPort(e.currentTarget.value.replace(/[^0-9]/g, ''))} />
                 </Field>
-                <Field label="Name" hint="Optional: apps list the protocol by this name alone. Empty = the server’s name and the protocol.">
+                <Field label={t('Name')} hint={t('Optional: apps list the protocol by this name alone. Empty = the server’s name and the protocol.')}>
                   <input class="input" value={name} maxLength={40} placeholder={server ? `${server.name} · ${check?.label || k?.label || kind}` : ''} onInput={(e) => setName(e.currentTarget.value)} />
                 </Field>
               </div>
             )}
             {kind && (choices.length > 1 || (bindIP && !choices.some((c) => c.addr === bindIP))) && (
               <Field
-                label="Server address"
+                label={t('Server address')}
                 hint={
                   (kind === 'wireguard'
-                    ? 'One of the server’s addresses for this protocol alone: devices’ traffic leaves from there and links use it.'
-                    : 'One of the server’s addresses for this protocol alone: it listens there, its traffic leaves from there, and links use it.') +
-                  ' Protocols on different addresses can share a port.' +
+                    ? t('One of the server’s addresses for this protocol alone: devices’ traffic leaves from there and links use it.')
+                    : t('One of the server’s addresses for this protocol alone: it listens there, its traffic leaves from there, and links use it.')) +
+                  ' ' +
+                  t('Protocols on different addresses can share a port.') +
                   (choices.some((c) => c.addr !== c.public)
-                    ? ' A private address is reached at the public one its traffic leaves with (→) - where the provider forwards that address to the server, as most clouds do.'
+                    ? ' ' + t('A private address is reached at the public one its traffic leaves with (→) - where the provider forwards that address to the server, as most clouds do.')
                     : '')
                 }
               >
                 <select class="input mono" value={bindIP} onChange={(e) => setBindIP(e.currentTarget.value)}>
-                  <option value="">All of the server’s addresses</option>
+                  <option value="">{t('All of the server’s addresses')}</option>
                   {choices.map((c) => (
                     <option value={c.addr}>{c.addr === c.public ? c.addr : `${c.addr} → ${c.public}`}</option>
                   ))}
-                  {bindIP && !choices.some((c) => c.addr === bindIP) && <option value={bindIP}>{bindIP} - not one the server offers now</option>}
+                  {bindIP && !choices.some((c) => c.addr === bindIP) && <option value={bindIP}>{t('{ip} - not one the server offers now', { ip: bindIP })}</option>}
                 </select>
               </Field>
             )}
@@ -1354,30 +1423,30 @@ export function ProtocolEditor(props: { servers: Server[]; server?: Server; node
               {kind && xray && (
                 <>
                   {transports.length > 1 && (
-                    <Field label="Transport" hint="How the traffic travels. TCP is fastest; WebSocket, HTTPUpgrade and XHTTP pass through CDNs; gRPC suits HTTP/2 networks.">
-                      <Seg value={d.transport} onChange={(v) => set({ transport: v })} options={transports.map((t) => [t, transportNames[t] || t] as [string, string])} />
+                    <Field label={t('Transport')} hint={t('How the traffic travels. TCP is fastest; WebSocket, HTTPUpgrade and XHTTP pass through CDNs; gRPC suits HTTP/2 networks.')}>
+                      <Seg value={d.transport} onChange={(v) => set({ transport: v })} options={transports.map((tr) => [tr, transportNames[tr] || tr] as [string, string])} />
                     </Field>
                   )}
                   {cdnable && (
                     <Check
                       checked={d.cdn}
                       onChange={(v) => set({ cdn: v, security: v ? 'none' : d.security === 'none' && kind !== 'vmess' ? 'tls' : d.security })}
-                      label="Behind a CDN (Cloudflare, Gcore, …)"
-                      hint="Users connect to the CDN with HTTPS; the CDN passes requests on to this server. Hides the server's address."
+                      label={t('Behind a CDN (Cloudflare, Gcore, …)')}
+                      hint={t("Users connect to the CDN with HTTPS; the CDN passes requests on to this server. Hides the server's address.")}
                     />
                   )}
                   {!d.cdn && securities.length > 1 && (
                     <Field
-                      label="Security"
+                      label={t('Security')}
                       hint={
                         kind === 'vless'
-                          ? 'REALITY needs no domain. TLS needs a certificate. Without either, VLESS needs VLESS Encryption (below).'
+                          ? t('REALITY needs no domain. TLS needs a certificate. Without either, VLESS needs VLESS Encryption (below).')
                           : kind === 'trojan'
-                            ? 'TLS looks like an ordinary HTTPS server; REALITY needs no domain and borrows a well-known site.'
+                            ? t('TLS looks like an ordinary HTTPS server; REALITY needs no domain and borrows a well-known site.')
                             : undefined
                       }
                     >
-                      <Seg value={d.security} onChange={(v) => set({ security: v, sni: '' })} options={securities.map((s) => [s, securityNames[s] || s] as [string, string])} />
+                      <Seg value={d.security} onChange={(v) => set({ security: v, sni: '' })} options={securities.map((s) => [s, securityName(s)] as [string, string])} />
                     </Field>
                   )}
                 </>
@@ -1385,10 +1454,10 @@ export function ProtocolEditor(props: { servers: Server[]; server?: Server; node
 
               {kind && d.cdn && (
                 <div class="inline-fields">
-                  <Field label="CDN domain" hint="The domain that points at the CDN, e.g. cdn.example.com. Apps connect to it.">
+                  <Field label={t('CDN domain')} hint={t('The domain that points at the CDN, e.g. cdn.example.com. Apps connect to it.')}>
                     <input class="input mono" value={d.cdn_host} placeholder="cdn.example.com" onInput={(e) => set({ cdn_host: e.currentTarget.value })} autoComplete="off" spellcheck={false} />
                   </Field>
-                  <Field label="CDN port" hint="Usually 443.">
+                  <Field label={t('CDN port')} hint={t('Usually 443.')}>
                     <input class="input mono" inputMode="numeric" value={d.cdn_port} onInput={(e) => set({ cdn_port: e.currentTarget.value.replace(/[^0-9]/g, '') })} />
                   </Field>
                 </div>
@@ -1402,14 +1471,14 @@ export function ProtocolEditor(props: { servers: Server[]; server?: Server; node
 
               {kind && xray && ['ws', 'httpupgrade', 'xhttp'].includes(d.transport) && (
                 <div class="inline-fields">
-                  <Field label="Path" hint="Empty = a random one.">
-                    <input class="input mono" value={d.path} placeholder="random" onInput={(e) => set({ path: e.currentTarget.value })} autoComplete="off" spellcheck={false} />
+                  <Field label={t('Path')} hint={t('Empty = a random one.')}>
+                    <input class="input mono" value={d.path} placeholder={t('random')} onInput={(e) => set({ path: e.currentTarget.value })} autoComplete="off" spellcheck={false} />
                   </Field>
-                  <Field label="Host header" hint={d.cdn ? 'Empty = the CDN domain.' : 'Optional.'}>
-                    <input class="input mono" value={d.host_header} placeholder={d.cdn ? d.cdn_host || 'the CDN domain' : 'none'} onInput={(e) => set({ host_header: e.currentTarget.value })} autoComplete="off" spellcheck={false} />
+                  <Field label={t('Host header')} hint={d.cdn ? t('Empty = the CDN domain.') : t('Optional.')}>
+                    <input class="input mono" value={d.host_header} placeholder={d.cdn ? d.cdn_host || t('the CDN domain') : t('none')} onInput={(e) => set({ host_header: e.currentTarget.value })} autoComplete="off" spellcheck={false} />
                   </Field>
                   {d.transport === 'xhttp' && (
-                    <Field label="XHTTP mode">
+                    <Field label={t('XHTTP mode')}>
                       <select class="input" value={d.xhttp_mode} onChange={(e) => set({ xhttp_mode: e.currentTarget.value })}>
                         {cat.data.xhttp_modes.map((m) => (
                           <option value={m}>{m}</option>
@@ -1420,8 +1489,8 @@ export function ProtocolEditor(props: { servers: Server[]; server?: Server; node
                 </div>
               )}
               {kind && xray && d.transport === 'grpc' && (
-                <Field label="Service name" hint="Empty = a random one.">
-                  <input class="input mono" value={d.service_name} placeholder="random" onInput={(e) => set({ service_name: e.currentTarget.value })} autoComplete="off" spellcheck={false} />
+                <Field label={t('Service name')} hint={t('Empty = a random one.')}>
+                  <input class="input mono" value={d.service_name} placeholder={t('random')} onInput={(e) => set({ service_name: e.currentTarget.value })} autoComplete="off" spellcheck={false} />
                 </Field>
               )}
               {kind === 'vless' && (
@@ -1431,21 +1500,23 @@ export function ProtocolEditor(props: { servers: Server[]; server?: Server; node
                     onChange={(v) =>
                       set({ encryption: v ? (d.security === 'none' && !d.cdn ? 'random' : 'native') : '', flow: v || vision(kind, { ...d, encryption: '' }) ? 'xtls-rprx-vision' : '' })
                     }
-                    label="VLESS Encryption (post-quantum)"
-                    hint="VLESS encrypts by itself, with a key exchange quantum computers cannot break: it works without TLS, and behind a CDN the CDN cannot read the traffic. The Xray-based apps, Clash Meta apps (Clash Verge Rev, FlClash, Mihomo Party), Stash and Shadowrocket support it."
+                    label={t('VLESS Encryption (post-quantum)')}
+                    hint={t(
+                      'VLESS encrypts by itself, with a key exchange quantum computers cannot break: it works without TLS, and behind a CDN the CDN cannot read the traffic. The Xray-based apps, Clash Meta apps (Clash Verge Rev, FlClash, Mihomo Party), Stash and Shadowrocket support it.',
+                    )}
                   />
                   {d.encryption && (
                     <div class="inline-fields">
-                      <Field label="How the traffic looks">
+                      <Field label={t('How the traffic looks')}>
                         <select class="input" value={d.encryption} onChange={(e) => set({ encryption: e.currentTarget.value })}>
-                          {encLooks.map(([v, l]) => (
+                          {encLooks().map(([v, l]) => (
                             <option value={v}>{l}</option>
                           ))}
                         </select>
                       </Field>
-                      <Field label="How the server proves itself">
+                      <Field label={t('How the server proves itself')}>
                         <select class="input" value={d.enc_auth} onChange={(e) => set({ enc_auth: e.currentTarget.value })}>
-                          {encAuthNames.map(([v, l]) => (
+                          {encAuthNames().map(([v, l]) => (
                             <option value={v}>{l}</option>
                           ))}
                         </select>
@@ -1458,16 +1529,16 @@ export function ProtocolEditor(props: { servers: Server[]; server?: Server; node
                 <Check
                   checked={d.flow === 'xtls-rprx-vision'}
                   onChange={(v) => set({ flow: v ? 'xtls-rprx-vision' : '' })}
-                  label="Vision flow"
+                  label={t('Vision flow')}
                   hint={
                     d.encryption && !['raw', 'xhttp'].includes(d.transport)
-                      ? 'Harder to fingerprint. With VLESS Encryption over this transport, Stash cannot use it - turn it off for Stash users.'
-                      : 'Recommended: faster and harder to fingerprint. Every common app supports it.'
+                      ? t('Harder to fingerprint. With VLESS Encryption over this transport, Stash cannot use it - turn it off for Stash users.')
+                      : t('Recommended: faster and harder to fingerprint. Every common app supports it.')
                   }
                 />
               )}
               {kind === 'shadowsocks' && (
-                <Field label="Cipher" hint="2022 ciphers are faster and safer; the others are for old apps.">
+                <Field label={t('Cipher')} hint={t('2022 ciphers are faster and safer; the others are for old apps.')}>
                   <select class="input" value={d.method} onChange={(e) => set({ method: e.currentTarget.value })}>
                     {(k?.methods || []).map((m) => (
                       <option value={m}>{m}</option>
@@ -1475,26 +1546,28 @@ export function ProtocolEditor(props: { servers: Server[]; server?: Server; node
                   </select>
                 </Field>
               )}
-              {kind === 'socks' && <Check checked={d.udp} onChange={(v) => set({ udp: v })} label="Allow UDP" hint="Games, calls and DNS over UDP work through the proxy." />}
+              {kind === 'socks' && <Check checked={d.udp} onChange={(v) => set({ udp: v })} label={t('Allow UDP')} hint={t('Games, calls and DNS over UDP work through the proxy.')} />}
               {kind === 'hysteria2' && (
                 <>
-                  <Check checked={d.obfs} onChange={(v) => set({ obfs: v })} label="Obfuscate (Salamander)" hint="Hides that the traffic is QUIC, where QUIC is throttled. Surge cannot use it." />
+                  <Check checked={d.obfs} onChange={(v) => set({ obfs: v })} label={t('Obfuscate (Salamander)')} hint={t('Hides that the traffic is QUIC, where QUIC is throttled. Surge cannot use it.')} />
                   <Check
                     checked={d.hop}
                     onChange={(v) => set({ hop: v })}
-                    label="Port hopping"
-                    hint="Apps change the UDP port they send to every half minute, within a range the server redirects to this protocol's port - it gets past networks that slow down one long UDP flow. Apps that cannot hop use the port itself. Needs nftables on the server."
+                    label={t('Port hopping')}
+                    hint={t(
+                      "Apps change the UDP port they send to every half minute, within a range the server redirects to this protocol's port - it gets past networks that slow down one long UDP flow. Apps that cannot hop use the port itself. Needs nftables on the server.",
+                    )}
                   />
                   {d.hop && (
-                    <Field label="Port range" hint="UDP ports from 1024 that no other program on the server uses; best below 32768. Open them in the provider's firewall too.">
+                    <Field label={t('Port range')} hint={t("UDP ports from 1024 that no other program on the server uses; best below 32768. Open them in the provider's firewall too.")}>
                       <input class="input mono" value={d.hop_ports} placeholder="20000-30000" onInput={(e) => set({ hop_ports: e.currentTarget.value.replace(/[^0-9-]/g, '') })} />
                     </Field>
                   )}
                   <div class="inline-fields">
-                    <Field label="Server upload limit (Mbps)" hint="0 = let apps decide.">
+                    <Field label={t('Server upload limit (Mbps)')} hint={t('0 = let apps decide.')}>
                       <input class="input" inputMode="numeric" value={d.up_mbps} placeholder="0" onInput={(e) => set({ up_mbps: e.currentTarget.value.replace(/[^0-9]/g, '') })} />
                     </Field>
-                    <Field label="Server download limit (Mbps)">
+                    <Field label={t('Server download limit (Mbps)')}>
                       <input class="input" inputMode="numeric" value={d.down_mbps} placeholder="0" onInput={(e) => set({ down_mbps: e.currentTarget.value.replace(/[^0-9]/g, '') })} />
                     </Field>
                   </div>
@@ -1503,11 +1576,11 @@ export function ProtocolEditor(props: { servers: Server[]; server?: Server; node
               {solo(kind) && (
                 <>
                   {kind === 'mieru' && (
-                    <Field label="Runs over" hint="TCP works everywhere. UDP can be faster on long or lossy routes, where networks let UDP through.">
+                    <Field label={t('Runs over')} hint={t('TCP works everywhere. UDP can be faster on long or lossy routes, where networks let UDP through.')}>
                       <Seg<'tcp' | 'udp'>
                         value={d.mtransport}
                         onChange={(v) => set({ mtransport: v })}
-                        label="mieru runs over"
+                        label={t('mieru runs over')}
                         options={[
                           ['tcp', 'TCP'],
                           ['udp', 'UDP'],
@@ -1516,8 +1589,11 @@ export function ProtocolEditor(props: { servers: Server[]; server?: Server; node
                     </Field>
                   )}
                   <Field
-                    label="Room for (users)"
-                    hint={`Each user gets their own port and a small process on the server: ${Number(d.users) || 50} ports from this protocol's port on. Open them for ${kind === 'snell' ? 'TCP and UDP' : kind === 'anytls' ? 'TCP' : d.mtransport.toUpperCase()} in the provider's firewall. 1-1000.`}
+                    label={t('Room for (users)')}
+                    hint={t("Each user gets their own port and a small process on the server: {n} ports from this protocol's port on. Open them for {proto} in the provider's firewall. 1-1000.", {
+                      n: Number(d.users) || 50,
+                      proto: kind === 'snell' ? t('TCP and UDP') : kind === 'anytls' ? 'TCP' : d.mtransport.toUpperCase(),
+                    })}
                   >
                     <input class="input" inputMode="numeric" value={d.users} onInput={(e) => set({ users: e.currentTarget.value.replace(/[^0-9]/g, '') })} />
                   </Field>
@@ -1525,26 +1601,26 @@ export function ProtocolEditor(props: { servers: Server[]; server?: Server; node
               )}
               {kind === 'wireguard' && (
                 <>
-                  <Check checked={d.full_tunnel} onChange={(v) => set({ full_tunnel: v })} label="Route all traffic" hint="Off: devices only reach the VPN subnet (a company network); everything else goes out directly." />
-                  <Check checked={d.dns_logging} onChange={(v) => set({ dns_logging: v })} label="Log the names devices look up" hint="Devices use the server's resolver, so destinations show as names." />
+                  <Check checked={d.full_tunnel} onChange={(v) => set({ full_tunnel: v })} label={t('Route all traffic')} hint={t('Off: devices only reach the VPN subnet (a company network); everything else goes out directly.')} />
+                  <Check checked={d.dns_logging} onChange={(v) => set({ dns_logging: v })} label={t('Log the names devices look up')} hint={t("Devices use the server's resolver, so destinations show as names.")} />
                   <Check
                     checked={d.ipv6}
                     onChange={(v) => set({ ipv6: v })}
                     disabled={(server?.ip_version === 'ipv4' || !!server?.caps?.no_ipv6) && !d.ipv6 /* it can always be turned off */}
-                    label="IPv6 through the tunnel"
+                    label={t('IPv6 through the tunnel')}
                     hint={
                       server?.ip_version === 'ipv4' || server?.caps?.no_ipv6
                         ? d.ipv6
-                          ? 'This server does not use IPv6 any more - untick this.'
-                          : 'This server does not use IPv6.'
-                        : 'Devices get an IPv6 address inside and reach IPv6 sites through the server (needs agent 0.6). Off: IPv4 only, and devices keep their own IPv6.'
+                          ? t('This server does not use IPv6 any more - untick this.')
+                          : t('This server does not use IPv6.')
+                        : t('Devices get an IPv6 address inside and reach IPv6 sites through the server (needs agent 0.6). Off: IPv4 only, and devices keep their own IPv6.')
                     }
                   />
                   <div class="inline-fields">
                     <Field label="MTU">
                       <input class="input" inputMode="numeric" value={d.mtu} onInput={(e) => set({ mtu: e.currentTarget.value.replace(/[^0-9]/g, '') })} />
                     </Field>
-                    <Field label="Keepalive (seconds)" hint="0 = off.">
+                    <Field label={t('Keepalive (seconds)')} hint={t('0 = off.')}>
                       <input class="input" inputMode="numeric" value={d.keepalive} onInput={(e) => set({ keepalive: e.currentTarget.value.replace(/[^0-9]/g, '') })} />
                     </Field>
                   </div>
@@ -1552,7 +1628,7 @@ export function ProtocolEditor(props: { servers: Server[]; server?: Server; node
               )}
 
               {kind && xray && (d.security !== 'none' || d.cdn) && (
-                <Field label="Browser fingerprint" hint="What the TLS handshake of apps looks like.">
+                <Field label={t('Browser fingerprint')} hint={t('What the TLS handshake of apps looks like.')}>
                   <select class="input" value={d.fingerprint} onChange={(e) => set({ fingerprint: e.currentTarget.value })}>
                     {cat.data.fingerprints.map((f) => (
                       <option value={f}>{f}</option>
@@ -1570,12 +1646,21 @@ export function ProtocolEditor(props: { servers: Server[]; server?: Server; node
 
             {canBlock(kind) ? (
               <details class="adv" open={!!n?.blocked_sites?.length}>
-                <summary>Blocked sites{blockedText.trim() ? ` (${blockedText.split(/[\s,]+/).filter(Boolean).length})` : ''}</summary>
+                <summary>
+                  {blockedText.trim() ? t('Blocked sites ({n})', { n: blockedText.split(/[\s,]+/).filter(Boolean).length }) : t('Blocked sites')}
+                </summary>
                 <Field
-                  label="Sites this protocol does not reach"
-                  hint={`One per line or separated by commas, such as anthropic.com - its subdomains are blocked too. This protocol alone: traffic rules cannot get around it. ${
-                    xray ? 'Applied at once, for new connections.' : solo(kind) ? 'Takes effect when you click Restart now on the server: each user reconnects once.' : 'Saving restarts Hysteria2 once.'
-                  } An app that connects by address, without naming the site, is not stopped.`}
+                  label={t('Sites this protocol does not reach')}
+                  hint={t(
+                    'One per line or separated by commas, such as anthropic.com - its subdomains are blocked too. This protocol alone: traffic rules cannot get around it. {when} An app that connects by address, without naming the site, is not stopped.',
+                    {
+                      when: xray
+                        ? t('Applied at once, for new connections.')
+                        : solo(kind)
+                          ? t('Takes effect when you click Restart now on the server: each user reconnects once.')
+                          : t('Saving restarts Hysteria2 once.'),
+                    },
+                  )}
                 >
                   <textarea
                     class="input mono"
@@ -1583,35 +1668,39 @@ export function ProtocolEditor(props: { servers: Server[]; server?: Server; node
                     value={blockedText}
                     placeholder={'anthropic.com\ngoogle.com'}
                     spellcheck={false}
-                    aria-label="Blocked sites"
+                    aria-label={t('Blocked sites')}
                     onInput={(e) => setBlockedText(e.currentTarget.value)}
                   />
                 </Field>
               </details>
             ) : (
-              kind && <p style="font-size:12px;margin:14px 0 0;color:var(--ink-3)">{k?.label || kind} cannot block single sites: it carries traffic without knowing which site it is for.</p>
+              kind && <p style="font-size:12px;margin:14px 0 0;color:var(--ink-3)">{t('{label} cannot block single sites: it carries traffic without knowing which site it is for.', { label: k?.label || kind })}</p>
             )}
 
             {kind && (xray || (kind !== 'wireguard' && !solo(kind))) && (
               <details class="adv">
-                <summary>{xray ? 'Proxy pass, address override and more' : 'More'}</summary>
+                <summary>{xray ? t('Proxy pass, address override and more') : t('More')}</summary>
                 {xray && !d.cdn && (
-                  <Field label="Address override" hint="A different domain or IP in links for this protocol only. Empty = its own address, or the server's.">
+                  <Field label={t('Address override')} hint={t("A different domain or IP in links for this protocol only. Empty = its own address, or the server's.")}>
                     <input class="input mono" value={host} placeholder={bindIP || server?.address || server?.ipv4 || ''} onInput={(e) => setHost(e.currentTarget.value)} autoComplete="off" spellcheck={false} />
                   </Field>
                 )}
                 {xray && (
                   <Field
-                    label="Proxy pass"
+                    label={t('Proxy pass')}
                     hint={
                       tooDeep
-                        ? `Protocols pass through ${mine
-                            .filter((e) => entriesInto(e.id).length)
-                            .map((e) => `${props.servers.find((y) => y.id === e.server_id)?.name || ''} · ${e.name || e.label}`)
-                            .join(', ')}, which pass${mine.length === 1 ? 'es' : ''} through this one - a chain has two passes at most, so it cannot pass on.`
+                        ? t('{list} pass through this one - a chain has two passes at most, so it cannot pass on.', {
+                            list: mine
+                              .filter((e) => entriesInto(e.id).length)
+                              .map((e) => `${props.servers.find((y) => y.id === e.server_id)?.name || ''} · ${e.name || e.label}`)
+                              .join(', '),
+                          })
                         : mine.length
-                          ? `${(n?.pass_entries || []).join(', ')} pass${mine.length === 1 ? 'es' : ''} through this protocol: its exit must leave the internet itself - a chain has two passes at most.`
-                          : "Traffic arriving here leaves through a protocol on another server: users connect nearby and appear at the exit's location. An exit that passes on once more (a relay) makes a chain of two passes, the most there can be."
+                          ? t('{list} pass through this protocol: its exit must leave the internet itself - a chain has two passes at most.', {
+                              list: (n?.pass_entries || []).join(', '),
+                            })
+                          : t("Traffic arriving here leaves through a protocol on another server: users connect nearby and appear at the exit's location. An exit that passes on once more (a relay) makes a chain of two passes, the most there can be.")
                     }
                   >
                     <select
@@ -1631,10 +1720,10 @@ export function ProtocolEditor(props: { servers: Server[]; server?: Server; node
                         }
                       }}
                     >
-                      <option value="n0">Off - leave directly from {server?.name || 'this server'}</option>
+                      <option value="n0">{t('Off - leave directly from {server}', { server: server?.name || t('this server') })}</option>
                       {passNode > 0 && !exitOf(passNode) && (
                         // its exit was removed: the traffic is blocked until another exit (or Off) is chosen
-                        <option value={`n${passNode}`}>{n?.pass_name || 'A removed protocol'} - cannot be used, traffic blocked</option>
+                        <option value={`n${passNode}`}>{t('{name} - cannot be used, traffic blocked', { name: n?.pass_name || t('A removed protocol') })}</option>
                       )}
                       {exits.map((x) => (
                         <option value={`n${x.node.id}`}>
@@ -1643,17 +1732,17 @@ export function ProtocolEditor(props: { servers: Server[]; server?: Server; node
                         </option>
                       ))}
                       {!tooDeep && (extNodes.data || []).length > 0 && (
-                        <optgroup label="External nodes">
+                        <optgroup label={t('External nodes')}>
                           {(extNodes.data || []).map((x) => (
                             <option value={`x${x.id}`}>
                               {x.name} · {x.label}
-                              {x.enabled ? '' : ' (turned off - traffic blocked)'}
+                              {x.enabled ? '' : ` (${t('turned off - traffic blocked')})`}
                             </option>
                           ))}
                         </optgroup>
                       )}
                       {passExt > 0 && extNodes.data && !extNodes.data.some((x) => x.id === passExt) && (
-                        <option value={`x${passExt}`}>{n?.pass_name || 'A removed external node'} - cannot be used, traffic blocked</option>
+                        <option value={`x${passExt}`}>{t('{name} - cannot be used, traffic blocked', { name: n?.pass_name || t('A removed external node') })}</option>
                       )}
                     </select>
                   </Field>
@@ -1662,19 +1751,19 @@ export function ProtocolEditor(props: { servers: Server[]; server?: Server; node
                   <Check
                     checked={exitDirect}
                     onChange={setExitDirect}
-                    label="Users can also connect to the exit directly"
-                    hint={exitDirect ? 'The exit stays in users’ links as its own entry.' : 'The exit serves only proxy passes: it leaves users’ links and accepts only the pass.'}
+                    label={t('Users can also connect to the exit directly')}
+                    hint={exitDirect ? t('The exit stays in users’ links as its own entry.') : t('The exit serves only proxy passes: it leaves users’ links and accepts only the pass.')}
                   />
                 )}
                 {kind && kind !== 'wireguard' && !solo(kind) && (
                   <Check
                     checked={passOnly}
                     onChange={setPassOnly}
-                    label="Only for proxy passes"
+                    label={t('Only for proxy passes')}
                     hint={
                       passNode > 0
-                        ? 'Users cannot connect to this protocol directly and it is left out of their links - a relay: it passes the protocols that pass through it on to its own exit.'
-                        : 'Users cannot connect to this protocol directly and it is left out of their links - it serves protocols on other servers that pass through it.'
+                        ? t('Users cannot connect to this protocol directly and it is left out of their links - a relay: it passes the protocols that pass through it on to its own exit.')
+                        : t('Users cannot connect to this protocol directly and it is left out of their links - it serves protocols on other servers that pass through it.')
                     }
                   />
                 )}
@@ -1717,22 +1806,22 @@ function AdvancedPanel(props: {
     <aside class={'proto-adv' + (usable && props.on ? ' on' : '')}>
       <div class="adv-head">
         <div>
-          <b>Advanced settings</b>
-          <div class="faint">{kind === 'hysteria2' ? 'Hysteria2 · YAML' : xray ? 'Xray · JSON, comments allowed' : 'Configuration as code'}</div>
+          <b>{t('Advanced settings')}</b>
+          <div class="faint">{kind === 'hysteria2' ? 'Hysteria2 · YAML' : xray ? t('Xray · JSON, comments allowed') : t('Configuration as code')}</div>
         </div>
-        {usable && <Toggle on={props.on} onChange={props.onSwitch} label="Use advanced settings" />}
+        {usable && <Toggle on={props.on} onChange={props.onSwitch} label={t('Use advanced settings')} />}
       </div>
       {!kind ? (
-        <p class="muted">Choose a protocol first.</p>
+        <p class="muted">{t('Choose a protocol first.')}</p>
       ) : !usable ? (
         <p class="muted">
-          {kind === 'wireguard' ? 'WireGuard runs in the Linux kernel and has no advanced settings' : 'mieru, Snell and AnyTLS run one small server per user, set up by the agent: they have no advanced settings'}:
-          everything is in the form.
+          {kind === 'wireguard'
+            ? t('WireGuard runs in the Linux kernel and has no advanced settings: everything is in the form.')
+            : t('mieru, Snell and AnyTLS run one small server per user, set up by the agent: they have no advanced settings: everything is in the form.')}
         </p>
       ) : !props.on ? (
         <p class="muted">
-          For what the form does not offer: write this protocol's configuration yourself. Advanced settings take precedence - whatever they set overrides the form, and the form is locked while they
-          are on.
+          {t("For what the form does not offer: write this protocol's configuration yourself. Advanced settings take precedence - whatever they set overrides the form, and the form is locked while they are on.")}
         </p>
       ) : (
         <>
@@ -1747,29 +1836,32 @@ function AdvancedPanel(props: {
             }
             onInput={(e) => props.setCode(e.currentTarget.value)}
             spellcheck={false}
-            aria-label="Advanced settings"
+            aria-label={t('Advanced settings')}
           />
           {kind === 'hysteria2' ? (
             <ul class="adv-hint">
               <li>
-                Merged on top of what the panel writes, and it wins; <span class="mono">auth</span> and <span class="mono">trafficStats</span> stay Rosélune's.
+                {t('Merged on top of what the panel writes, and it wins;')} <span class="mono">auth</span> {t('and')} <span class="mono">trafficStats</span> {t("stay Rosélune's.")}
               </li>
-              <li>Saving restarts this protocol; its devices reconnect by themselves.</li>
-              <li>Apps' links come from the form - settings that change how apps connect make them stop working.</li>
-              <li>Only the syntax is checked: Hysteria decides the rest, and what it refuses shows on the server's page.</li>
+              <li>{t('Saving restarts this protocol; its devices reconnect by themselves.')}</li>
+              <li>{t("Apps' links come from the form - settings that change how apps connect make them stop working.")}</li>
+              <li>{t("Only the syntax is checked: Hysteria decides the rest, and what it refuses shows on the server's page.")}</li>
             </ul>
           ) : (
             <ul class="adv-hint">
               <li>
-                Fields of this protocol's inbound (<span class="mono">sniffing</span>, <span class="mono">streamSettings</span>, <span class="mono">fallbacks</span>, …) override the form's; its tag
-                {props.tag ? <span class="mono"> {props.tag}</span> : null}, port and users stay the panel's.
+                {t("Fields of this protocol's inbound (")}
+                <span class="mono">sniffing</span>, <span class="mono">streamSettings</span>, <span class="mono">fallbacks</span>
+                {t(', …) override the form’s; its tag')}
+                {props.tag ? <span class="mono"> {props.tag}</span> : null}
+                {t(", port and users stay the panel's.")}
               </li>
               <li>
-                <span class="mono">outbounds</span> of your own (own tags) and <span class="mono">rules</span> for this protocol's traffic only - they come before its proxy pass; private addresses stay
-                blocked.
+                <span class="mono">outbounds</span> {t('of your own (own tags) and')} <span class="mono">rules</span>{' '}
+                {t("for this protocol's traffic only - they come before its proxy pass; private addresses stay blocked.")}
               </li>
-              <li>Apps' links come from the form - settings that change how apps connect (transport, security, keys) make them stop working.</li>
-              <li>Only the syntax is checked: Xray decides the rest, and what it refuses shows on the server's page with the running configuration kept. Saving re-opens this protocol.</li>
+              <li>{t("Apps' links come from the form - settings that change how apps connect (transport, security, keys) make them stop working.")}</li>
+              <li>{t("Only the syntax is checked: Xray decides the rest, and what it refuses shows on the server's page with the running configuration kept. Saving re-opens this protocol.")}</li>
             </ul>
           )}
         </>
@@ -1788,13 +1880,13 @@ function RunsNow(props: { serverId: number; tag: string }) {
     get<{ xray: { inbounds?: Record<string, unknown>[] } }>(`/api/servers/${props.serverId}/config`)
       .then((c) => {
         const ib = (c.xray.inbounds || []).find((x) => x.tag === props.tag)
-        setText(ib ? JSON.stringify(ib, null, 2) : 'Not on the server yet - it is added when you save.')
+        setText(ib ? JSON.stringify(ib, null, 2) : t('Not on the server yet - it is added when you save.'))
       })
       .catch((e) => setErr(errText(e)))
   }
   return (
     <details class="runs-now" onToggle={(e) => (e.currentTarget as HTMLDetailsElement).open && load()}>
-      <summary>What the server runs for it (as saved)</summary>
+      <summary>{t('What the server runs for it (as saved)')}</summary>
       {err ? <ErrorBox error={err} /> : text === null ? <Loading /> : <Code pre text={text} />}
     </details>
   )
@@ -1802,10 +1894,10 @@ function RunsNow(props: { serverId: number; tag: string }) {
 
 function RealitySite(props: { d: Draft; set: (p: Partial<Draft>) => void; sites: string[]; pick: 'list' | 'other' | 'own'; setPick: (p: 'list' | 'other' | 'own') => void; server?: Server }) {
   const { d, set, pick } = props
-  const ip = props.server?.ipv4 || props.server?.address || 'this server'
+  const ip = props.server?.ipv4 || props.server?.address || t('this server')
   return (
     <div class="subsection">
-      <Field label="Camouflage" hint="People who are not your users, and anyone probing the server, see this site.">
+      <Field label={t('Camouflage')} hint={t('People who are not your users, and anyone probing the server, see this site.')}>
         <Seg
           value={pick}
           onChange={(v) => {
@@ -1814,18 +1906,18 @@ function RealitySite(props: { d: Draft; set: (p: Partial<Draft>) => void; sites:
             set(v === 'own' ? { own_site: true, sni: '', target: '127.0.0.1:8443' } : { own_site: false, sni: v === 'list' ? '' : d.sni, target: v === 'other' && !d.own_site ? d.target : '' })
           }}
           options={[
-            ['list', 'A well-known site'],
-            ['other', 'Another site'],
-            ['own', 'My own website on this server'],
+            ['list', t('A well-known site')],
+            ['other', t('Another site')],
+            ['own', t('My own website on this server')],
           ]}
         />
       </Field>
       {pick === 'list' && (
-        <Field label="Site" hint="Empty = the first one that works from the server, tested after saving.">
+        <Field label={t('Site')} hint={t('Empty = the first one that works from the server, tested after saving.')}>
           <select class="input" value={d.sni} onChange={(e) => set({ sni: e.currentTarget.value, target: '' })}>
-            <option value="">Pick automatically (fastest from the server)</option>
-            {props.sites.map((t) => (
-              <option value={t}>{t}</option>
+            <option value="">{t('Pick automatically (fastest from the server)')}</option>
+            {props.sites.map((site) => (
+              <option value={site}>{site}</option>
             ))}
           </select>
         </Field>
@@ -1833,18 +1925,19 @@ function RealitySite(props: { d: Draft; set: (p: Partial<Draft>) => void; sites:
       {pick === 'other' && (
         <>
           <div class="inline-fields">
-            <Field label="Site's domain" hint="It becomes the server name apps send.">
+            <Field label={t("Site's domain")} hint={t('It becomes the server name apps send.')}>
               <input class="input mono" value={d.sni} placeholder="www.example.com" onInput={(e) => set({ sni: e.currentTarget.value })} autoComplete="off" spellcheck={false} />
             </Field>
-            <Field label="Forward visitors to" hint="Empty = the same domain on port 443.">
+            <Field label={t('Forward visitors to')} hint={t('Empty = the same domain on port 443.')}>
               <input class="input mono" value={d.target} placeholder={(d.sni || 'www.example.com') + ':443'} onInput={(e) => set({ target: e.currentTarget.value })} autoComplete="off" spellcheck={false} />
             </Field>
           </div>
           <div class="callout">
             <Icon name="info" size="sm" />
             <div>
-              <b>What makes a good camouflage site:</b> it serves TLS 1.3 and HTTP/2, it is reachable from the server (and not blocked where your users are), it does not redirect its front page,
-              and ideally it is hosted near the server. Avoid sites behind your own CDN. After saving, press <b>Test from server</b> - it performs a real REALITY handshake.
+              <b>{t('What makes a good camouflage site:')}</b>{' '}
+              {t('it serves TLS 1.3 and HTTP/2, it is reachable from the server (and not blocked where your users are), it does not redirect its front page, and ideally it is hosted near the server. Avoid sites behind your own CDN. After saving, press')}{' '}
+              <b>{t('Test from server')}</b> {t('- it performs a real REALITY handshake.')}
             </div>
           </div>
         </>
@@ -1852,28 +1945,29 @@ function RealitySite(props: { d: Draft; set: (p: Partial<Draft>) => void; sites:
       {pick === 'own' && (
         <>
           <div class="inline-fields">
-            <Field label="Your domain" hint="Its DNS record must point at this server.">
+            <Field label={t('Your domain')} hint={t('Its DNS record must point at this server.')}>
               <input class="input mono" value={d.sni} placeholder="www.your-domain.com" onInput={(e) => set({ sni: e.currentTarget.value })} autoComplete="off" spellcheck={false} />
             </Field>
-            <Field label="Where your website listens" hint="On this server's loopback, e.g. 127.0.0.1:8443.">
+            <Field label={t('Where your website listens')} hint={t("On this server's loopback, e.g. 127.0.0.1:8443.")}>
               <input class="input mono" value={d.target} placeholder="127.0.0.1:8443" onInput={(e) => set({ target: e.currentTarget.value })} autoComplete="off" spellcheck={false} />
             </Field>
           </div>
           <div class="callout">
             <Icon name="info" size="sm" />
             <div>
-              <b>Set up your own site in three steps:</b>
+              <b>{t('Set up your own site in three steps:')}</b>
               <ol style="margin:6px 0 0;padding-left:18px">
                 <li>
-                  Point <span class="mono">{d.sni || 'your domain'}</span> (an A record) at <span class="mono">{ip}</span>.
+                  {t('Point')} <span class="mono">{d.sni || t('your domain')}</span> {t('(an A record) at')} <span class="mono">{ip}</span>.
                 </li>
                 <li>
-                  Run a website with a valid certificate for that domain on <span class="mono">{d.target || '127.0.0.1:8443'}</span> (loopback only). For example, get a certificate with{' '}
-                  <span class="mono">certbot certonly --standalone -d {d.sni || 'your-domain.com'}</span> (TCP port 80 must be free for a moment), then let nginx or Caddy serve HTTPS
-                  on <span class="mono">{d.target || '127.0.0.1:8443'}</span> with it. Keep port 443 free for this protocol.
+                  {t('Run a website with a valid certificate for that domain on')} <span class="mono">{d.target || '127.0.0.1:8443'}</span> {t('(loopback only). For example, get a certificate with')}{' '}
+                  <span class="mono">certbot certonly --standalone -d {d.sni || 'your-domain.com'}</span> {t('(TCP port 80 must be free for a moment), then let nginx or Caddy serve HTTPS on')}{' '}
+                  <span class="mono">{d.target || '127.0.0.1:8443'}</span> {t('with it. Keep port 443 free for this protocol.')}
                 </li>
                 <li>
-                  Save, then press <b>Test from server</b>. Visitors who are not your users see your website; your users connect through it.
+                  {t('Save, then press')} <b>{t('Test from server')}</b>
+                  {t('. Visitors who are not your users see your website; your users connect through it.')}
                 </li>
               </ol>
             </div>
@@ -1910,53 +2004,64 @@ function CertFields(props: { d: Draft; set: (p: Partial<Draft>) => void; kind: s
   }, [d.cert_mode, certs.data])
   return (
     <div class="subsection">
-      <Field label="Certificate">
+      <Field label={t('Certificate')}>
         <Seg
           value={d.cert_mode}
           onChange={(v) => set({ cert_mode: v })}
           options={[
-            ['self', 'Self-signed (no domain)'],
-            ['acme', "Let's Encrypt (free, automatic)"],
-            ['custom', 'My own certificate'],
-            ['shared', 'Shared certificate'],
+            ['self', t('Self-signed (no domain)')],
+            ['acme', t("Let's Encrypt (free, automatic)")],
+            ['custom', t('My own certificate')],
+            ['shared', t('Shared certificate')],
           ]}
         />
       </Field>
       {d.cert_mode === 'shared' && (
-        <Field label="Shared certificate" hint={<>Kept once in Settings › Certificates and replaced there once for every server that uses it. <a href="/settings?tab=certs" target="_blank" rel="noopener noreferrer">Manage certificates</a> (opens in a new tab - this window keeps your draft)</>}>
+        <Field
+          label={t('Shared certificate')}
+          hint={
+            <>
+              {t('Kept once in Settings › Certificates and replaced there once for every server that uses it.')}{' '}
+              <a href="/settings?tab=certs" target="_blank" rel="noopener noreferrer">
+                {t('Manage certificates')}
+              </a>{' '}
+              {t('(opens in a new tab - this window keeps your draft)')}
+            </>
+          }
+        >
           <select class="input" value={d.cert_id} onChange={(e) => pick(Number(e.currentTarget.value))}>
-            <option value={0}>Choose…</option>
+            <option value={0}>{t('Choose…')}</option>
             {(certs.data || []).map((c) => (
               <option value={c.id}>
                 {c.name} · {c.domains.join(', ')}
-                {d.sni.trim() && !covers(c, d.sni.trim()) ? ' (not for this domain)' : ''}
+                {d.sni.trim() && !covers(c, d.sni.trim()) ? ` (${t('not for this domain')})` : ''}
               </option>
             ))}
           </select>
         </Field>
       )}
       <Field
-        label={d.cert_mode === 'self' ? 'Name in the certificate' : 'Domain'}
+        label={d.cert_mode === 'self' ? t('Name in the certificate') : t('Domain')}
         hint={
           d.cert_mode === 'self'
-            ? 'Any name. Apps that can check a pinned certificate do so; apps that cannot are left out of their subscription - see below.'
+            ? t('Any name. Apps that can check a pinned certificate do so; apps that cannot are left out of their subscription - see below.')
             : d.cert_mode === 'acme'
-              ? 'A domain whose DNS record points at this server. TCP port 80 must be free: the agent gets the certificate there and renews it by itself.'
+              ? t('A domain whose DNS record points at this server. TCP port 80 must be free: the agent gets the certificate there and renews it by itself.')
               : d.cert_mode === 'shared'
                 ? chosen
-                  ? `Filled in from the certificate (${chosen.domains.join(', ')}). Any other name it covers works too.`
-                  : 'Filled in from the certificate you choose.'
-                : 'The domain the certificate is for.'
+                  ? t('Filled in from the certificate ({domains}). Any other name it covers works too.', { domains: chosen.domains.join(', ') })
+                  : t('Filled in from the certificate you choose.')
+                : t('The domain the certificate is for.')
         }
       >
         <input class="input mono" value={d.sni} placeholder={d.cert_mode === 'self' ? 'www.bing.com' : 'proxy.your-domain.com'} onInput={(e) => set({ sni: e.currentTarget.value })} autoComplete="off" spellcheck={false} />
       </Field>
       {d.cert_mode === 'custom' && (
         <div class="inline-fields">
-          <Field label="Certificate chain (PEM)">
+          <Field label={t('Certificate chain (PEM)')}>
             <textarea class="input mono" rows={4} value={d.cert_pem} placeholder="-----BEGIN CERTIFICATE-----" onInput={(e) => set({ cert_pem: e.currentTarget.value })} spellcheck={false} />
           </Field>
-          <Field label="Private key (PEM)" hint={props.keepKey ? 'Leave empty to keep the current key.' : undefined}>
+          <Field label={t('Private key (PEM)')} hint={props.keepKey ? t('Leave empty to keep the current key.') : undefined}>
             <textarea class="input mono" rows={4} value={d.key_pem} placeholder="-----BEGIN PRIVATE KEY-----" onInput={(e) => set({ key_pem: e.currentTarget.value })} spellcheck={false} />
           </Field>
         </div>
@@ -1978,7 +2083,7 @@ function CheckPanel(props: { check: ProtocolCheck | null; checking: boolean }) {
       <div class="check-panel bad">
         <div class="row" style="gap:8px">
           <Icon name="alert" size="sm" />
-          <b>This combination does not work</b>
+          <b>{t('This combination does not work')}</b>
         </div>
         <p style="margin:6px 0 0">{sentence(c.error)}</p>
       </div>
@@ -1991,7 +2096,7 @@ function CheckPanel(props: { check: ProtocolCheck | null; checking: boolean }) {
         <div class="check-panel bad" role="alert">
           <div class="row" style="gap:8px">
             <Icon name="alert" size="sm" />
-            <b>Behind Cloudflare - a risk of abuse</b>
+            <b>{t('Behind Cloudflare - a risk of abuse')}</b>
           </div>
           {risks.map((w) => (
             <p style="margin:6px 0 0">{w}</p>
@@ -2001,9 +2106,9 @@ function CheckPanel(props: { check: ProtocolCheck | null; checking: boolean }) {
       <div class="check-panel good">
         <div class="row wrap" style="gap:8px">
           <Icon name="check" size="sm" />
-          <b>Works</b>
+          <b>{t('Works')}</b>
           <span class="muted">
-            apps show it as <b>{c.label}</b> · {c.net === 'both' ? 'TCP + UDP' : (c.net || '').toUpperCase()} · {works.length} of {(c.apps || []).length} app families
+            {t('apps show it as')} <b>{c.label}</b> · {c.net === 'both' ? 'TCP + UDP' : (c.net || '').toUpperCase()} · {t('{ok} of {total} app families', { ok: works.length, total: (c.apps || []).length })}
           </span>
           {props.checking && <span class="spin" />}
         </div>

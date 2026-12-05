@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'preact/hooks'
 import { Plan, Server, SpeedView, User, bits, bytes, size, date, get, patch, pct, post } from '../api'
+import { t, tCount } from '../i18n.ts'
 import { Icon } from '../icons'
 import { useLivePace, userURL } from '../session'
 import { navigate, setQuery, useLocation } from '../router'
@@ -22,20 +23,20 @@ export function UserStatus(props: { user: User }) {
   return (
     <span class="row wrap" style="gap:5px">
       {s.paused ? (
-        <span class="badge warn">Paused</span>
+        <span class="badge warn">{t('Paused')}</span>
       ) : out ? (
-        <span class="badge crit" title={s.next_reset > 0 ? `No server serves them until ${date(s.next_reset)}, when their data starts over` : 'No server serves them until you give them more data'}>
-          Out of data
+        <span class="badge crit" title={s.next_reset > 0 ? t('No server serves them until {date}, when their data starts over', { date: date(s.next_reset) }) : t('No server serves them until you give them more data')}>
+          {t('Out of data')}
         </span>
       ) : s.online_ips > 0 ? (
-        <span class="badge good">Online</span>
+        <span class="badge good">{t('Online')}</span>
       ) : (
-        <span class="badge">Active</span>
+        <span class="badge">{t('Active')}</span>
       )}
       {s.flags
         .filter((f) => !(out && f === 'over_quota'))
         .map((f) => (
-          <span class={'badge ' + (flagText[f]?.[1] || '')}>{flagText[f]?.[0] || f}</span>
+          <span class={'badge ' + (flagText[f]?.[1] || '')}>{flagText[f] ? t(flagText[f][0]) : f}</span>
         ))}
     </span>
   )
@@ -48,7 +49,7 @@ export function Users() {
   if (loc.query.get('tab') === 'plans')
     return (
       <>
-        <PageHead title="Users" sub="Preset plans" />
+        <PageHead title={t('Users')} sub={t('Preset plans')} />
         <UsersTabs />
         <Plans />
       </>
@@ -61,10 +62,10 @@ function UsersTabs() {
   return (
     <Tabs<'users' | 'plans'>
       value={loc.query.get('tab') === 'plans' ? 'plans' : 'users'}
-      onChange={(t) => setQuery('tab', t === 'plans' ? 'plans' : null)}
+      onChange={(tab) => setQuery('tab', tab === 'plans' ? 'plans' : null)}
       tabs={[
-        ['users', 'Users'],
-        ['plans', 'Plans'],
+        ['users', t('Users')],
+        ['plans', t('Plans')],
       ]}
     />
   )
@@ -76,8 +77,8 @@ function SpeedNow(props: { speed?: { up: number; down: number } }) {
   if (!v || (!v.up && !v.down)) return <span class="faint">—</span>
   return (
     <>
-      <div title="Download">↓ {bits(v.down)}</div>
-      <div class="faint" title="Upload">↑ {bits(v.up)}</div>
+      <div title={t('Download')}>↓ {bits(v.down)}</div>
+      <div class="faint" title={t('Upload')}>↑ {bits(v.up)}</div>
     </>
   )
 }
@@ -97,8 +98,8 @@ function UserList() {
     if (filter === 'online' && s.online_ips === 0) return false
     if (filter === 'flagged' && s.flags.length === 0) return false
     if (filter === 'paused' && !s.paused) return false
-    const t = q.trim().toLowerCase()
-    return !t || [s.name, s.note, s.username, s.last_fetch_ip].some((x) => (x || '').toLowerCase().includes(t))
+    const needle = q.trim().toLowerCase()
+    return !needle || [s.name, s.note, s.username, s.last_fetch_ip].some((x) => (x || '').toLowerCase().includes(needle))
   })
   const counts = {
     online: all.filter((s) => s.online_ips > 0).length,
@@ -110,14 +111,25 @@ function UserList() {
   return (
     <>
       <PageHead
-        title="Users"
-        sub={list.data ? `${all.length} total · ${counts.online} online now${counts.paused ? ` · ${counts.paused} paused` : ''}${counts.out ? ` · ${counts.out} out of data` : ''}` : ' '}
+        title={t('Users')}
+        sub={
+          list.data
+            ? [
+                t('{n} total', { n: all.length }),
+                t('{n} online now', { n: counts.online }),
+                counts.paused ? t('{n} paused', { n: counts.paused }) : '',
+                counts.out ? t('{n} out of data', { n: counts.out }) : '',
+              ]
+                .filter(Boolean)
+                .join(' · ')
+            : ' '
+        }
         actions={
           <>
-            {all.length > 0 && <Search value={q} onInput={setQ} placeholder="Find a user" />}
+            {all.length > 0 && <Search value={q} onInput={setQ} placeholder={t('Find a user')} />}
             <button class="btn primary" onClick={() => setQuery('add', '1')}>
               <Icon name="plus" size="sm" />
-              New user
+              {t('New user')}
             </button>
           </>
         }
@@ -127,15 +139,15 @@ function UserList() {
       {!list.data && !list.error && <Loading />}
       {list.data && all.length === 0 && (
         <Empty
-          title="No users yet"
+          title={t('No users yet')}
           action={
             <button class="btn primary" onClick={() => setQuery('add', '1')}>
               <Icon name="plus" size="sm" />
-              Add the first user
+              {t('Add the first user')}
             </button>
           }
         >
-          Each user gets a subscription link for their apps, and a username and password to see their own usage on this site.
+          {t('Each user gets a subscription link for their apps, and a username and password to see their own usage on this site.')}
         </Empty>
       )}
       {all.length > 0 && (
@@ -144,12 +156,12 @@ function UserList() {
             <Seg<Filter>
               value={filter}
               onChange={setFilter}
-              label="Filter"
+              label={t('Filter')}
               options={[
-                ['all', `All ${all.length}`],
-                ['online', `Online ${counts.online}`],
-                ['flagged', `Flagged ${counts.flagged}`],
-                ['paused', `Paused ${counts.paused}`],
+                ['all', t('All {n}', { n: all.length })],
+                ['online', t('Online {n}', { n: counts.online })],
+                ['flagged', t('Flagged {n}', { n: counts.flagged })],
+                ['paused', t('Paused {n}', { n: counts.paused })],
               ]}
             />
           </div>
@@ -157,15 +169,15 @@ function UserList() {
             <table class="t">
               <thead>
                 <tr>
-                  <th>User</th>
-                  <th>Status</th>
-                  <th class="right">Online</th>
-                  <th class="right" title="Each user's download and upload now, all servers and protocols together">Speed now</th>
-                  <th class="right hide-sm">IPs 24 h</th>
-                  <th class="hide-sm">This cycle</th>
-                  <th class="hide-sm">Expires</th>
-                  <th class="hide-sm">Last refresh</th>
-                  <th class="hide-sm">Sign-in</th>
+                  <th>{t('User')}</th>
+                  <th>{t('Status')}</th>
+                  <th class="right">{t('Online')}</th>
+                  <th class="right" title={t("Each user's download and upload now, all servers and protocols together")}>{t('Speed now')}</th>
+                  <th class="right hide-sm">{t('IPs 24 h')}</th>
+                  <th class="hide-sm">{t('This cycle')}</th>
+                  <th class="hide-sm">{t('Expires')}</th>
+                  <th class="hide-sm">{t('Last refresh')}</th>
+                  <th class="hide-sm">{t('Sign-in')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -176,7 +188,7 @@ function UserList() {
                         <a class="cell-main" href={`/users/${s.id}`}>
                           {s.name}
                         </a>
-                        {s.link && <CopyButton text={s.link} small label={`Copy ${s.name}’s subscription link`} />}
+                        {s.link && <CopyButton text={s.link} small label={t('Copy {name}’s subscription link', { name: s.name })} />}
                       </span>
                       {s.note && <div class="cell-sub ellipsis" style="max-width:260px">{s.note}</div>}
                     </td>
@@ -196,22 +208,24 @@ function UserList() {
                         {bytes(s.used)}
                         {s.quota > 0 && <span class="faint"> / {size(s.quota)}</span>}
                       </div>
-                      {s.quota > 0 && <Meter pct={pct(s.used, s.quota)} label="Quota used" />}
+                      {s.quota > 0 && <Meter pct={pct(s.used, s.quota)} label={t('Quota used')} />}
                     </td>
-                    <td class="hide-sm nowrap">{s.expires_at ? date(s.expires_at) : <span class="faint">never</span>}</td>
+                    <td class="hide-sm nowrap">{s.expires_at ? date(s.expires_at) : <span class="faint">{t('never')}</span>}</td>
                     <td class="hide-sm nowrap muted">
                       <Ago ts={s.last_fetch_at} />
                     </td>
-                    <td class="hide-sm muted">{s.can_sign_in ? <span class="mono">{s.username}</span> : <span class="faint">none</span>}</td>
+                    <td class="hide-sm muted">{s.can_sign_in ? <span class="mono">{s.username}</span> : <span class="faint">{t('none')}</span>}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
-            {rows.length === 0 && <Empty title="Nothing matches" />}
+            {rows.length === 0 && <Empty title={t('Nothing matches')} />}
           </div>
           {!!speed.data?.unmeasured.length && (
             <p class="muted" style="margin-top:10px;font-size:12px">
-              Speed is not measured on {speed.data.unmeasured.join(', ')}: their agent is older. Upgrade it (server page › More actions › Upgrade agent - nobody is disconnected).
+              {t('Speed is not measured on {servers}: their agent is older. Upgrade it (server page › More actions › Upgrade agent - nobody is disconnected).', {
+                servers: speed.data.unmeasured.join(', '),
+              })}
             </p>
           )}
         </>
@@ -224,7 +238,7 @@ function UserList() {
             void list.reload()
             if (created.some((u) => u.password)) setNewUsers(created)
             else if (created.length === 1) navigate(`/users/${created[0].id}`)
-            else toast(`${created.length} users created`)
+            else toast(tCount(created.length, '{n} user created', '{n} users created'))
           }}
         />
       )}
@@ -319,7 +333,7 @@ export function UserForm(props: { user?: User; onClose: () => void; onSaved: (us
   const save = async (e: Event) => {
     e.preventDefault()
     if (accessTouched && !scope.all && scope.servers.length === 0 && scope.protocols.length === 0) {
-      setErr('Pick at least one server or protocol, or choose “Everything”.')
+      setErr(t('Pick at least one server or protocol, or choose “Everything”.'))
       return
     }
     setBusy(true)
@@ -342,7 +356,7 @@ export function UserForm(props: { user?: User; onClose: () => void; onSaved: (us
         // (with a generated password) - never a sign-in removed by an empty field
         const newSignIn = signIn && !v.can_sign_in && !username.trim()
         if (newSignIn && password) {
-          setErr('Enter a username for that password - or leave both empty to have them made')
+          setErr(t('Enter a username for that password - or leave both empty to have them made'))
           return
         }
         if (!signIn) body.username = ''
@@ -350,7 +364,7 @@ export function UserForm(props: { user?: User; onClose: () => void; onSaved: (us
         if (signIn && password) body.password = password
         let r = await patch<User>(`/api/users/${v.id}`, body)
         if (newSignIn) r = await post<User>(`/api/users/${v.id}/new-password`)
-        toast('Saved')
+        toast(t('Saved'))
         props.onSaved([r])
       } else {
         body.count = Math.max(1, Number(count) || 1)
@@ -368,16 +382,16 @@ export function UserForm(props: { user?: User; onClose: () => void; onSaved: (us
 
   return (
     <Modal
-      title={v ? `Edit ${v.name}` : 'New user'}
+      title={v ? t('Edit {name}', { name: v.name }) : t('New user')}
       onClose={props.onClose}
       wide
       footer={
         <>
           <button class="btn ghost" onClick={props.onClose}>
-            Cancel
+            {t('Cancel')}
           </button>
           <button class="btn primary" form="user-form" disabled={busy || !name.trim()}>
-            {busy ? <span class="spin" /> : v ? 'Save' : many ? `Create ${Number(count)} users` : 'Create user'}
+            {busy ? <span class="spin" /> : v ? t('Save') : many ? t('Create {n} users', { n: Number(count) }) : t('Create user')}
           </button>
         </>
       }
@@ -385,54 +399,54 @@ export function UserForm(props: { user?: User; onClose: () => void; onSaved: (us
       <form id="user-form" onSubmit={save}>
         {err && <ErrorBox error={err} />}
         <div class="inline-fields">
-          <Field label="Name" hint={many ? `Creates ${name || 'name'}-01, ${name || 'name'}-02, …` : 'A person, team or device.'}>
+          <Field label={t('Name')} hint={many ? t('Creates {name}-01, {name}-02, …', { name: name || t('name') }) : t('A person, team or device.')}>
             <input class="input" value={name} maxLength={64} onInput={(e) => setName(e.currentTarget.value)} required />
           </Field>
           {!v && (
-            <Field label="How many">
+            <Field label={t('How many')}>
               <input class="input" inputMode="numeric" value={count} onInput={(e) => setCount(e.currentTarget.value.replace(/[^0-9]/g, ''))} />
             </Field>
           )}
         </div>
 
         <div class="subsection">
-          <Toggle on={signIn} onChange={setSignIn} label="Can sign in to see their usage" />
-          <span class="muted">They sign in on this site with a username and password and see their link, devices and usage per server.</span>
+          <Toggle on={signIn} onChange={setSignIn} label={t('Can sign in to see their usage')} />
+          <span class="muted">{t('They sign in on this site with a username and password and see their link, devices and usage per server.')}</span>
         </div>
         {signIn && (
           <div class="inline-fields">
             <Field
-              label="Username"
-              hint={many ? 'Used as the start of each name, e.g. team-1, team-2.' : v?.can_sign_in ? 'Leave empty to keep the current one.' : 'Leave empty to make one from the name.'}
+              label={t('Username')}
+              hint={many ? t('Used as the start of each name, e.g. team-1, team-2.') : v?.can_sign_in ? t('Leave empty to keep the current one.') : t('Leave empty to make one from the name.')}
             >
-              <input class="input mono" value={username} maxLength={32} placeholder="automatic" autoComplete="off" spellcheck={false}
+              <input class="input mono" value={username} maxLength={32} placeholder={t('automatic')} autoComplete="off" spellcheck={false}
                 onInput={(e) => setUsername(e.currentTarget.value.toLowerCase().replace(/[^a-z0-9._-]/g, ''))} />
             </Field>
             {!many && (
-              <Field label={v ? 'New password' : 'Password'} hint={v ? (v.can_sign_in ? 'Leave empty to keep the current one.' : 'Set one so they can sign in.') : 'Leave empty to have one generated - you see it once.'}>
+              <Field label={v ? t('New password') : t('Password')} hint={v ? (v.can_sign_in ? t('Leave empty to keep the current one.') : t('Set one so they can sign in.')) : t('Leave empty to have one generated - you see it once.')}>
                 <input class="input mono" type="text" value={password} minLength={10} maxLength={72} autoComplete="new-password" spellcheck={false}
-                  placeholder={v ? 'unchanged' : 'generate'} onInput={(e) => setPassword(e.currentTarget.value)} />
+                  placeholder={v ? t('unchanged') : t('generate')} onInput={(e) => setPassword(e.currentTarget.value)} />
               </Field>
             )}
           </div>
         )}
 
         {!v && plans.length > 0 && (
-          <Field label="Plan" hint={planId ? limitsSummary(plans.find((x) => x.id === planId) || plans[0]) : 'Fills in the fields below - everything stays editable.'}>
+          <Field label={t('Plan')} hint={planId ? limitsSummary(plans.find((x) => x.id === planId) || plans[0]) : t('Fills in the fields below - everything stays editable.')}>
             <select class="input" value={planId} onChange={(e) => pickPlan(Number(e.currentTarget.value))}>
-              <option value={0}>No plan - set it up by hand</option>
+              <option value={0}>{t('No plan - set it up by hand')}</option>
               {plans.map((x) => (
                 <option value={x.id}>{x.name}</option>
               ))}
             </select>
           </Field>
         )}
-        <LimitFields v={limits} set={setLimits} startHint="the start date" servers={servers} />
+        <LimitFields v={limits} set={setLimits} startHint={t('the start date')} servers={servers} />
         <div class="inline-fields">
-          <Field label="Starts" hint="The first day of the user's period.">
+          <Field label={t('Starts')} hint={t("The first day of the user's period.")}>
             <input class="input" type="date" value={starts} onInput={(e) => setStarts(e.currentTarget.value)} />
           </Field>
-          <Field label="Valid until" hint="Empty = no end date.">
+          <Field label={t('Valid until')} hint={t('Empty = no end date.')}>
             <input class="input" type="date" value={expires} onInput={(e) => setExpires(e.currentTarget.value)} />
           </Field>
         </div>
@@ -440,20 +454,18 @@ export function UserForm(props: { user?: User; onClose: () => void; onSaved: (us
         <div class="callout">
           <Icon name="info" size="sm" />
           <div>
-            When a user uses up their quota, no server serves them until their data starts over - at the next reset, or at once when you raise the quota or reset their usage. They are back by themselves.
-            The end date only raises an alert: pausing is always your click. A speed limit, and turning extra devices away, are enforced by the servers: those devices keep working, just slower or not at
-            all beyond the limit.
+            {t('When a user uses up their quota, no server serves them until their data starts over - at the next reset, or at once when you raise the quota or reset their usage. They are back by themselves. The end date only raises an alert: pausing is always your click. A speed limit, and turning extra devices away, are enforced by the servers: those devices keep working, just slower or not at all beyond the limit.')}
           </div>
         </div>
         {v?.scope?.none && !accessTouched && (
           <div class="callout warn">
             <Icon name="alert" size="sm" />
-            <div>{v.name} has no access: everything they could use was removed. Pick servers or protocols below.</div>
+            <div>{t('{name} has no access: everything they could use was removed. Pick servers or protocols below.', { name: v.name })}</div>
           </div>
         )}
         <ScopePicker servers={servers} value={scope} onChange={setScope} />
-        <Field label="Note">
-          <textarea class="input" value={note} maxLength={2000} onInput={(e) => setNote(e.currentTarget.value)} placeholder="Who it is for, contact, invoice…" />
+        <Field label={t('Note')}>
+          <textarea class="input" value={note} maxLength={2000} onInput={(e) => setNote(e.currentTarget.value)} placeholder={t('Who it is for, contact, invoice…')} />
         </Field>
       </form>
     </Modal>
@@ -464,26 +476,26 @@ export function UserForm(props: { user?: User; onClose: () => void; onSaved: (us
 export function NewUsers(props: { users: User[]; onClose: () => void }) {
   const site = userURL()
   const text = props.users
-    .map((u) => [u.name, `Sign in: ${site}`, u.username ? `Username: ${u.username}` : '', u.password ? `Password: ${u.password}` : '', `Subscription link: ${u.link}`].filter(Boolean).join('\n'))
+    .map((u) => [u.name, t('Sign in: {url}', { url: site }), u.username ? t('Username: {username}', { username: u.username }) : '', u.password ? t('Password: {password}', { password: u.password }) : '', t('Subscription link: {link}', { link: u.link })].filter(Boolean).join('\n'))
     .join('\n\n')
   return (
     <Modal
-      title={props.users.length === 1 ? `${props.users[0].name} is ready` : `${props.users.length} users are ready`}
+      title={props.users.length === 1 ? t('{name} is ready', { name: props.users[0].name }) : t('{n} users are ready', { n: props.users.length })}
       onClose={props.onClose}
       dismissable={false}
       wide
       footer={
         <>
-          <CopyButton text={text} label="Copy everything" asButton />
+          <CopyButton text={text} label={t('Copy everything')} asButton />
           <button class="btn primary" onClick={props.onClose}>
-            Done
+            {t('Done')}
           </button>
         </>
       }
     >
       <div class="callout warn">
         <Icon name="key" size="sm" />
-        <div>Passwords are shown only now - copy them before you close this. You can set a new one later on the user's page.</div>
+        <div>{t("Passwords are shown only now - copy them before you close this. You can set a new one later on the user's page.")}</div>
       </div>
       <Code text={text} pre />
     </Modal>

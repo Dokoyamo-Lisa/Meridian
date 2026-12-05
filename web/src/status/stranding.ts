@@ -12,6 +12,7 @@
 // the log (outages and recoveries, and each server's 30 days). The time, the live mark, the look and
 // the sign-in are quiet words along the bottom edge. The users' own page and the sign-in keep their
 // usual layout, in this look's colours.
+import { t, tCount } from '../i18n.ts'
 import { dayLevel } from './avail'
 import { type Land, landImage } from './sdland'
 import { clear, h, s, setText } from './dom'
@@ -298,12 +299,13 @@ function chapterHead(num: string, title: string, sub: string) {
 }
 
 function build(): HTMLElement {
-  const where = h('span.sd-where', 'Title')
+  const chTitle = (title: string) => t(title)
+  const where = h('span.sd-where', t('Title'))
   const nav = h(
     'nav.sd-chap-nav',
-    { 'aria-label': 'Chapters' },
+    { 'aria-label': t('Chapters') },
     CHAPTERS.map(([id, num, title]) =>
-      h('button', { type: 'button', 'data-to': id, title }, h('i', { 'aria-hidden': 'true' }), h('span', num ? `${num} · ${title}` : title)),
+      h('button', { type: 'button', 'data-to': id, title: chTitle(title) }, h('i', { 'aria-hidden': 'true' }), h('span', num ? `${num} · ${chTitle(title)}` : chTitle(title))),
     ),
   )
   const el = h(
@@ -319,15 +321,15 @@ function build(): HTMLElement {
         h('p.sd-eyebrow#sdDate'),
         h('h1.sd-name#sdName'),
         h('i.sd-rule', { 'aria-hidden': 'true' }),
-        h('p.sd-verdict#sdVerdict', { 'aria-live': 'polite' }, 'Reading the network…'),
+        h('p.sd-verdict#sdVerdict', { 'aria-live': 'polite' }, t('Reading the network…')),
         h('p.sd-maint#sdMaint', { hidden: true }),
         h('dl.sd-figs#sdFigs'),
-        h('button.sd-begin', { type: 'button', 'data-to': 'sdMapCh' }, h('span', 'See the map'), h('i', { 'aria-hidden': 'true' })),
+        h('button.sd-begin', { type: 'button', 'data-to': 'sdMapCh' }, h('span', t('See the map')), h('i', { 'aria-hidden': 'true' })),
       ),
       h(
         'section.sd-ch#sdMapCh',
-        { 'aria-label': 'The map' },
-        chapterHead('I', 'The map', 'Where every server stands, joined to the panel. A country with several opens up to show each; choose a server for its details.'),
+        { 'aria-label': t('The map') },
+        chapterHead('I', t('The map'), t('Where every server stands, joined to the panel. A country with several opens up to show each; choose a server for its details.')),
         h(
           'div.sd-mapwrap',
           h(
@@ -342,16 +344,16 @@ function build(): HTMLElement {
       ),
       h(
         'section.sd-ch#sdWeatherCh',
-        { 'aria-label': 'The weather' },
-        chapterHead('II', 'The weather', 'How much data is moving through all servers, over the last half hour.'),
+        { 'aria-label': t('The weather') },
+        chapterHead('II', t('The weather'), t('How much data is moving through all servers, over the last half hour.')),
         h('dl.sd-readouts#sdReadouts'),
-        h('div.sd-ridge', h('canvas#sdRidge', { role: 'img', 'aria-label': 'Throughput of all servers over the last 30 minutes' }), h('p.sd-ridge-note#sdRidgeNote', 'Reading the weather…')),
+        h('div.sd-ridge', h('canvas#sdRidge', { role: 'img', 'aria-label': t('Throughput of all servers over the last 30 minutes') }), h('p.sd-ridge-note#sdRidgeNote', t('Reading the weather…'))),
       ),
       h(
         'section.sd-ch#sdLogCh',
-        { 'aria-label': 'The log' },
-        chapterHead('III', 'The log', 'Outages and recoveries, and each server’s last 30 days.'),
-        h('div.sd-log', h('ol.sd-trail#sdTrail'), h('div.sd-days#sdDays', { role: 'table', 'aria-label': 'Availability of each server for each of the last 30 days' })),
+        { 'aria-label': t('The log') },
+        chapterHead('III', t('The log'), t('Outages and recoveries, and each server’s last 30 days.')),
+        h('div.sd-log', h('ol.sd-trail#sdTrail'), h('div.sd-days#sdDays', { role: 'table', 'aria-label': t('Availability of each server for each of the last 30 days') })),
       ),
       h('footer.sd-foot#sdFoot'),
     ),
@@ -369,7 +371,7 @@ function build(): HTMLElement {
         const id = (en.target as HTMLElement).id
         const ch = CHAPTERS.find((c) => c[0] === id)
         if (!ch) continue
-        setText(where, ch[1] ? `${ch[1]} · ${ch[2]}` : ch[2])
+        setText(where, ch[1] ? `${ch[1]} · ${t(ch[2])}` : t(ch[2]))
         nav.querySelectorAll('button').forEach((x) => x.toggleAttribute('aria-current', x.dataset.to === id))
       }
     },
@@ -493,6 +495,13 @@ export function strandingUpdate(p: StatusPayload | null, level: Level, flags: St
   update(p, level, flags)
 }
 
+export function refreshStrandingLang() {
+  if (!on() || !app) return
+  unmount()
+  mount()
+  if (last) update(last.p, last.level, last.flags)
+}
+
 function update(p: StatusPayload | null, level: Level, flags: StrandingFlags) {
   if (!app) return
   app.classList.toggle('sd-private', !p)
@@ -509,14 +518,14 @@ function update(p: StatusPayload | null, level: Level, flags: StrandingFlags) {
 
 function renderTitle(p: StatusPayload | null, level: Level) {
   if (!app) return
-  const name = (p?.title || document.title.split('·')[0] || 'Status').trim()
+  const name = (p?.title || document.title.split('·')[0] || t('Status')).trim()
   setText(app.querySelector('#sdName'), name)
   const vd = app.querySelector('#sdVerdict') as HTMLElement
   const figs = app.querySelector('#sdFigs') as HTMLElement
   const mt = app.querySelector('#sdMaint') as HTMLElement
   if (!p) {
     vd.dataset.level = ''
-    setText(vd, 'The servers are not shown here. Sign in to see your own.')
+    setText(vd, t('The servers are not shown here. Sign in to see your own.'))
     clear(figs)
     mt.hidden = true
     return
@@ -525,12 +534,12 @@ function renderTitle(p: StatusPayload | null, level: Level) {
   const warn = p.servers.filter((x) => x.online && level(x) === 'warn')
   const n = p.servers.length
   let text = ''
-  if (!n) text = 'No servers yet'
-  else if (down.length === 1) text = `${down[0].name} is offline`
-  else if (down.length > 1) text = `${cap(count(down.length))} servers are offline`
-  else if (warn.length === 1) text = `${warn[0].name} needs a look`
-  else if (warn.length > 1) text = `${cap(count(warn.length))} servers need a look`
-  else text = n === 1 ? 'The server is connected' : `All ${count(n)} servers are connected`
+  if (!n) text = t('No servers yet')
+  else if (down.length === 1) text = t('{name} is offline', { name: down[0].name })
+  else if (down.length > 1) text = t('{n} servers are offline', { n: cap(count(down.length)) })
+  else if (warn.length === 1) text = t('{name} needs a look', { name: warn[0].name })
+  else if (warn.length > 1) text = t('{n} servers need a look', { n: cap(count(warn.length)) })
+  else text = n === 1 ? t('The server is connected') : t('All {n} servers are connected', { n: count(n) })
   vd.dataset.level = down.length ? 'crit' : warn.length ? 'warn' : 'good'
   setText(vd, text)
   mt.hidden = !p.maintenance
@@ -540,10 +549,10 @@ function renderTitle(p: StatusPayload | null, level: Level) {
   const d30 = n ? p.servers.reduce((a, x) => a + (x.availability?.d30 ?? 100), 0) / n : null
   const fig = (k: string, v: string, lv = '') => h('div', { 'data-level': lv }, h('dt', k), h('dd', v))
   clear(figs).append(
-    fig('Connected', `${p.totals.online} / ${p.totals.servers}`, down.length ? 'crit' : ''),
-    fig('Available, 30 days', availText(d30)),
-    fig('Moving now', rate(up + dn)),
-    fig('Carried today', bytes(p.totals.today || 0)),
+    fig(t('Connected'), `${p.totals.online} / ${p.totals.servers}`, down.length ? 'crit' : ''),
+    fig(t('Available, 30 days'), availText(d30)),
+    fig(t('Moving now'), rate(up + dn)),
+    fig(t('Carried today'), bytes(p.totals.today || 0)),
   )
 }
 
@@ -769,7 +778,14 @@ let mapServers: StatusServer[] = []
 let mapLevel: Level = () => 'good'
 let mapHub: { lat: number; lon: number } | null = null
 
-const stateText = (sv: StatusServer, lv: string) => (!sv.online ? `Offline${sv.since ? ' for ' + dur(now() - sv.since) : ''}` : lv === 'warn' ? 'Needs a look' : 'Connected')
+const stateText = (sv: StatusServer, lv: string) =>
+  !sv.online
+    ? sv.since
+      ? t('Offline for {dur}', { dur: dur(now() - sv.since) })
+      : t('Offline')
+    : lv === 'warn'
+      ? t('Needs a look')
+      : t('Connected')
 const levelOf = (sv: StatusServer) => (!sv.online ? 'crit' : mapLevel(sv))
 const worst = (lv: string[]) => (lv.includes('crit') ? 'crit' : lv.includes('warn') ? 'warn' : 'good')
 const countryName = (cc: string) => regionName(cc) || cc.toUpperCase()
@@ -799,7 +815,7 @@ function renderMap(p: StatusPayload, level: Level) {
     clear(nowhere)
     nowhere.hidden = !list.length
     if (list.length) {
-      nowhere.append(h('small', 'Without a place on the map'))
+      nowhere.append(h('small', t('Without a place on the map')))
       for (const sv of list) {
         const b = h('button', { type: 'button', 'data-level': levelOf(sv) }, sv.name) as HTMLButtonElement
         b.addEventListener('click', () => openDossier(sv.id, b))
@@ -895,30 +911,30 @@ function buildNodes() {
       const cc = n.key.slice(1)
       setText(n.el.querySelector('.sd-count'), String(svs.length))
       setText(label.children[0], countryName(cc))
-      setText(label.children[1], `${svs.length} servers · ${svs.filter((x) => x.online).length} connected`)
+      setText(label.children[1], t('{total} · {on} connected', { total: tCount(svs.length, '{n} server', '{n} servers'), on: svs.filter((x) => x.online).length }))
       pinRate(label, svs)
-      n.el.setAttribute('aria-label', `${countryName(cc)}: ${svs.length} servers. Zoom in to see each.`)
+      n.el.setAttribute('aria-label', t('{country}: {servers}. Zoom in to see each.', { country: countryName(cc), servers: tCount(svs.length, '{n} server', '{n} servers') }))
       n.el.removeAttribute('aria-pressed')
     } else {
       const sv = svs[0]
       setText(label.children[0], sv.name)
-      setText(label.children[1], [placeOf(sv.city, sv.cc), sv.approx ? 'about here' : ''].filter(Boolean).join(' · '))
+      setText(label.children[1], [placeOf(sv.city, sv.cc), sv.approx ? t('about here') : ''].filter(Boolean).join(' · '))
       pinRate(label, svs)
       n.el.classList.toggle('approx', !!sv.approx)
-      n.el.setAttribute('aria-label', `${sv.name}, ${placeOf(sv.city, sv.cc) || 'unknown place'}: ${stateText(sv, n.level)}. Show its details.`)
+      n.el.setAttribute('aria-label', t('{name}, {place}: {state}. Show its details.', { name: sv.name, place: placeOf(sv.city, sv.cc) || t('unknown place'), state: stateText(sv, n.level) }))
       n.el.toggleAttribute('aria-pressed', openId === sv.id)
     }
   }
   // where the panel is
   let hub = layer.querySelector('.sd-hub') as HTMLElement | null
   if (mapHub && !hub) {
-    hub = h('span.sd-hub', { 'aria-hidden': 'true' }, h('i'), h('small', 'Panel'))
+    hub = h('span.sd-hub', { 'aria-hidden': 'true' }, h('i'), h('small', t('Panel')))
     layer.append(hub)
   } else if (!mapHub) hub?.remove()
   const back = app?.querySelector('.sd-map-back') as HTMLElement | null
   if (back) {
     back.hidden = !zoomCc
-    setText(back.querySelector('span'), zoomCc ? `${countryName(zoomCc)} · back to the world` : '')
+    setText(back.querySelector('span'), zoomCc ? t('{country} · back to the world', { country: countryName(zoomCc) }) : '')
   }
   placeNodes()
 }
@@ -1226,7 +1242,7 @@ function buildDossier(): Dossier {
   const up = h('b')
   const down = h('b')
   const spark = h('canvas.sd-dos-spark', { 'aria-hidden': 'true' }) as HTMLCanvasElement
-  const holds = ['CPU', 'Memory', 'Disk'].map((label) => ({ label, bar: h('i'), val: h('b') }))
+  const holds = [t('CPU'), t('Memory'), t('Disk')].map((label) => ({ label, bar: h('i'), val: h('b') }))
   const bw = h('b')
   const bwBar = h('i')
   const bwSub = h('small')
@@ -1252,26 +1268,26 @@ function buildDossier(): Dossier {
       index,
       h(
         'span.sd-dos-nav',
-        btn('sd-dos-prev', 'Previous server', () => step(-1), '‹'),
-        btn('sd-dos-next', 'Next server', () => step(1), '›'),
-        btn('sd-dos-close', 'Close', () => closeDossier(), '×'),
+        btn('sd-dos-prev', t('Previous server'), () => step(-1), '‹'),
+        btn('sd-dos-next', t('Next server'), () => step(1), '›'),
+        btn('sd-dos-close', t('Close'), () => closeDossier(), '×'),
       ),
     ),
     h('div.sd-dos-head', name, place),
-    h('div.sd-dos-sec', h('h4', 'Moving now'), h('div.sd-dos-rates', h('span', h('small', 'Sending'), up), h('span', h('small', 'Receiving'), down)), spark),
+    h('div.sd-dos-sec', h('h4', t('Moving now')), h('div.sd-dos-rates', h('span', h('small', t('Sending')), up), h('span', h('small', t('Receiving')), down)), spark),
     h(
       'div.sd-dos-sec',
-      h('h4', 'Load'),
+      h('h4', t('Load')),
       h(
         'div.sd-dos-holds',
         holds.map((x) => h('div', h('span', h('small', x.label), x.val), h('span.sd-dos-bar', x.bar))),
       ),
       h('p.sd-dos-sys', ''),
     ),
-    h('div.sd-dos-sec', h('h4', 'Bandwidth this month'), h('div.sd-dos-bw', bw, h('span.sd-dos-bar', bwBar), bwSub)),
-    h('div.sd-dos-sec', h('h4', 'Available'), h('div.sd-dos-rates', h('span', h('small', 'Last 24 h'), a24), h('span', h('small', 'Last 30 days'), a30)), marks),
+    h('div.sd-dos-sec', h('h4', t('Bandwidth this month')), h('div.sd-dos-bw', bw, h('span.sd-dos-bar', bwBar), bwSub)),
+    h('div.sd-dos-sec', h('h4', t('Available')), h('div.sd-dos-rates', h('span', h('small', t('Last 24 h')), a24), h('span', h('small', t('Last 30 days')), a30)), marks),
     facts,
-    h('footer.sd-dos-foot', btn('sd-dos-more', 'Open the full history of this server', () => openId != null && (location.hash = `#/s/${openId}`), 'Full history')),
+    h('footer.sd-dos-foot', btn('sd-dos-more', t('Open the full history of this server'), () => openId != null && (location.hash = `#/s/${openId}`), t('Full history'))),
   )
   const sys = root.querySelector('.sd-dos-sys') as HTMLElement
   return { root, state, index, name, place, up, down, spark, holds: holds.map((x) => ({ bar: x.bar, val: x.val })), sys, bw, bwBar, bwSub, a24, a30, marks, facts }
@@ -1351,10 +1367,10 @@ function fillDossier() {
   const lv = levelOf(sv)
   dos.root.dataset.level = lv
   setText(dos.state, stateText(sv, lv))
-  setText(dos.index, `${i + 1} of ${mapServers.length}`)
+  setText(dos.index, t('{i} of {n}', { i: i + 1, n: mapServers.length }))
   setText(dos.name, sv.name)
   const local = sv.tz ? localTime(sv.tz, nowDate()) : null
-  setText(dos.place, [placeOf(sv.city, sv.cc) || 'No location', local ? `${local} there` : ''].filter(Boolean).join(' · '))
+  setText(dos.place, [placeOf(sv.city, sv.cc) || t('No location'), local ? t('{time} there', { time: local }) : ''].filter(Boolean).join(' · '))
   setText(dos.up, sv.online ? rate(sv.speed?.up || 0) : '—')
   setText(dos.down, sv.online ? rate(sv.speed?.down || 0) : '—')
   drawSpark(dos.spark, perServer.get(sv.id) || [])
@@ -1365,19 +1381,23 @@ function fillDossier() {
     dos!.holds[k].bar.dataset.level = pct >= 90 ? 'crit' : pct >= 75 ? 'warn' : ''
     setText(dos!.holds[k].val, v == null || !sv.online ? '—' : pctText(v, 0))
   })
-  const sysBits = [sv.sys?.load ? `load ${sv.sys.load.map((x) => x.toFixed(2)).join(' · ')}` : '', sv.sys?.cores ? `${sv.sys.cores} cores` : '', sv.sys?.uptime && sv.online ? `up ${dur(sv.sys.uptime)}` : '']
-  setText(dos.sys, sv.online ? sysBits.filter(Boolean).join('   ') : 'No reading while it is offline')
+  const sysBits = [
+    sv.sys?.load ? t('load {v}', { v: sv.sys.load.map((x) => x.toFixed(2)).join(' · ') }) : '',
+    sv.sys?.cores ? tCount(sv.sys.cores, '{n} core', '{n} cores') : '',
+    sv.sys?.uptime && sv.online ? t('up {dur}', { dur: dur(sv.sys.uptime) }) : '',
+  ]
+  setText(dos.sys, sv.online ? sysBits.filter(Boolean).join('   ') : t('No reading while it is offline'))
   const b = sv.bandwidth
   if (b && b.limit > 0) {
     const pct = clamp((b.used / b.limit) * 100, 0, 100)
-    setText(dos.bw, `${bytes(b.used)} of ${bytes(b.limit)}`)
+    setText(dos.bw, t('{used} of {total}', { used: bytes(b.used), total: bytes(b.limit) }))
     dos.bwBar.style.width = `${pct}%`
     dos.bwBar.dataset.level = pct >= 90 ? 'crit' : pct >= 75 ? 'warn' : ''
     const days = b.next_reset ? Math.max(0, Math.round((b.next_reset - now()) / 86400)) : null
-    setText(dos.bwSub, `${pctText(pct, 0)} used${days != null ? ` · starts over in ${days} ${days === 1 ? 'day' : 'days'}` : ''}`)
+    setText(dos.bwSub, t('{pct} used', { pct: pctText(pct, 0) }) + (days != null ? ` · ${t('starts over in {n}', { n: tCount(days, '{n} day', '{n} days') })}` : ''))
   } else {
     const cy = sv.cycle
-    setText(dos.bw, cy ? `${bytes(cy.up + cy.down)} carried` : 'Not measured')
+    setText(dos.bw, cy ? t('{bytes} carried', { bytes: bytes(cy.up + cy.down) }) : t('Not measured'))
     dos.bwBar.style.width = '0%'
     setText(dos.bwSub, cy ? `↑ ${bytes(cy.up)}  ↓ ${bytes(cy.down)}` : '')
   }
@@ -1388,9 +1408,13 @@ function fillDossier() {
   for (let k = 0; k < (av?.days.length || 0); k++) dos.marks.append(h('i', { 'data-level': dayLevel(av?.down?.[k]) }))
   clear(dos.facts)
   const fact = (k: string, v: string) => dos!.facts.append(h('div', h('dt', k), h('dd', v)))
-  if (sv.addrs?.length) fact('Address', sv.addrs.join(', '))
-  if (sv.expires) fact('Paid until', isoLong(sv.expires))
-  if (sv.loc) fact('Position', `${Math.abs(sv.loc[0]).toFixed(1)}° ${sv.loc[0] >= 0 ? 'N' : 'S'}  ${Math.abs(sv.loc[1]).toFixed(1)}° ${sv.loc[1] >= 0 ? 'E' : 'W'}${sv.approx ? ' (approximate)' : ''}`)
+  if (sv.addrs?.length) fact(t('Address'), sv.addrs.join(', '))
+  if (sv.expires) fact(t('Paid until'), isoLong(sv.expires))
+  if (sv.loc)
+    fact(
+      t('Position'),
+      `${Math.abs(sv.loc[0]).toFixed(1)}° ${sv.loc[0] >= 0 ? 'N' : 'S'}  ${Math.abs(sv.loc[1]).toFixed(1)}° ${sv.loc[1] >= 0 ? 'E' : 'W'}${sv.approx ? t(' (approximate)') : ''}`,
+    )
   dos.facts.hidden = !dos.facts.children.length
 }
 
@@ -1482,7 +1506,7 @@ function renderReadouts(p: StatusPayload) {
   const dn = p.servers.reduce((a, x) => a + (x.speed?.down || 0), 0)
   const peak = hist.reduce((a, x) => Math.max(a, x[1] + x[2]), up + dn)
   const fig = (k: string, v: string) => h('div', h('dt', k), h('dd', v))
-  clear(box).append(fig('Sending now', rate(up)), fig('Receiving now', rate(dn)), fig('Peak, 30 minutes', rate(peak)), fig('Carried today', bytes(p.totals.today || 0)))
+  clear(box).append(fig(t('Sending now'), rate(up)), fig(t('Receiving now'), rate(dn)), fig(t('Peak, 30 minutes'), rate(peak)), fig(t('Carried today'), bytes(p.totals.today || 0)))
 }
 
 function drawRidge() {
@@ -1575,7 +1599,7 @@ function renderLog(p: StatusPayload, flags: StrandingFlags) {
   const evs = flags.events ? (p.events || []).slice().sort((a, b) => b.t - a.t).slice(0, 14) : []
   clear(trail)
   trail.hidden = !flags.events
-  if (flags.events && !evs.length) trail.append(h('li.sd-quiet', 'Nothing has gone down in the last 30 days.'))
+  if (flags.events && !evs.length) trail.append(h('li.sd-quiet', t('Nothing has gone down in the last 30 days.')))
   for (const e of evs) {
     const off = e.kind === 'offline'
     trail.append(
@@ -1584,18 +1608,26 @@ function renderLog(p: StatusPayload, flags: StrandingFlags) {
         { 'data-kind': e.kind },
         h('time', { datetime: new Date(e.t * 1000).toISOString() }, h('b', hm(e.t)), h('small', dayLabel(e.t))),
         off ? s('svg', { class: 'sd-mark-hand', viewBox: '0 0 24 24', 'aria-hidden': 'true' }, s('path', { d: HAND })) : h('i.sd-mark-knot', { 'aria-hidden': 'true' }),
-        h('div', h('b', `${names.get(e.server_id) || 'A server'} ${off ? 'went offline' : 'came back'}`), e.message ? h('small', e.message) : null),
+        h('div', h('b', t(off ? '{name} went offline' : '{name} came back', { name: names.get(e.server_id) || t('A server') })), e.message ? h('small', e.message) : null),
       ),
     )
   }
   // each server's 30 days, a thin mark a day
   clear(days)
   const labels = p.days || []
-  days.append(h('div.sd-days-h', { role: 'row' }, h('span', { role: 'columnheader' }, 'Server'), h('span', { role: 'columnheader' }, labels.length ? `${labels[0]} to today` : 'Last 30 days'), h('span', { role: 'columnheader' }, '30 days')))
+  days.append(
+    h(
+      'div.sd-days-h',
+      { role: 'row' },
+      h('span', { role: 'columnheader' }, t('Server')),
+      h('span', { role: 'columnheader' }, labels.length ? t('{from} to today', { from: labels[0] }) : t('Last 30 days')),
+      h('span', { role: 'columnheader' }, t('30 days')),
+    ),
+  )
   for (const sv of p.servers) {
     const av = sv.availability
     const row = h('div.sd-days-r', { role: 'row' })
-    const marks = h('span.sd-marks', { role: 'cell', 'aria-label': `${sv.name}: ${availText(av?.d30)} available over 30 days` })
+    const marks = h('span.sd-marks', { role: 'cell', 'aria-label': t('{name}: {pct} available over 30 days', { name: sv.name, pct: availText(av?.d30) }) })
     const n = av?.days.length || 0
     for (let i = 0; i < n; i++) marks.append(h('i', { 'data-level': dayLevel(av?.down?.[i]) }))
     row.append(h('span', { role: 'cell' }, sv.name), marks, h('span', { role: 'cell' }, availText(av?.d30)))

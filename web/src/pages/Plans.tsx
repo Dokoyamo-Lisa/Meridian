@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'preact/hooks'
 import { CountMode, GB, Plan, Server, User, size, del, get, patch, post } from '../api'
+import { t, tCount } from '../i18n.ts'
 import { Icon } from '../icons'
 import { Check, Empty, ErrorBox, Field, Loading, Modal, Seg, ask, errText, run, toast, useAsync } from '../ui'
 import { ScopePicker, ScopeState, scopeBody, scopeState } from './ScopePicker'
@@ -15,7 +16,7 @@ export const countNames: [CountMode, string][] = [
 ]
 
 export function countName(m: CountMode | undefined): string {
-  return countNames.find((c) => c[0] === (m || 'both'))?.[1] || 'Upload + download'
+  return t(countNames.find((c) => c[0] === (m || 'both'))?.[1] || 'Upload + download')
 }
 
 export interface Limits {
@@ -122,25 +123,28 @@ export function LimitFields(props: { v: Limits; set: (v: Limits) => void; startH
   return (
     <>
       <div class="inline-fields">
-        <Field label="Quota per cycle (GB)" hint="Empty = unlimited. Used up, the user is off every server until their data starts over - then back by themselves.">
-          <input class="input" inputMode="decimal" value={v.quota} placeholder="unlimited" onInput={(e) => up({ quota: num(e.currentTarget.value, true) })} />
+        <Field label={t('Quota per cycle (GB)')} hint={t('Empty = unlimited. Used up, the user is off every server until their data starts over - then back by themselves.')}>
+          <input class="input" inputMode="decimal" value={v.quota} placeholder={t('unlimited')} onInput={(e) => up({ quota: num(e.currentTarget.value, true) })} />
         </Field>
-        <Field label="What counts" hint="Download is what the user's devices receive.">
+        <Field label={t('What counts')} hint={t("Download is what the user's devices receive.")}>
           <select class="input" value={v.countMode} onChange={(e) => up({ countMode: e.currentTarget.value as CountMode })}>
             {countNames.map(([k, label]) => (
-              <option value={k}>{label}</option>
+              <option value={k}>{t(label)}</option>
             ))}
           </select>
         </Field>
       </div>
       <Field
-        label="Usage resets"
+        label={t('Usage resets')}
         hint={
           v.resetMode === 'days'
-            ? `Every ${Number(v.resetEvery) || 1} day${Number(v.resetEvery) === 1 ? '' : 's'}, counted from ${props.startHint || 'the start date'}.`
+            ? t('Every {days}, counted from {start}.', {
+                days: tCount(Number(v.resetEvery) || 1, '{n} day', '{n} days'),
+                start: props.startHint || t('the start date'),
+              })
             : v.resetMode === 'month'
-              ? 'On this day each month (the 31st is the last day in shorter months).'
-              : 'Usage keeps adding up until you reset it.'
+              ? t('On this day each month (the 31st is the last day in shorter months).')
+              : t('Usage keeps adding up until you reset it.')
         }
       >
         <div class="row wrap" style="gap:8px">
@@ -148,27 +152,27 @@ export function LimitFields(props: { v: Limits; set: (v: Limits) => void; startH
             value={v.resetMode}
             onChange={(m) => up({ resetMode: m })}
             options={[
-              ['never', 'Never'],
-              ['month', 'Monthly'],
-              ['days', 'Every N days'],
+              ['never', t('Never')],
+              ['month', t('Monthly')],
+              ['days', t('Every N days')],
             ]}
           />
           {v.resetMode === 'month' && (
-            <input class="input" style="width:84px" inputMode="numeric" value={v.resetDay} aria-label="Day of the month" onInput={(e) => up({ resetDay: num(e.currentTarget.value) })} />
+            <input class="input" style="width:84px" inputMode="numeric" value={v.resetDay} aria-label={t('Day of the month')} onInput={(e) => up({ resetDay: num(e.currentTarget.value) })} />
           )}
           {v.resetMode === 'days' && (
-            <input class="input" style="width:84px" inputMode="numeric" value={v.resetEvery} aria-label="Days" onInput={(e) => up({ resetEvery: num(e.currentTarget.value) })} />
+            <input class="input" style="width:84px" inputMode="numeric" value={v.resetEvery} aria-label={t('Days')} onInput={(e) => up({ resetEvery: num(e.currentTarget.value) })} />
           )}
         </div>
       </Field>
       <div class="inline-fields">
-        <Field label="Devices online at once" hint="Counted by IP address, on all servers together. Empty = no limit.">
-          <input class="input" inputMode="numeric" value={v.ipLimit} placeholder="no limit" onInput={(e) => up({ ipLimit: num(e.currentTarget.value) })} />
+        <Field label={t('Devices online at once')} hint={t('Counted by IP address, on all servers together. Empty = no limit.')}>
+          <input class="input" inputMode="numeric" value={v.ipLimit} placeholder={t('no limit')} onInput={(e) => up({ ipLimit: num(e.currentTarget.value) })} />
         </Field>
-        <Field label="Speed limit" hint="For the user's devices together, on each server. Empty = no limit.">
+        <Field label={t('Speed limit')} hint={t("For the user's devices together, on each server. Empty = no limit.")}>
           <div class="row" style="gap:6px">
-            <input class="input" inputMode="decimal" value={v.speed} placeholder="no limit" onInput={(e) => up({ speed: num(e.currentTarget.value, true) })} />
-            <select class="input" style="width:auto" value={v.speedUnit} aria-label="Unit" onChange={(e) => up({ speedUnit: e.currentTarget.value as 'mbps' | 'gbps' })}>
+            <input class="input" inputMode="decimal" value={v.speed} placeholder={t('no limit')} onInput={(e) => up({ speed: num(e.currentTarget.value, true) })} />
+            <select class="input" style="width:auto" value={v.speedUnit} aria-label={t('Unit')} onChange={(e) => up({ speedUnit: e.currentTarget.value as 'mbps' | 'gbps' })}>
               <option value="mbps">Mbps</option>
               <option value="gbps">Gbps</option>
             </select>
@@ -176,20 +180,20 @@ export function LimitFields(props: { v: Limits; set: (v: Limits) => void; startH
         </Field>
       </div>
       {Number(v.ipLimit) > 0 && (
-        <Field label="More devices than that">
+        <Field label={t('More devices than that')}>
           <Seg
             value={v.deviceMode}
             onChange={(m) => up({ deviceMode: m })}
             options={[
-              ['', 'Only an alert'],
-              ['refuse', 'Turn the extra devices away'],
+              ['', t('Only an alert')],
+              ['refuse', t('Turn the extra devices away')],
             ]}
           />
         </Field>
       )}
       <Field
-        label="Addresses the user may register"
-        hint="For servers where users must register their address (the server's page › IP allowlist): from their page, or by themselves with the Loon plugin or Surge / Shadowrocket module. 1 to 30; when all are taken, the one seen longest ago makes way."
+        label={t('Addresses the user may register')}
+        hint={t("For servers where users must register their address (the server's page › IP allowlist): from their page, or by themselves with the Loon plugin or Surge / Shadowrocket module. 1 to 30; when all are taken, the one seen longest ago makes way.")}
       >
         <input class="input" style="width:84px" inputMode="numeric" value={v.regIPs} onInput={(e) => up({ regIPs: num(e.currentTarget.value) })} />
       </Field>
@@ -209,18 +213,18 @@ function NodeQuotaFields(props: { v: Limits; set: (v: Limits) => void; servers: 
   return (
     <>
       <Field
-        label="Limits per protocol"
+        label={t('Limits per protocol')}
         hint={
           rows.length
-            ? "At most this much through one protocol each cycle, counted like the quota. The user's own page shows what is left of each."
-            : 'Optional: at most so much through a single protocol each cycle - a costly server, say - besides the quota.'
+            ? t("At most this much through one protocol each cycle, counted like the quota. The user's own page shows what is left of each.")
+            : t('Optional: at most so much through a single protocol each cycle - a costly server, say - besides the quota.')
         }
       >
         <div class="nq-rows">
           {rows.map((r, i) => (
             <div class="nq-row">
-              <select class="input" value={r.node} aria-label="Protocol" onChange={(e) => upRow(i, { node: Number(e.currentTarget.value) })}>
-                {!protos.some((x) => x.n.id === r.node) && <option value={r.node}>A removed protocol</option>}
+              <select class="input" value={r.node} aria-label={t('Protocol')} onChange={(e) => upRow(i, { node: Number(e.currentTarget.value) })}>
+                {!protos.some((x) => x.n.id === r.node) && <option value={r.node}>{t('A removed protocol')}</option>}
                 {props.servers.map((s) => (
                   <optgroup label={s.name}>
                     {s.nodes
@@ -233,31 +237,31 @@ function NodeQuotaFields(props: { v: Limits; set: (v: Limits) => void; servers: 
                   </optgroup>
                 ))}
               </select>
-              <input class="input nq-amount" inputMode="decimal" value={r.amount} aria-label="Limit" placeholder="20" onInput={(e) => upRow(i, { amount: e.currentTarget.value.replace(/[^0-9.]/g, '') })} />
-              <select class="input nq-unit" value={r.unit} aria-label="Unit" onChange={(e) => upRow(i, { unit: e.currentTarget.value as NodeQuotaRow['unit'] })}>
+              <input class="input nq-amount" inputMode="decimal" value={r.amount} aria-label={t('Limit')} placeholder="20" onInput={(e) => upRow(i, { amount: e.currentTarget.value.replace(/[^0-9.]/g, '') })} />
+              <select class="input nq-unit" value={r.unit} aria-label={t('Unit')} onChange={(e) => upRow(i, { unit: e.currentTarget.value as NodeQuotaRow['unit'] })}>
                 <option value="MB">MB</option>
                 <option value="GB">GB</option>
                 <option value="TB">TB</option>
               </select>
-              <button type="button" class="btn sm ghost" aria-label="Remove this limit" onClick={() => setRows(rows.filter((_, k) => k !== i))}>
+              <button type="button" class="btn sm ghost" aria-label={t('Remove this limit')} onClick={() => setRows(rows.filter((_, k) => k !== i))}>
                 <Icon name="x" size="sm" />
               </button>
             </div>
           ))}
-          <button type="button" class="btn sm" disabled={!free} title={free ? undefined : protos.length ? 'Every protocol has a limit' : 'There are no protocols yet'} onClick={() => free && setRows([...rows, { node: free.n.id, amount: '', unit: 'GB' }])}>
+          <button type="button" class="btn sm" disabled={!free} title={free ? undefined : protos.length ? t('Every protocol has a limit') : t('There are no protocols yet')} onClick={() => free && setRows([...rows, { node: free.n.id, amount: '', unit: 'GB' }])}>
             <Icon name="plus" size="sm" />
-            Add a limit
+            {t('Add a limit')}
           </button>
         </div>
       </Field>
       {rows.length > 0 && (
-        <Field label="When one is used up" hint={v.nodeMode === 'stop' ? 'That protocol stops serving the user until their cycle starts over - their other protocols keep working. You get an alert either way.' : 'You get an alert; nothing is stopped.'}>
+        <Field label={t('When one is used up')} hint={v.nodeMode === 'stop' ? t('That protocol stops serving the user until their cycle starts over - their other protocols keep working. You get an alert either way.') : t('You get an alert; nothing is stopped.')}>
           <Seg
             value={v.nodeMode}
             onChange={(m) => props.set({ ...v, nodeMode: m })}
             options={[
-              ['', 'Only an alert'],
-              ['stop', 'Stop that protocol for them'],
+              ['', t('Only an alert')],
+              ['stop', t('Stop that protocol for them')],
             ]}
           />
         </Field>
@@ -269,14 +273,20 @@ function NodeQuotaFields(props: { v: Limits; set: (v: Limits) => void; servers: 
 /** A short description of a plan or a user's limits. */
 export function limitsSummary(v: HasLimits & { duration?: number; duration_unit?: string }): string {
   const parts: string[] = []
-  parts.push(v.quota ? `${size(v.quota)}${v.count_mode && v.count_mode !== 'both' ? ' ' + countName(v.count_mode).toLowerCase() : ''}` : 'unlimited')
-  if (v.duration) parts.push(`${v.duration} ${v.duration_unit === 'month' ? 'month' : 'day'}${v.duration === 1 ? '' : 's'}`)
-  if (v.reset_every) parts.push(`resets every ${v.reset_every} days`)
-  else if (v.reset_day) parts.push(`resets monthly on day ${v.reset_day}`)
-  if (v.ip_limit) parts.push(`${v.ip_limit} device${v.ip_limit === 1 ? '' : 's'}${v.device_mode === 'refuse' ? ' (enforced)' : ''}`)
+  parts.push(v.quota ? `${size(v.quota)}${v.count_mode && v.count_mode !== 'both' ? ' ' + countName(v.count_mode).toLowerCase() : ''}` : t('unlimited'))
+  if (v.duration) parts.push(v.duration_unit === 'month' ? tCount(v.duration, '{n} month', '{n} months') : tCount(v.duration, '{n} day', '{n} days'))
+  if (v.reset_every) parts.push(t('resets every {n} days', { n: v.reset_every }))
+  else if (v.reset_day) parts.push(t('resets monthly on day {day}', { day: v.reset_day }))
+  if (v.ip_limit) {
+    const devs = tCount(v.ip_limit, '{n} device', '{n} devices')
+    parts.push(v.device_mode === 'refuse' ? t('{devices} (enforced)', { devices: devs }) : devs)
+  }
   if (v.speed_limit) parts.push(v.speed_limit >= 1000 && v.speed_limit % 1000 === 0 ? `${v.speed_limit / 1000} Gbps` : `${v.speed_limit} Mbps`)
   const nq = Object.keys(v.node_quotas || {}).length
-  if (nq) parts.push(`${nq} protocol limit${nq === 1 ? '' : 's'}${v.node_quota_mode === 'stop' ? ' (enforced)' : ''}`)
+  if (nq) {
+    const lims = tCount(nq, '{n} protocol limit', '{n} protocol limits')
+    parts.push(v.node_quota_mode === 'stop' ? t('{limits} (enforced)', { limits: lims }) : lims)
+  }
   return parts.join(' · ')
 }
 
@@ -289,12 +299,12 @@ export function Plans() {
 
   const remove = async (pl: Plan) => {
     const ok = await ask({
-      title: `Remove the plan ${pl.name}?`,
-      body: <p style="margin-top:0">{pl.users ? `Its ${pl.users} user${pl.users === 1 ? '' : 's'} keep what it gave them.` : 'No user is on it.'}</p>,
-      confirm: 'Remove plan',
+      title: t('Remove the plan {name}?', { name: pl.name }),
+      body: <p style="margin-top:0">{pl.users ? t('Its {users} keep what it gave them.', { users: tCount(pl.users, '{n} user', '{n} users') }) : t('No user is on it.')}</p>,
+      confirm: t('Remove plan'),
       danger: true,
     })
-    if (ok && (await run(() => del(`/api/plans/${pl.id}`), 'Plan removed'))) void list.reload()
+    if (ok && (await run(() => del(`/api/plans/${pl.id}`), t('Plan removed')))) void list.reload()
   }
 
   if (list.error && !list.data) return <ErrorBox error={list.error} retry={list.reload} />
@@ -302,25 +312,25 @@ export function Plans() {
   return (
     <>
       <div class="row" style="justify-content:space-between;margin-bottom:12px">
-        <p class="muted" style="margin:0">Presets for new users and renewals: a quota and what counts toward it, how long it lasts, resets, devices, speed and access.</p>
+        <p class="muted" style="margin:0">{t('Presets for new users and renewals: a quota and what counts toward it, how long it lasts, resets, devices, speed and access.')}</p>
         <button class="btn primary" onClick={() => setEditing('new')}>
           <Icon name="plus" size="sm" />
-          New plan
+          {t('New plan')}
         </button>
       </div>
       {plans.length === 0 ? (
-        <Empty title="No plans yet" action={<button class="btn primary" onClick={() => setEditing('new')}>Add a plan</button>}>
-          A plan fills in the user form for you - create users with it, or start a new period for a user on it.
+        <Empty title={t('No plans yet')} action={<button class="btn primary" onClick={() => setEditing('new')}>{t('Add a plan')}</button>}>
+          {t('A plan fills in the user form for you - create users with it, or start a new period for a user on it.')}
         </Empty>
       ) : (
         <div class="table-wrap">
           <table class="t">
             <thead>
               <tr>
-                <th>Plan</th>
-                <th>What users get</th>
-                <th class="right hide-sm">Price</th>
-                <th class="right">Users</th>
+                <th>{t('Plan')}</th>
+                <th>{t('What users get')}</th>
+                <th class="right hide-sm">{t('Price')}</th>
+                <th class="right">{t('Users')}</th>
                 <th />
               </tr>
             </thead>
@@ -333,16 +343,16 @@ export function Plans() {
                   </td>
                   <td class="muted">
                     {limitsSummary(pl)}
-                    {pl.scope?.none && <div class="crit-ink">its servers were removed - it gives no access</div>}
+                    {pl.scope?.none && <div class="crit-ink">{t('its servers were removed - it gives no access')}</div>}
                   </td>
                   <td class="right hide-sm nowrap">{pl.price ? `${pl.price} ${pl.currency}` : <span class="faint">—</span>}</td>
                   <td class="right num">{pl.users}</td>
                   <td class="right nowrap">
                     <button class="btn sm" onClick={() => setEditing(pl)}>
                       <Icon name="edit" size="sm" />
-                      Edit
+                      {t('Edit')}
                     </button>{' '}
-                    <button class="btn sm ghost" aria-label={`Remove ${pl.name}`} onClick={() => remove(pl)}>
+                    <button class="btn sm ghost" aria-label={t('Remove {name}', { name: pl.name })} onClick={() => remove(pl)}>
                       <Icon name="trash" size="sm" />
                     </button>
                   </td>
@@ -390,14 +400,14 @@ function PlanForm(props: { plan?: Plan; onClose: () => void; onSaved: () => void
   const save = async (e: Event) => {
     e.preventDefault()
     if (!scope.all && scope.servers.length === 0 && scope.protocols.length === 0) {
-      setErr('Pick at least one server or protocol, or choose “Everything”.')
+      setErr(t('Pick at least one server or protocol, or choose “Everything”.'))
       return
     }
     if (v && updateUsers && v.users > 0) {
       const ok = await ask({
-        title: `Change ${v.users} user${v.users === 1 ? '' : 's'} too?`,
-        body: <p style="margin-top:0">Users on {v.name} take its quota, counting, reset, limits and access now. Their own start and end dates and their usage so far stay. Devices lose servers the plan leaves out.</p>,
-        confirm: 'Save and change them',
+        title: t('Change {users} too?', { users: tCount(v.users, '{n} user', '{n} users') }),
+        body: <p style="margin-top:0">{t('Users on {name} take its quota, counting, reset, limits and access now. Their own start and end dates and their usage so far stay. Devices lose servers the plan leaves out.', { name: v.name })}</p>,
+        confirm: t('Save and change them'),
       })
       if (!ok) return
     }
@@ -417,7 +427,7 @@ function PlanForm(props: { plan?: Plan; onClose: () => void; onSaved: () => void
       }
       if (v) await patch(`/api/plans/${v.id}`, body)
       else await post('/api/plans', body)
-      toast(v ? 'Plan saved' : 'Plan added')
+      toast(v ? t('Plan saved') : t('Plan added'))
       props.onSaved()
     } catch (e) {
       setErr(errText(e))
@@ -428,16 +438,16 @@ function PlanForm(props: { plan?: Plan; onClose: () => void; onSaved: () => void
 
   return (
     <Modal
-      title={v ? `Edit ${v.name}` : 'New plan'}
+      title={v ? t('Edit {name}', { name: v.name }) : t('New plan')}
       onClose={props.onClose}
       wide
       footer={
         <>
           <button class="btn ghost" onClick={props.onClose}>
-            Cancel
+            {t('Cancel')}
           </button>
           <button class="btn primary" form="plan-form" disabled={busy || !name.trim()}>
-            {busy ? <span class="spin" /> : v ? 'Save' : 'Add plan'}
+            {busy ? <span class="spin" /> : v ? t('Save') : t('Add plan')}
           </button>
         </>
       }
@@ -445,38 +455,38 @@ function PlanForm(props: { plan?: Plan; onClose: () => void; onSaved: () => void
       <form id="plan-form" onSubmit={save}>
         {err && <ErrorBox error={err} />}
         <div class="inline-fields">
-          <Field label="Name" hint="e.g. Monthly 100 GB">
+          <Field label={t('Name')} hint={t('e.g. Monthly 100 GB')}>
             <input class="input" value={name} maxLength={64} onInput={(e) => setName(e.currentTarget.value)} required autoFocus />
           </Field>
-          <Field label="Lasts" hint="From the user's start date. Empty = no end date.">
+          <Field label={t('Lasts')} hint={t("From the user's start date. Empty = no end date.")}>
             <div class="row" style="gap:6px">
-              <input class="input" inputMode="numeric" value={duration} placeholder="no end" onInput={(e) => setDuration(e.currentTarget.value.replace(/[^0-9]/g, ''))} />
-              <select class="input" style="width:auto" value={unit} aria-label="Unit" onChange={(e) => setUnit(e.currentTarget.value as 'day' | 'month')}>
-                <option value="month">months</option>
-                <option value="day">days</option>
+              <input class="input" inputMode="numeric" value={duration} placeholder={t('no end')} onInput={(e) => setDuration(e.currentTarget.value.replace(/[^0-9]/g, ''))} />
+              <select class="input" style="width:auto" value={unit} aria-label={t('Unit')} onChange={(e) => setUnit(e.currentTarget.value as 'day' | 'month')}>
+                <option value="month">{t('months')}</option>
+                <option value="day">{t('days')}</option>
               </select>
             </div>
           </Field>
         </div>
-        <LimitFields v={limits} set={setLimits} startHint="each user's start date" servers={servers} />
-        <ScopePicker servers={servers} value={scope} onChange={setScope} label="Access" />
+        <LimitFields v={limits} set={setLimits} startHint={t("each user's start date")} servers={servers} />
+        <ScopePicker servers={servers} value={scope} onChange={setScope} label={t('Access')} />
         <div class="inline-fields">
-          <Field label="Price (for your records)">
+          <Field label={t('Price (for your records)')}>
             <input class="input" inputMode="decimal" value={price} placeholder="—" onInput={(e) => setPrice(e.currentTarget.value.replace(/[^0-9.]/g, ''))} />
           </Field>
-          <Field label="Currency">
+          <Field label={t('Currency')}>
             <input class="input" value={currency} maxLength={8} onInput={(e) => setCurrency(e.currentTarget.value.toUpperCase())} />
           </Field>
         </div>
-        <Field label="Note">
+        <Field label={t('Note')}>
           <textarea class="input" value={note} maxLength={2000} onInput={(e) => setNote(e.currentTarget.value)} />
         </Field>
         {v && v.users > 0 && (
           <Check
             checked={updateUsers}
             onChange={setUpdateUsers}
-            label={`Change its ${v.users} user${v.users === 1 ? '' : 's'} too`}
-            hint="Otherwise the change is for users who get the plan from now on; users on it keep what they have."
+            label={t('Change its {users} too', { users: tCount(v.users, '{n} user', '{n} users') })}
+            hint={t('Otherwise the change is for users who get the plan from now on; users on it keep what they have.')}
           />
         )}
       </form>
@@ -512,7 +522,7 @@ export function ApplyPlan(props: { user: User; onClose: () => void; onSaved: (u:
       const [y, m, d] = start.split('-').map(Number)
       const startsAt = start === today() ? undefined : Math.floor(new Date(y, m - 1, d).getTime() / 1000)
       const u = await post<User>(`/api/users/${props.user.id}/plan`, { plan_id: pl.id, starts_at: startsAt, reset_usage: resetUsage })
-      toast(`${props.user.name} is on ${pl.name}`)
+      toast(t('{user} is on {plan}', { user: props.user.name, plan: pl.name }))
       props.onSaved(u)
     } catch (e) {
       setErr(errText(e))
@@ -523,15 +533,15 @@ export function ApplyPlan(props: { user: User; onClose: () => void; onSaved: (u:
 
   return (
     <Modal
-      title={`New period for ${props.user.name}`}
+      title={t('New period for {name}', { name: props.user.name })}
       onClose={props.onClose}
       footer={
         <>
           <button class="btn ghost" onClick={props.onClose}>
-            Cancel
+            {t('Cancel')}
           </button>
           <button class="btn primary" form="apply-plan" disabled={busy || !pl}>
-            {busy ? <span class="spin" /> : 'Start the period'}
+            {busy ? <span class="spin" /> : t('Start the period')}
           </button>
         </>
       }
@@ -539,10 +549,10 @@ export function ApplyPlan(props: { user: User; onClose: () => void; onSaved: (u:
       <form id="apply-plan" onSubmit={save}>
         {err && <ErrorBox error={err} />}
         {list.data && plans.length === 0 ? (
-          <p class="muted">There are no plans yet - add one under Users › Plans.</p>
+          <p class="muted">{t('There are no plans yet - add one under Users › Plans.')}</p>
         ) : (
           <>
-            <Field label="Plan">
+            <Field label={t('Plan')}>
               <select class="input" value={pl?.id || 0} onChange={(e) => setPlanId(Number(e.currentTarget.value))}>
                 {plans.map((x) => (
                   <option value={x.id}>{x.name}</option>
@@ -550,12 +560,21 @@ export function ApplyPlan(props: { user: User; onClose: () => void; onSaved: (u:
               </select>
             </Field>
             {pl && <p class="muted" style="margin-top:-4px">{limitsSummary(pl)}</p>}
-            <Field label="Starts" hint={pl?.duration ? `It ends ${pl.duration} ${pl.duration_unit}${pl.duration === 1 ? '' : 's'} later.` : 'The plan has no end date.'}>
+            <Field
+              label={t('Starts')}
+              hint={
+                pl?.duration
+                  ? t('It ends {duration} later.', {
+                      duration: pl.duration_unit === 'month' ? tCount(pl.duration, '{n} month', '{n} months') : tCount(pl.duration, '{n} day', '{n} days'),
+                    })
+                  : t('The plan has no end date.')
+              }
+            >
               <input class="input" type="date" value={start} onInput={(e) => setStart(e.currentTarget.value)} required />
             </Field>
-            <Check checked={resetUsage} onChange={setResetUsage} label="Start with usage at zero" hint="Off keeps what this cycle counted so far." />
+            <Check checked={resetUsage} onChange={setResetUsage} label={t('Start with usage at zero')} hint={t('Off keeps what this cycle counted so far.')} />
             <p class="faint" style="margin-bottom:0">
-              The plan's quota, counting, reset, limits and access replace {props.user.name}'s. Devices lose servers the plan leaves out.
+              {t("The plan's quota, counting, reset, limits and access replace {name}'s. Devices lose servers the plan leaves out.", { name: props.user.name })}
             </p>
           </>
         )}

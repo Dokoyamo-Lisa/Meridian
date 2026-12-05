@@ -1,6 +1,7 @@
 // Typed access to the panel API.
 
 import type { LogoInfo } from './mark'
+import { currentLang, intlLocale, t } from './i18n.ts'
 
 export class ApiError extends Error {
   constructor(public status: number, message: string) {
@@ -922,6 +923,8 @@ export interface Settings {
   logo_animation: string
   /** The look pages open with for people who have not picked one: romance (the default), umbrella, ice, celadon, ink, paper, mist, postmodern, time, minecraft, stranding - or auto (Ice, or Paper on light devices). */
   default_tone: string
+  /** Default interface language: en, zh-Hans, zh-Hant, or auto. */
+  default_lang?: string
   agent_port: number
   auto_update: boolean
   agent_auto_upgrade: boolean
@@ -1215,25 +1218,35 @@ export function bits(n: number | undefined): string {
 }
 
 export function ago(ts: number | undefined): string {
-  if (!ts) return 'never'
+  if (!ts) return t('never')
   const s = Math.max(0, Math.floor(Date.now() / 1000 - ts))
-  if (s < 10) return 'just now'
-  if (s < 60) return `${s}s ago`
-  if (s < 3600) return `${Math.floor(s / 60)}m ago`
-  if (s < 86400) return `${Math.floor(s / 3600)}h ago`
-  if (s < 86400 * 30) return `${Math.floor(s / 86400)}d ago`
+  if (s < 10) return t('just now')
+  const zh = currentLang() !== 'en'
+  if (s < 60) return zh ? t('{n} s ago', { n: s }) : `${s}s ago`
+  if (s < 3600) {
+    const n = Math.floor(s / 60)
+    return zh ? t('{n} min ago', { n }) : `${n}m ago`
+  }
+  if (s < 86400) {
+    const n = Math.floor(s / 3600)
+    return zh ? t('{n} h ago', { n }) : `${n}h ago`
+  }
+  if (s < 86400 * 30) {
+    const n = Math.floor(s / 86400)
+    return zh ? t('{n} d ago', { n }) : `${n}d ago`
+  }
   return date(ts)
 }
 
 // until says how long until a future moment ("in 29 days").
 export function until(ts: number | undefined): string {
-  if (!ts) return 'never'
+  if (!ts) return t('never')
   const s = Math.floor(ts - Date.now() / 1000)
-  if (s <= 0) return 'expired'
-  if (s < 3600) return `in ${Math.max(1, Math.floor(s / 60))} min`
-  if (s < 86400) return `in ${Math.floor(s / 3600)} h`
-  if (s < 86400 * 60) return `in ${Math.floor(s / 86400)} days`
-  return 'on ' + date(ts)
+  if (s <= 0) return t('expired')
+  if (s < 3600) return t('in {n} min', { n: Math.max(1, Math.floor(s / 60)) })
+  if (s < 86400) return t('in {n} h', { n: Math.floor(s / 3600) })
+  if (s < 86400 * 60) return t('in {n} days', { n: Math.floor(s / 86400) })
+  return t('on {date}', { date: date(ts) })
 }
 
 export function plural(n: number, one: string, many?: string): string {
@@ -1245,19 +1258,20 @@ export function duration(sec: number | undefined): string {
   const d = Math.floor(sec / 86400)
   const h = Math.floor((sec % 86400) / 3600)
   const m = Math.floor((sec % 3600) / 60)
-  if (d > 0) return `${d}d ${h}h`
-  if (h > 0) return `${h}h ${m}m`
-  return `${m}m`
+  const zh = currentLang() !== 'en'
+  if (d > 0) return zh ? t('{d} d {h} h', { d, h }) : `${d}d ${h}h`
+  if (h > 0) return zh ? t('{h} h {m} min', { h, m }) : `${h}h ${m}m`
+  return zh ? t('{m} min', { m }) : `${m}m`
 }
 
 export function date(ts: number | undefined): string {
   if (!ts) return '—'
-  return new Date(ts * 1000).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' })
+  return new Date(ts * 1000).toLocaleDateString(intlLocale(), { year: 'numeric', month: 'short', day: 'numeric' })
 }
 
 export function dateTime(ts: number | undefined): string {
   if (!ts) return '—'
-  return new Date(ts * 1000).toLocaleString(undefined, {
+  return new Date(ts * 1000).toLocaleString(intlLocale(), {
     month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit',
   })
 }

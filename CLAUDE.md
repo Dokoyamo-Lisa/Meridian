@@ -28,8 +28,10 @@ step-by-step procedures.
   a browser session after a confirmation - never by itself, never from a token, MCP or the bot. The
   agent (`internal/agent/protect`) checks the target again, refuses Rosélune's own and the system's
   own, never locks the supervisor out, and keeps what undoing needs on the server.
-- **English only** in UI, messages, subscription group names and docs. Plain words, no jargon in
-  user-facing text; error messages say what to do.
+- **English is the source language** for UI text, messages, subscription group names and docs.
+  The UI also supports Simplified and Traditional Chinese through `web/src/i18n.ts` and its
+  catalogs; keep both catalogs and their placeholders in sync. API errors and agent reports stay
+  in English. Plain words, no jargon in user-facing text; error messages say what to do.
 - **Disruptive actions ask first**: UI confirms with what will happen; MCP tools need `confirm=true`.
 - **Users' own servers (mieru, Snell, AnyTLS) run as `meridian-solo`**, an account without rights that
   nftables keeps from the host and private networks (`solo_out`) - like Xray's outbounds (`DirectMark`).

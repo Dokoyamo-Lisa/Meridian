@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Rosélune API",
-    "version": "1.6.1",
+    "version": "1.6.2",
     "description": "Everything the web panel does, as JSON over HTTP. Authenticate with an API token (Authorization: Bearer mrd_...) or the supervisor's browser session. Users who sign in to their own page reach only the User page operations. Errors are {\"error\": \"...\"} with a 4xx/5xx status."
   },
   "tags": [
@@ -18456,6 +18456,10 @@
           },
           "default_tone": {
             "description": "The look pages open with for people who have not picked one themselves (the palette button): romance (the default), umbrella, ice, celadon, ink, paper, mist, postmodern, time, minecraft, stranding - or auto: Ice, or Paper on a device set to light",
+            "type": "string"
+          },
+          "default_lang": {
+            "description": "The language pages open with for people who have not picked one themselves: en (the default), zh-Hans (Chinese Simplified), zh-Hant (Chinese Traditional) or auto (follow the browser)",
             "type": "string"
           },
           "logo_mark": {

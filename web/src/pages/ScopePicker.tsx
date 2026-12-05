@@ -1,4 +1,5 @@
 import { Server } from '../api'
+import { t } from '../i18n.ts'
 import { Check, Field, Seg } from '../ui'
 
 // What a user (or a plan) gives access to: everything, or whole servers and single protocols.
@@ -23,19 +24,19 @@ export function ScopePicker(props: { servers: Server[]; value: ScopeState; onCha
   const v = props.value
   return (
     <>
-      <Field label={props.label || 'Access'} hint={v.all ? undefined : 'A whole server includes the protocols added to it later. Or pick single protocols.'}>
+      <Field label={props.label || t('Access')} hint={v.all ? undefined : t('A whole server includes the protocols added to it later. Or pick single protocols.')}>
         <Seg
           value={v.all ? 'all' : 'some'}
           onChange={(x) => props.onChange({ ...v, all: x === 'all' })}
           options={[
-            ['all', 'Everything, including new servers'],
-            ['some', 'Only these'],
+            ['all', t('Everything, including new servers')],
+            ['some', t('Only these')],
           ]}
         />
       </Field>
       {!v.all && (
         <div class="scope-tree">
-          {props.servers.length === 0 && <span class="muted">There are no servers yet.</span>}
+          {props.servers.length === 0 && <span class="muted">{t('There are no servers yet.')}</span>}
           {props.servers.map((x) => {
             const whole = v.servers.includes(x.id)
             const usable = x.nodes.filter((n) => !n.pass_only)
@@ -45,7 +46,7 @@ export function ScopePicker(props: { servers: Server[]; value: ScopeState; onCha
                   checked={whole}
                   onChange={(on) => props.onChange({ ...v, servers: on ? [...v.servers, x.id] : v.servers.filter((id) => id !== x.id) })}
                   label={x.name}
-                  hint={whole ? 'The whole server, with protocols added later' : usable.length ? 'Whole server' : 'no protocols yet'}
+                  hint={whole ? t('The whole server, with protocols added later') : usable.length ? t('Whole server') : t('no protocols yet')}
                 />
                 {usable.length > 0 && (
                   <div class="scope-nodes">
@@ -55,7 +56,7 @@ export function ScopePicker(props: { servers: Server[]; value: ScopeState; onCha
                         disabled={whole}
                         onChange={(on) => props.onChange({ ...v, protocols: on ? [...v.protocols, n.id] : v.protocols.filter((id) => id !== n.id) })}
                         label={n.name || n.label}
-                        hint={`${n.name ? n.label + ' · ' : ''}port ${n.public_port || n.port}${n.enabled ? '' : ' · off'}`}
+                        hint={`${n.name ? n.label + ' · ' : ''}${t('port {port}', { port: n.public_port || n.port })}${n.enabled ? '' : ' · ' + t('off')}`}
                       />
                     ))}
                   </div>

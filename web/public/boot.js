@@ -27,4 +27,34 @@
     plat = (navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || ''
   } catch (e) {}
   if (/^win/i.test(plat) || /Windows NT/.test(navigator.userAgent)) root.setAttribute('data-os', 'windows')
+  // Language: saved choice (meridian.lang), else the site's default (<meta name="meridian-lang">),
+  // with "auto" matching the browser's preferred languages. Applied before first paint so CJK fonts
+  // and styles take effect immediately without a flash.
+  var langs = { en: 1, 'zh-Hans': 1, 'zh-Hant': 1 }
+  var l = null
+  try {
+    l = localStorage.getItem('meridian.lang')
+  } catch (e) {}
+  if (!langs.hasOwnProperty(l || '')) {
+    var lm = document.querySelector('meta[name="meridian-lang"]')
+    l = lm ? lm.getAttribute('content') : 'en'
+  }
+  if (l === 'auto') {
+    var pref = navigator.languages && navigator.languages.length ? navigator.languages : [navigator.language || '']
+    l = 'en'
+    for (var i = 0; i < pref.length; i++) {
+      var tag = String(pref[i] || '').toLowerCase()
+      if (/^zh/.test(tag)) {
+        l = /zh[-_](hant|tw|hk|mo)/.test(tag) ? 'zh-Hant' : 'zh-Hans'
+        break
+      }
+      if (/^en/.test(tag)) {
+        l = 'en'
+        break
+      }
+    }
+  }
+  if (!langs.hasOwnProperty(l || '')) l = 'en'
+  root.lang = l
+  root.setAttribute('data-lang', l)
 })()

@@ -1,5 +1,6 @@
 import { useState } from 'preact/hooks'
 import { CloudflareTest, CloudflareView, DynamicDNS, PanelAddress, Server, ago, get, post, put } from '../api'
+import { t } from '../i18n.ts'
 import { Icon } from '../icons'
 import { Check, ErrorBox, Field, Loading, ask, errText, toast, useAsync } from '../ui'
 
@@ -21,19 +22,20 @@ export function DynamicDNSFields(props: { address: string; cloudflare: boolean; 
   return (
     <>
       <p class="faint" style="font-size:12px;margin:-4px 0 8px">
-        A new IP address is followed by itself: when the agent reports one, users’ links, other servers’ proxy passes and traffic rules and forwards to it use it at
-        once{name ? ' - and the panel checks that the name points at it' : ''}.
+        {name
+          ? t('A new IP address is followed by itself: when the agent reports one, users’ links, other servers’ proxy passes and traffic rules and forwards to it use it at once - and the panel checks that the name points at it.')
+          : t('A new IP address is followed by itself: when the agent reports one, users’ links, other servers’ proxy passes and traffic rules and forwards to it use it at once.')}
       </p>
       {name && (
         <Check
           checked={props.cloudflare}
           onChange={props.setCloudflare}
           disabled={!tokenSet && !props.cloudflare}
-          label="Keep the name pointing at this server with Cloudflare"
+          label={t('Keep the name pointing at this server with Cloudflare')}
           hint={
             tokenSet
-              ? "The panel sets the name's A and AAAA records whenever the server's addresses change (DNS only, never proxied). Leave it off if your router or another updater already does this."
-              : 'Needs a Cloudflare API token first: Settings › Dynamic DNS. Leave it off if your router or another updater keeps the name up to date.'
+              ? t("The panel sets the name's A and AAAA records whenever the server's addresses change (DNS only, never proxied). Leave it off if your router or another updater already does this.")
+              : t('Needs a Cloudflare API token first: Settings › Dynamic DNS. Leave it off if your router or another updater keeps the name up to date.')
           }
         />
       )}
@@ -44,17 +46,16 @@ export function DynamicDNSFields(props: { address: string; cloudflare: boolean; 
 /** Asks before the panel takes over a name's A and AAAA records in Cloudflare. */
 export function confirmCloudflare(name: string): Promise<boolean> {
   return ask({
-    title: 'Let the panel keep this name in Cloudflare?',
+    title: t('Let the panel keep this name in Cloudflare?'),
     body: (
       <>
         <p style="margin-top:0">
-          The panel sets the A and AAAA records of <b class="mono">{name || 'the address'}</b> to this server's addresses - replacing what they point at now - and removes its A or AAAA record whenever the server has
-          no address of that kind.
+          {t('The panel sets the A and AAAA records of')} <b class="mono">{name || t('the address')}</b> {t("to this server's addresses - replacing what they point at now - and removes its A or AAAA record whenever the server has no address of that kind.")}
         </p>
-        <p style="margin-bottom:0">Records are DNS only (not proxied, which would break the protocols). No other name in the zone is touched.</p>
+        <p style="margin-bottom:0">{t('Records are DNS only (not proxied, which would break the protocols). No other name in the zone is touched.')}</p>
       </>
     ),
-    confirm: 'Keep it up to date',
+    confirm: t('Keep it up to date'),
   })
 }
 
@@ -68,15 +69,15 @@ export function DynamicDNSCard(props: { server: Server }) {
     <div class={`callout ${problems.length || cf?.state === 'failed' ? 'warn' : ''}`}>
       <Icon name="globe" size="sm" />
       <div class="grow">
-        <b>Dynamic DNS · </b>
+        <b>{t('Dynamic DNS')} · </b>
         <span class="mono">{d.name}</span>
         {d.checked_at ? (
           <span class="faint">
             {' '}
-            → {d.addrs.length ? d.addrs.join(', ') : 'no address'} · checked {ago(d.checked_at)}
+            → {d.addrs.length ? d.addrs.join(', ') : t('no address')} · {t('checked {ago}', { ago: ago(d.checked_at) })}
           </span>
         ) : (
-          <span class="faint"> · not checked yet</span>
+          <span class="faint"> · {t('not checked yet')}</span>
         )}
         {problems.length > 0 && (
           <ul style="margin:4px 0 0;padding-left:18px">
@@ -87,7 +88,7 @@ export function DynamicDNSCard(props: { server: Server }) {
         )}
         {cf && (
           <div style="margin-top:4px">
-            Cloudflare: {cf.state === 'ok' ? 'kept up to date' : cf.state === 'failed' ? <b>the last update failed</b> : 'not updated yet'}
+            Cloudflare: {cf.state === 'ok' ? t('kept up to date') : cf.state === 'failed' ? <b>{t('the last update failed')}</b> : t('not updated yet')}
             {cf.message && <span class="faint"> · {cf.message}</span>}
             {cf.at ? <span class="faint"> · {ago(cf.at)}</span> : null}
           </div>
@@ -105,7 +106,7 @@ export function PanelIPv6Note() {
     <div class="callout warn">
       <Icon name="alert" size="sm" />
       <div class="grow">
-        <b>For servers with IPv6 only</b>
+        <b>{t('For servers with IPv6 only')}</b>
         <div>{a.data.note}</div>
       </div>
     </div>
@@ -125,15 +126,15 @@ export function DynamicDNSSettings() {
     if (!value) {
       const using = v.data?.servers || []
       const ok = await ask({
-        title: 'Remove the Cloudflare token?',
+        title: t('Remove the Cloudflare token?'),
         body: (
           <p style="margin-top:0">
             {using.length
-              ? `The panel stops updating ${using.join(', ')}: their records stay as they are now, and their links break when the server's address changes until you update the names yourself.`
-              : 'Nothing uses it now.'}
+              ? t("The panel stops updating {names}: their records stay as they are now, and their links break when the server's address changes until you update the names yourself.", { names: using.join(', ') })
+              : t('Nothing uses it now.')}
           </p>
         ),
-        confirm: 'Remove',
+        confirm: t('Remove'),
         danger: true,
       })
       if (!ok) return
@@ -144,7 +145,7 @@ export function DynamicDNSSettings() {
       v.set(await put<CloudflareView>('/api/settings/cloudflare', { token: value }))
       setToken('')
       setTest(null)
-      toast(value ? 'Token saved' : 'Token removed')
+      toast(value ? t('Token saved') : t('Token removed'))
     } catch (e) {
       setErr(errText(e))
     } finally {
@@ -167,31 +168,30 @@ export function DynamicDNSSettings() {
   if (!v.data) return v.error ? <ErrorBox error={v.error} /> : <Loading />
   return (
     <div class="card pad" style="max-width:760px">
-      <h3 style="margin-top:0">Dynamic DNS</h3>
+      <h3 style="margin-top:0">{t('Dynamic DNS')}</h3>
       <p class="muted" style="margin-top:0">
-        A server whose IP address changes is reached by its dynamic DNS name. If your router or another updater keeps that name up to date, nothing is needed here. Otherwise the panel can do it with Cloudflare:
-        it sets the name's A and AAAA records whenever the server reports new addresses.
+        {t("A server whose IP address changes is reached by its dynamic DNS name. If your router or another updater keeps that name up to date, nothing is needed here. Otherwise the panel can do it with Cloudflare: it sets the name's A and AAAA records whenever the server reports new addresses.")}
       </p>
       {err && <ErrorBox error={err} />}
       <Field
-        label={v.data.token_set ? 'Cloudflare API token (saved - type a new one to replace it)' : 'Cloudflare API token'}
-        hint="Cloudflare › My Profile › API Tokens › Create Token › the template “Edit zone DNS”, for the zones of your servers' names. The panel never shows it again."
+        label={v.data.token_set ? t('Cloudflare API token (saved - type a new one to replace it)') : t('Cloudflare API token')}
+        hint={t("Cloudflare › My Profile › API Tokens › Create Token › the template “Edit zone DNS”, for the zones of your servers' names. The panel never shows it again.")}
       >
         <input class="input mono" type="password" value={token} onInput={(e) => setToken(e.currentTarget.value)} autoComplete="off" spellcheck={false} placeholder={v.data.token_set ? '••••••••' : ''} />
       </Field>
-      <Field label="Name to check (optional)" hint="Test asks Cloudflare whether the token can change this name, or the names of the servers that use it. Nothing is changed by a test.">
+      <Field label={t('Name to check (optional)')} hint={t('Test asks Cloudflare whether the token can change this name, or the names of the servers that use it. Nothing is changed by a test.')}>
         <input class="input mono" value={name} onInput={(e) => setName(e.currentTarget.value)} placeholder="home.example.com" autoComplete="off" spellcheck={false} />
       </Field>
       <div class="row" style="gap:8px;flex-wrap:wrap">
         <button class="btn primary" disabled={busy || !token.trim()} onClick={() => save(token.trim())}>
-          Save token
+          {t('Save token')}
         </button>
         <button class="btn" disabled={busy || (!token.trim() && !v.data.token_set)} onClick={tryIt}>
-          Test
+          {t('Test')}
         </button>
         {v.data.token_set && (
           <button class="btn ghost danger" disabled={busy} onClick={() => save('')}>
-            Remove token
+            {t('Remove token')}
           </button>
         )}
         {busy && <span class="spin" />}
@@ -206,7 +206,7 @@ export function DynamicDNSSettings() {
                 {test.names.map((n) => (
                   <li>
                     <span class="mono">{n.name}</span>
-                    {n.zone && <span class="faint"> · zone {n.zone}</span>}
+                    {n.zone && <span class="faint"> · {t('zone {zone}', { zone: n.zone })}</span>}
                     {n.records.length > 0 && <span class="faint"> · {n.records.join(', ')}</span>}
                     {n.error && <div>{n.error}</div>}
                   </li>
@@ -218,7 +218,7 @@ export function DynamicDNSSettings() {
       )}
       {v.data.servers.length > 0 && (
         <p class="faint" style="margin-bottom:0">
-          Kept up to date now: {v.data.servers.join(', ')}
+          {t('Kept up to date now: {servers}', { servers: v.data.servers.join(', ') })}
         </p>
       )}
     </div>

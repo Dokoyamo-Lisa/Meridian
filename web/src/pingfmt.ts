@@ -1,6 +1,8 @@
 // A ping monitor's latest from one server, as the Ping page shows it: the last round decides
 // whether there is an answer now; the hour's loss is said as the hour's.
 
+import { currentLang, t } from './i18n.ts'
+
 export interface Latest {
   avg_ms: number
   last_loss: number
@@ -8,8 +10,8 @@ export interface Latest {
 }
 
 export function latestText(l: Latest): { text: string; cls: 'good' | 'warn' | 'crit' } {
-  const now = l.last_loss >= 0.999 ? 'no answer' : `${l.avg_ms.toFixed(1)} ms`
-  const hour = l.loss > 0 && l.loss < 0.999 ? ` · ${Math.round(l.loss * 100)}% lost in the last hour` : ''
+  const now = l.last_loss >= 0.999 ? t('no answer') : t('{ms} ms', { ms: l.avg_ms.toFixed(1) })
+  const hour = l.loss > 0 && l.loss < 0.999 ? ' · ' + t('{pct}% lost in the last hour', { pct: Math.round(l.loss * 100) }) : ''
   const cls = l.last_loss >= 0.999 || l.loss >= 0.5 ? 'crit' : l.loss > 0 ? 'warn' : 'good'
   return { text: now + hour, cls }
 }
@@ -24,11 +26,13 @@ export const EVERY: [number, string][] = [
   [3600, '1 h'],
 ]
 
-export const everyText = (s: number) => EVERY.find((e) => e[0] === s)?.[1] || (s % 60 ? `${s} s` : `${s / 60} min`)
+export const everyText = (s: number) =>
+  s === 3600 ? t('1 h') : s % 60 ? t('{n} s', { n: s }) : t('{n} min', { n: s / 60 })
 
 // everyOptions are the choices the edit dialog offers: the usual ones and, for a monitor set to
 // another interval (through the API), that one too - selected as it is, never shown as another.
 export function everyOptions(own: number | undefined): [number, string][] {
-  if (!own || EVERY.some((e) => e[0] === own)) return EVERY
-  return [...EVERY, [own, everyText(own)] as [number, string]].sort((a, b) => a[0] - b[0])
+  const base: [number, string][] = currentLang() === 'en' ? EVERY : EVERY.map(([s]) => [s, everyText(s)])
+  if (!own || base.some((e) => e[0] === own)) return base
+  return [...base, [own, everyText(own)] as [number, string]].sort((a, b) => a[0] - b[0])
 }

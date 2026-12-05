@@ -4,6 +4,7 @@ import type { ComponentChildren, RefObject } from 'preact'
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
 import qrcode from 'qrcode-generator'
 import { ago, bytes, dateTime } from './api'
+import { intlLocale, t } from './i18n.ts'
 import { Icon, LogoMark } from './icons'
 
 // ---------------------------------------------------------------- data hooks
@@ -224,7 +225,7 @@ export function Modal(props: {
       <div class={'modal' + (props.wide ? ' wide' : '') + (props.class ? ' ' + props.class : '')} role="dialog" aria-modal="true" ref={box} tabIndex={-1}>
         <div class="modal-head">
           <h3>{props.title}</h3>
-          <button type="button" class="icon-btn" aria-label="Close" onClick={props.onClose}>
+          <button type="button" class="icon-btn" aria-label={t('Close')} onClick={props.onClose}>
             <Icon name="close" />
           </button>
         </div>
@@ -279,10 +280,10 @@ export function DialogHost() {
       footer={
         <>
           <button type="button" class="btn ghost" onClick={() => close(false)}>
-            Cancel
+            {t('Cancel')}
           </button>
           <button type="button" class={'btn ' + (cur.o.danger ? 'danger' : 'primary')} disabled={blocked} onClick={() => close(true)} data-autofocus>
-            {cur.o.confirm || 'Confirm'}
+            {cur.o.confirm || t('Confirm')}
           </button>
         </>
       }
@@ -291,7 +292,7 @@ export function DialogHost() {
       {cur.o.typed && (
         <div class="field" style="margin-top:14px">
           <label>
-            Type <b class="mono">{cur.o.typed}</b> to confirm
+            {t('Type')} <b class="mono">{cur.o.typed}</b> {t('to confirm')}
           </label>
           <input class="input" value={typed} onInput={(e) => setTyped(e.currentTarget.value)} autoComplete="off" spellcheck={false} />
         </div>
@@ -438,8 +439,8 @@ export function Search(props: { value: string; onInput: (v: string) => void; pla
         class="input"
         type="search"
         value={props.value}
-        placeholder={props.placeholder || 'Search'}
-        aria-label={props.placeholder || 'Search'}
+        placeholder={props.placeholder || t('Search')}
+        aria-label={props.placeholder || t('Search')}
         onInput={(e) => props.onInput(e.currentTarget.value)}
       />
     </div>
@@ -478,17 +479,17 @@ export function CopyButton(props: { text: string; label?: string; small?: boolea
     if (await copyText(props.text)) {
       setDone(true)
       window.setTimeout(() => setDone(false), 1400)
-    } else toastError('Copy failed - select the text and copy it manually')
+    } else toastError(t('Copy failed - select the text and copy it manually'))
   }
   if (props.asButton)
     return (
       <button type="button" class={'btn' + (props.small ? ' sm' : '')} onClick={click}>
         <Icon name={done ? 'check' : 'copy'} size="sm" />
-        {done ? 'Copied' : props.label || 'Copy'}
+        {done ? t('Copied') : props.label || t('Copy')}
       </button>
     )
   return (
-    <button type="button" class={'icon-btn' + (props.small ? ' sm' : '')} onClick={click} aria-label={props.label || 'Copy'} title={props.label || 'Copy'}>
+    <button type="button" class={'icon-btn' + (props.small ? ' sm' : '')} onClick={click} aria-label={props.label || t('Copy')} title={props.label || t('Copy')}>
       <Icon name={done ? 'check' : 'copy'} size="sm" />
     </button>
   )
@@ -499,7 +500,7 @@ export function Code(props: { text: string; pre?: boolean; label?: string }) {
   return (
     <Tag class="code">
       {props.text}
-      <CopyButton text={props.text} label={props.label || 'Copy'} small />
+      <CopyButton text={props.text} label={props.label || t('Copy')} small />
     </Tag>
   )
 }
@@ -519,10 +520,10 @@ export function QR(props: { text: string; size?: number }) {
       return null
     }
   }, [props.text])
-  if (!cells) return <div class="muted">Too long for a QR code - use the link or download instead.</div>
+  if (!cells) return <div class="muted">{t('Too long for a QR code - use the link or download instead.')}</div>
   const s = props.size || 168
   return (
-    <div class="qr" role="img" aria-label="QR code">
+    <div class="qr" role="img" aria-label={t('QR code')}>
       <svg viewBox={`-1 -1 ${cells.n + 2} ${cells.n + 2}`} style={{ width: s + 'px', height: s + 'px' }} shape-rendering="crispEdges">
         <rect x="-1" y="-1" width={cells.n + 2} height={cells.n + 2} fill="#fff" />
         <path d={cells.d} fill="#000" />
@@ -547,7 +548,7 @@ export function Loading(props: { label?: string }) {
   return (
     <div class="umb-loading" aria-busy="true" role="status">
       <LogoMark mode="loop" />
-      {props.label ? <span>{props.label}</span> : <span class="sr-only">Loading</span>}
+      {props.label ? <span>{props.label}</span> : <span class="sr-only">{t('Loading')}</span>}
     </div>
   )
 }
@@ -564,7 +565,7 @@ export function ErrorBox(props: { error: string; retry?: () => void }) {
       <div class="grow">{props.error}</div>
       {props.retry && (
         <button type="button" class="btn sm" onClick={props.retry}>
-          Retry
+          {t('Retry')}
         </button>
       )}
     </div>
@@ -686,7 +687,7 @@ export function AreaChart(props: {
   const line = (k: 'a' | 'b') => pts.map((p, i) => `${i ? (stepped ? `H${x(p.t).toFixed(1)}V` : 'L' + x(p.t).toFixed(1) + ' ') : 'M' + x(p.t).toFixed(1) + ' '}${y(p[k] || 0).toFixed(1)}`).join('')
   const area = pts.length ? line('a') + `L${x(t1).toFixed(1)} ${y(0)}L${x(t0).toFixed(1)} ${y(0)}Z` : ''
   const hp = hover !== null ? pts[hover] : null
-  const tf = props.tfmt || ((t: number) => new Date(t * 1000).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' }))
+  const tf = props.tfmt || ((ts: number) => new Date(ts * 1000).toLocaleTimeString(intlLocale(), { hour: '2-digit', minute: '2-digit' }))
   const move = (e: MouseEvent) => {
     if (!pts.length) return
     const r = (e.currentTarget as SVGElement).getBoundingClientRect()
@@ -710,7 +711,7 @@ export function AreaChart(props: {
             </span>
           )}
         </span>
-        <span class="faint">{hp ? tf(hp.t) : 'now'}</span>
+        <span class="faint">{hp ? tf(hp.t) : t('now')}</span>
       </div>
       <svg class="chart" style={{ height: h + 'px' }} viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="none" onMouseMove={move} onMouseLeave={() => setHover(null)}>
         {[0.5, 1].map((f) => (
@@ -734,7 +735,7 @@ export function AreaChart(props: {
           </>
         )}
       </svg>
-      {pts.length < 2 && <div class="chart-empty muted">Collecting data…</div>}
+      {pts.length < 2 && <div class="chart-empty muted">{t('Collecting data…')}</div>}
     </div>
   )
 }
@@ -839,7 +840,7 @@ export function topSeries(list: { key: string; label: string; values: number[] }
 
 function shortDay(d: string) {
   const p = d.split('-')
-  return p.length === 3 ? new Date(Number(p[0]), Number(p[1]) - 1, Number(p[2])).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : d
+  return p.length === 3 ? new Date(Number(p[0]), Number(p[1]) - 1, Number(p[2])).toLocaleDateString(intlLocale(), { month: 'short', day: 'numeric' }) : d
 }
 
 // StackChart shows daily totals as bars made of coloured layers (a protocol, a server, a direction):
@@ -872,11 +873,11 @@ export function StackChart(props: { days: string[]; series: StackSeries[]; heigh
     <div ref={ref} class="chart-wrap stack-chart">
       <div class="stack-read" aria-live="polite">
         <div class="stack-day">
-          <span class="faint">{props.days[sel] ? shortDay(props.days[sel]) : ''}{hover === null && sel === props.days.length - 1 ? ' · today so far' : ''}</span>
+          <span class="faint">{props.days[sel] ? shortDay(props.days[sel]) : ''}{hover === null && sel === props.days.length - 1 ? ' · ' + t('today so far') : ''}</span>
           <b>{fmt(totals[sel] || 0)}</b>
         </div>
         <div class="stack-rows">
-          {rows.length === 0 && <span class="faint">Nothing that day</span>}
+          {rows.length === 0 && <span class="faint">{t('Nothing that day')}</span>}
           {rows.slice(0, 6).map((x) => (
             <span class="stack-row">
               <i style={{ background: x.s.color }} />
@@ -885,7 +886,7 @@ export function StackChart(props: { days: string[]; series: StackSeries[]; heigh
               <span class="faint">{totals[sel] ? Math.round((x.v * 100) / totals[sel]) : 0}%</span>
             </span>
           ))}
-          {rows.length > 6 && <span class="faint">and {rows.length - 6} more</span>}
+          {rows.length > 6 && <span class="faint">{t('and {n} more', { n: rows.length - 6 })}</span>}
         </div>
       </div>
       <svg class="chart" style={{ height: h + 'px' }} viewBox={`0 0 ${w} ${h}`} role="img" aria-label={props.label} onMouseLeave={() => setHover(null)}>
@@ -938,19 +939,19 @@ export function StackChart(props: { days: string[]; series: StackSeries[]; heigh
       <div class="stack-legend">
         {props.series.map((s) => {
           const off = hidden.includes(s.key)
-          const t = sum(s.values)
+          const tot = sum(s.values)
           return (
-            <button class={'stack-key' + (off ? ' off' : '')} aria-pressed={!off} onClick={() => toggle(s.key)} title={off ? 'Show it' : 'Hide it'}>
+            <button class={'stack-key' + (off ? ' off' : '')} aria-pressed={!off} onClick={() => toggle(s.key)} title={off ? t('Show it') : t('Hide it')}>
               <i style={{ background: s.color }} />
               <span class="ellipsis">{s.label}</span>
-              <b>{fmt(t)}</b>
-              <span class="faint">{all ? Math.round((t * 100) / all) : 0}%</span>
+              <b>{fmt(tot)}</b>
+              <span class="faint">{all ? Math.round((tot * 100) / all) : 0}%</span>
             </button>
           )
         })}
         {hidden.length > 0 && (
           <button class="linkish" onClick={() => setHidden([])}>
-            Show all
+            {t('Show all')}
           </button>
         )}
       </div>

@@ -82,6 +82,10 @@ func (p *Panel) withCSS(which string, page *staticFile) *staticFile {
 // same); a site's look may also be "auto": Ice, or Paper on a device set to light.
 var siteTones = []string{"romance", "umbrella", "ice", "celadon", "ink", "paper", "mist", "postmodern", "time", "minecraft", "stranding"}
 
+// siteLangs are the UI languages Rosélune ships with (web/public/boot.js knows the same); a site's
+// default_lang may also be "auto" to follow the visitor's browser language.
+var siteLangs = []string{"en", "zh-Hans", "zh-Hant"}
+
 // withTone names the site's default look on a page: boot.js applies it to people who did not pick
 // one themselves.
 func (p *Panel) withTone(page *staticFile) *staticFile {
@@ -102,6 +106,63 @@ func (p *Panel) withTone(page *staticFile) *staticFile {
 	}
 	p.css.pages[key] = c
 	return c
+}
+
+// withLang injects the site's default language meta tag so boot.js applies it before first paint
+// for visitors who have not picked one themselves.
+func (p *Panel) withLang(page *staticFile) *staticFile {
+	lang := p.settings().DefaultLang
+	if (!slices.Contains(siteLangs, lang) && lang != "auto") || !bytes.Contains(page.body, []byte("</head>")) {
+		return page
+	}
+	p.css.mu.Lock()
+	defer p.css.mu.Unlock()
+	key := "lang|" + lang + page.etag
+	if c := p.css.pages[key]; c != nil {
+		return c
+	}
+	meta := fmt.Sprintf(`<meta name="meridian-lang" content="%s">`, lang)
+	// boot.js is synchronous: it must see the default before it chooses a language.
+	before := "</head>"
+	if bytes.Contains(page.body, []byte("<script")) {
+		before = "<script"
+	}
+	c := newStaticFile("index.html", bytes.Replace(page.body, []byte(before), []byte(meta+before), 1))
+	if len(p.css.pages) > 16 {
+		p.css.pages = map[string]*staticFile{}
+	}
+	p.css.pages[key] = c
+	return c
+}
+
+// pickRequestLang resolves the initial language for server-rendered pages (subscription page,
+// region-denied notice): explicit ?lang= query first, then default_lang (with "auto" matching
+// Accept-Language).
+func pickRequestLang(r *http.Request, defaultLang string) string {
+	if r != nil {
+		if q := r.URL.Query().Get("lang"); slices.Contains(siteLangs, q) {
+			return q
+		}
+	}
+	if slices.Contains(siteLangs, defaultLang) {
+		return defaultLang
+	}
+	if defaultLang == "auto" && r != nil {
+		for _, part := range strings.Split(r.Header.Get("Accept-Language"), ",") {
+			tag := strings.ToLower(strings.TrimSpace(strings.SplitN(part, ";", 2)[0]))
+			tag = strings.ReplaceAll(tag, "_", "-")
+			if strings.HasPrefix(tag, "zh") {
+				if strings.Contains(tag, "hant") || strings.Contains(tag, "-tw") || strings.Contains(tag, "-hk") || strings.Contains(tag, "-mo") {
+					return "zh-Hant"
+				}
+				return "zh-Hans"
+			}
+			if strings.HasPrefix(tag, "en") {
+				return "en"
+			}
+		}
+	}
+	return "en"
 }
 
 // handleCustomCSS serves /custom/panel.css and /custom/status.css.

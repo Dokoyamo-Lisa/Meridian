@@ -7,6 +7,7 @@ import { useEffect, useRef, useState } from 'preact/hooks'
 import './plugins.css'
 import { api, get } from './api'
 import type { PluginsView } from './api'
+import { t } from './i18n.ts'
 import { navigate, useLocation } from './router'
 import { session } from './session'
 import { Empty, ErrorBox, Loading, PageHead, ask, toast, toastError } from './ui'
@@ -180,7 +181,7 @@ export function PluginMenuItems() {
             try {
               it.run()
             } catch (e) {
-              toastError(`The plugin's menu entry failed: ${e instanceof Error ? e.message : e}`)
+              toastError(t("The plugin's menu entry failed: {msg}", { msg: e instanceof Error ? e.message : String(e) }))
             }
           }}
         >
@@ -220,15 +221,15 @@ export function PluginPage(props: { path: string }) {
   if (!spec) {
     if (loading) return <Loading />
     return (
-      <Empty title="Page not found" action={<a class="btn" href="/settings?tab=plugins">Open the plugins</a>}>
-        No plugin that is on has a page at this address.
+      <Empty title={t('Page not found')} action={<a class="btn" href="/settings?tab=plugins">{t('Open the plugins')}</a>}>
+        {t('No plugin that is on has a page at this address.')}
       </Empty>
     )
   }
   return (
     <>
-      <PageHead title={spec.title} sub="A plugin's page" />
-      {failed && <ErrorBox error={`This page's plugin failed to draw it: ${failed}`} />}
+      <PageHead title={spec.title} sub={t("A plugin's page")} />
+      {failed && <ErrorBox error={t('This page’s plugin failed to draw it: {msg}', { msg: failed })} />}
       <div class="plugin-page" ref={ref} />
     </>
   )

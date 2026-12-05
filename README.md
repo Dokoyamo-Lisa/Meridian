@@ -99,6 +99,7 @@ You mark each finding as yours or seen, here or on every server. Where the serve
 
 ### Make it yours
 
+- **English, Simplified Chinese and Traditional Chinese**, with a language menu and a site-wide default that can follow each visitor's browser.
 - **Your name and logo** everywhere users look, in the apps too. The rose, the umbrella, confetti, the drawbridge, or your own, with a choice of how it moves.
 - **Automate it:** a documented REST API with scoped tokens, and an MCP server so AI assistants can answer *"who is sharing their link?"*, asking first before anything disruptive.
 - **A Telegram bot:** alerts, a daily report and commands in your chat, and a Mini App for users' pages.

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'preact/hooks'
-import { Client, CountMode, DayTraffic, DestRow, Endpoint, PanelEvent, IPRow, Server, User, bytes, size, date, dateTime, del, get, patch, pct, plural, post, NodeLimit } from '../api'
+import { Client, CountMode, DayTraffic, DestRow, Endpoint, PanelEvent, IPRow, Server, User, bytes, size, date, dateTime, del, get, patch, pct, post, NodeLimit } from '../api'
+import { t, tCount } from '../i18n.ts'
 import { Icon } from '../icons'
 import { navigate, setQuery, useLocation } from '../router'
 import { Ago, Code, CopyButton, Crumb, Empty, ErrorBox, Loading, Menu, Meter, Modal, PageHead, QR, Search, Seg, StackChart, Tabs, ask, copyText, run, toast, toastError, topSeries, useAsync, usePoll } from '../ui'
@@ -42,22 +43,24 @@ function UsageByProtocol(props: { usage: ProtocolUsage[]; countMode?: CountMode 
     <section class="panel">
       <div class="ph">
         <span class="pn">01</span>
-        <h2 class="h">Usage by protocol</h2>
+        <h2 class="h">{t('Usage by protocol')}</h2>
         <span class="pm">
-          traffic both ways, exact as each server counted it{counts ? ` · the quota counts ${counts}` : ''}
+          {counts
+            ? t('traffic both ways, exact as each server counted it · the quota counts {counts}', { counts })
+            : t('traffic both ways, exact as each server counted it')}
         </span>
       </div>
       <div class="table-wrap">
         <table class="t">
           <thead>
             <tr>
-              <th>Protocol</th>
-              <th class="right">This cycle</th>
-              <th class="right hide-sm" title="Of this cycle's traffic over all protocols">
-                Share
+              <th>{t('Protocol')}</th>
+              <th class="right">{t('This cycle')}</th>
+              <th class="right hide-sm" title={t("Of this cycle's traffic over all protocols")}>
+                {t('Share')}
               </th>
-              <th class="right">All time</th>
-              <th class="right hide-sm">Last used</th>
+              <th class="right">{t('All time')}</th>
+              <th class="right hide-sm">{t('Last used')}</th>
             </tr>
           </thead>
           <tbody>
@@ -69,7 +72,7 @@ function UsageByProtocol(props: { usage: ProtocolUsage[]; countMode?: CountMode 
                     <span class="cell-main">{u.protocol}</span>
                     <div class="cell-sub">
                       {u.server_id > 0 && !u.removed ? <a href={`/servers/${u.server_id}`}>{u.server}</a> : u.server}
-                      {u.removed && ' · removed'}
+                      {u.removed && ` · ${t('removed')}`}
                     </div>
                   </td>
                   <td class="right">
@@ -89,7 +92,7 @@ function UsageByProtocol(props: { usage: ProtocolUsage[]; countMode?: CountMode 
       </div>
       {props.usage.length > 6 && (
         <button type="button" class="linkish" style="margin-top:10px" onClick={() => setAll(!all)}>
-          {all ? 'Show the most used only' : `Show all ${props.usage.length} protocols`}
+          {all ? t('Show the most used only') : t('Show all {n} protocols', { n: props.usage.length })}
         </button>
       )}
     </section>
@@ -107,7 +110,7 @@ export function UserPage(props: { id: number }) {
   const [shown, setShown] = useState<User | null>(null)
   usePoll(() => void res.reload(), 10000, [props.id])
 
-  if (!res.data) return res.error ? <><Crumb href="/users" label="Users" /><ErrorBox error={res.error} retry={res.reload} /></> : <Loading />
+  if (!res.data) return res.error ? <><Crumb href="/users" label={t('Users')} /><ErrorBox error={res.error} retry={res.reload} /></> : <Loading />
   const sub = res.data.user
   const used = sub.used
 
@@ -116,109 +119,118 @@ export function UserPage(props: { id: number }) {
   }
   const pause = async () => {
     const ok = await ask({
-      title: `Pause ${sub.name}?`,
+      title: t('Pause {name}?', { name: sub.name }),
       body: (
         <p style="margin-top:0">
-          Every device using this user's link is disconnected now and cannot connect until you resume it. The link keeps working but shows that it is paused.
+          {t("Every device using this user's link is disconnected now and cannot connect until you resume it. The link keeps working but shows that it is paused.")}
         </p>
       ),
-      confirm: 'Pause now',
+      confirm: t('Pause now'),
       danger: true,
     })
-    if (ok) await act('pause', `${sub.name} paused`)
+    if (ok) await act('pause', t('{name} paused', { name: sub.name }))
   }
   const rotateLink = async () => {
     const ok = await ask({
-      title: 'Issue a new link?',
+      title: t('Issue a new link?'),
       body: (
         <p style="margin-top:0">
-          The current link stops working. Devices that already imported it stay connected, but they cannot refresh until they import the new link. Use this when a link was shared.
+          {t('The current link stops working. Devices that already imported it stay connected, but they cannot refresh until they import the new link. Use this when a link was shared.')}
         </p>
       ),
-      confirm: 'Issue new link',
+      confirm: t('Issue new link'),
       danger: true,
     })
-    if (ok) await act('rotate-link', 'New link issued')
+    if (ok) await act('rotate-link', t('New link issued'))
   }
   const resetKeys = async () => {
     const ok = await ask({
-      title: 'Reset the credentials?',
+      title: t('Reset the credentials?'),
       body: (
         <p style="margin-top:0">
-          Every device using this user's link is disconnected and must refresh the subscription to connect again. The link itself stays the same. Use this to kick out devices that copied the
-          configuration.
+          {t("Every device using this user's link is disconnected and must refresh the subscription to connect again. The link itself stays the same. Use this to kick out devices that copied the configuration.")}
         </p>
       ),
-      confirm: 'Reset credentials',
+      confirm: t('Reset credentials'),
       danger: true,
     })
-    if (ok) await act('reset-keys', 'Credentials reset - devices must refresh')
+    if (ok) await act('reset-keys', t('Credentials reset - devices must refresh'))
   }
   const resetUsage = async () => {
-    const back = sub.status === 'out_of_data' ? ` ${sub.name} can connect again at once.` : ''
-    if (await ask({ title: 'Reset this cycle’s usage to zero?', body: <p style="margin-top:0">Total history stays.{back}</p>, confirm: 'Reset usage' })) await act('reset-usage', 'Usage reset')
+    if (
+      await ask({
+        title: t('Reset this cycle’s usage to zero?'),
+        body: (
+          <p style="margin-top:0">
+            {sub.status === 'out_of_data' ? t('Total history stays. {name} can connect again at once.', { name: sub.name }) : t('Total history stays.')}
+          </p>
+        ),
+        confirm: t('Reset usage'),
+      })
+    )
+      await act('reset-usage', t('Usage reset'))
   }
   const remove = async () => {
     const ok = await ask({
-      title: `Delete ${sub.name}?`,
-      body: <p style="margin-top:0">Every device using the link is disconnected for good, the link stops working and the user can no longer sign in.</p>,
-      confirm: 'Delete user',
+      title: t('Delete {name}?', { name: sub.name }),
+      body: <p style="margin-top:0">{t('Every device using the link is disconnected for good, the link stops working and the user can no longer sign in.')}</p>,
+      confirm: t('Delete user'),
       danger: true,
       typed: sub.name,
     })
-    if (ok && (await run(() => del(`/api/users/${sub.id}`), `${sub.name} deleted`))) navigate('/users')
+    if (ok && (await run(() => del(`/api/users/${sub.id}`), t('{name} deleted', { name: sub.name })))) navigate('/users')
   }
 
   return (
     <>
       <PageHead
-        crumb={<Crumb href="/users" label="Users" />}
+        crumb={<Crumb href="/users" label={t('Users')} />}
         title={sub.name}
         sub={
           <span class="row wrap" style="gap:12px">
             <UserStatus user={sub} />
-            <span>created {date(sub.created_at)}</span>
+            <span>{t('created {date}', { date: date(sub.created_at) })}</span>
             {sub.can_sign_in && <span class="mono">{sub.username}</span>}
           </span>
         }
         actions={
           <>
             {sub.paused ? (
-              <button class="btn primary" onClick={() => act('resume', `${sub.name} resumed`)}>
+              <button class="btn primary" onClick={() => act('resume', t('{name} resumed', { name: sub.name }))}>
                 <Icon name="play" size="sm" />
-                Resume
+                {t('Resume')}
               </button>
             ) : (
               <button class="btn" onClick={pause}>
                 <Icon name="pause" size="sm" />
-                Pause
+                {t('Pause')}
               </button>
             )}
             <button class="btn" onClick={() => setEditing(true)}>
               <Icon name="edit" size="sm" />
-              Edit
+              {t('Edit')}
             </button>
-            <Menu label="More actions">
+            <Menu label={t('More actions')}>
               <button onClick={rotateLink}>
                 <Icon name="link" size="sm" />
-                Issue a new link…
+                {t('Issue a new link…')}
               </button>
               <button onClick={resetKeys}>
                 <Icon name="key" size="sm" />
-                Reset credentials…
+                {t('Reset credentials…')}
               </button>
               <button onClick={resetUsage}>
                 <Icon name="refresh" size="sm" />
-                Reset usage…
+                {t('Reset usage…')}
               </button>
               <button onClick={() => setApplying(true)}>
                 <Icon name="clock" size="sm" />
-                New period on a plan…
+                {t('New period on a plan…')}
               </button>
               <div class="sep" />
               <button onClick={remove}>
                 <Icon name="trash" size="sm" />
-                Delete…
+                {t('Delete…')}
               </button>
             </Menu>
           </>
@@ -228,7 +240,16 @@ export function UserPage(props: { id: number }) {
         <div class="callout warn">
           <Icon name="pause" size="sm" />
           <div>
-            Paused <Ago ts={sub.paused_at} />. Devices cannot connect until you resume it.
+            {(() => {
+              const [p1, p2] = t('Paused {ago}. Devices cannot connect until you resume it.').split('{ago}')
+              return (
+                <>
+                  {p1}
+                  <Ago ts={sub.paused_at} />
+                  {p2}
+                </>
+              )
+            })()}
           </div>
         </div>
       )}
@@ -236,22 +257,56 @@ export function UserPage(props: { id: number }) {
         <div class="callout crit">
           <Icon name="ban" size="sm" />
           <div class="grow">
-            Out of data: {sub.name} used all of their {size(sub.quota)}. No server lets them in until{' '}
-            {sub.next_reset > 0 ? <b>{date(sub.next_reset)}, when their data starts over</b> : <b>you give them more data</b>} - or at once when you raise their quota or reset their usage. Their link keeps
-            working and tells them why.{' '}
-            {sub.grace_until ? (
-              <>
-                What they have open may go on until <b>{dateTime(sub.grace_until)}</b> or {bytes(sub.grace_left || 0)} more, whichever comes first (loose mode) - then it is cut.
-              </>
-            ) : (
-              'Everything they had open was cut.'
-            )}
+            {sub.next_reset > 0
+              ? (() => {
+                  const [o1, o2] = t('Out of data: {name} used all of their {quota}. No server lets them in until {reset} - or at once when you raise their quota or reset their usage. Their link keeps working and tells them why.', {
+                    name: sub.name,
+                    quota: size(sub.quota),
+                    reset: '__RESET__',
+                  }).split('__RESET__')
+                  return (
+                    <>
+                      {o1}
+                      <b>{t('{date}, when their data starts over', { date: date(sub.next_reset) })}</b>
+                      {o2}
+                    </>
+                  )
+                })()
+              : (() => {
+                  const [o1, o2] = t('Out of data: {name} used all of their {quota}. No server lets them in until {more} - or at once when you raise their quota or reset their usage. Their link keeps working and tells them why.', {
+                    name: sub.name,
+                    quota: size(sub.quota),
+                    more: '__MORE__',
+                  }).split('__MORE__')
+                  return (
+                    <>
+                      {o1}
+                      <b>{t('you give them more data')}</b>
+                      {o2}
+                    </>
+                  )
+                })()}{' '}
+            {sub.grace_until
+              ? (() => {
+                  const [g1, g2] = t('What they have open may go on until {dt} or {left} more, whichever comes first (loose mode) - then it is cut.', {
+                    dt: '__DT__',
+                    left: bytes(sub.grace_left || 0),
+                  }).split('__DT__')
+                  return (
+                    <>
+                      {g1}
+                      <b>{dateTime(sub.grace_until)}</b>
+                      {g2}
+                    </>
+                  )
+                })()
+              : t('Everything they had open was cut.')}
           </div>
           <button class="btn sm" onClick={() => setEditing(true)}>
-            Raise quota
+            {t('Raise quota')}
           </button>
           <button class="btn sm" onClick={resetUsage}>
-            Reset usage…
+            {t('Reset usage…')}
           </button>
         </div>
       )}
@@ -260,9 +315,24 @@ export function UserPage(props: { id: number }) {
         <div class="callout warn">
           <Icon name="ban" size="sm" />
           <div>
-            {plural(sub.turned_away.length, 'device')} over the limit of{' '}
-            {sub.self_ip_limit && (!(sub.device_mode === 'refuse' && sub.ip_limit > 0) || sub.self_ip_limit < sub.ip_limit) ? `${sub.self_ip_limit} (the user’s own choice)` : sub.ip_limit} turned away now: <span class="mono">{sub.turned_away.join(', ')}</span>. They get in once one of the others has been
-            offline for two minutes.
+            {(() => {
+              const limitVal =
+                sub.self_ip_limit && (!(sub.device_mode === 'refuse' && sub.ip_limit > 0) || sub.self_ip_limit < sub.ip_limit)
+                  ? t('{n} (the user’s own choice)', { n: sub.self_ip_limit })
+                  : String(sub.ip_limit)
+              const [d1, d2] = t('{devices} over the limit of {limit} turned away now: {ips}. They get in once one of the others has been offline for two minutes.', {
+                devices: tCount(sub.turned_away!.length, '{n} device', '{n} devices'),
+                limit: limitVal,
+                ips: '__IPS__',
+              }).split('__IPS__')
+              return (
+                <>
+                  {d1}
+                  <span class="mono">{sub.turned_away!.join(', ')}</span>
+                  {d2}
+                </>
+              )
+            })()}
           </div>
         </div>
       )}
@@ -271,11 +341,15 @@ export function UserPage(props: { id: number }) {
         <div class="kpi">
           <div class="v">{bytes(used)}</div>
           <div class="l">
-            this cycle{sub.quota > 0 ? ` of ${size(sub.quota)}` : ' · no quota'}
-            {sub.count_mode && sub.count_mode !== 'both' ? ` · ${countName(sub.count_mode).toLowerCase()}` : ''}
-            {sub.next_reset > 0 ? ` · resets ${date(sub.next_reset)}` : ''}
+            {[
+              sub.quota > 0 ? t('this cycle of {size}', { size: size(sub.quota) }) : t('this cycle · no quota'),
+              sub.count_mode && sub.count_mode !== 'both' ? countName(sub.count_mode).toLowerCase() : '',
+              sub.next_reset > 0 ? t('resets {date}', { date: date(sub.next_reset) }) : '',
+            ]
+              .filter(Boolean)
+              .join(' · ')}
           </div>
-          {sub.quota > 0 && <Meter pct={pct(used, sub.quota)} label="Quota used" />}
+          {sub.quota > 0 && <Meter pct={pct(used, sub.quota)} label={t('Quota used')} />}
         </div>
         <div class="kpi">
           <div class={'v' + (sub.ip_limit > 0 && sub.online_ips > sub.ip_limit ? ' crit-ink' : '')}>
@@ -283,26 +357,35 @@ export function UserPage(props: { id: number }) {
             {sub.ip_limit > 0 && <span class="unit">/ {sub.ip_limit}</span>}
           </div>
           <div class="l">
-            IPs online now{sub.ip_limit > 0 && sub.device_mode === 'refuse' ? ' · extra devices turned away' : ''}
-            {sub.self_ip_limit ? ` · their own limit: ${sub.self_ip_limit}` : ''}
-            {sub.speed_limit > 0 ? ` · ${sub.speed_limit >= 1000 && sub.speed_limit % 1000 === 0 ? sub.speed_limit / 1000 + ' Gbps' : sub.speed_limit + ' Mbps'} max` : ''}
+            {[
+              t('IPs online now'),
+              sub.ip_limit > 0 && sub.device_mode === 'refuse' ? t('extra devices turned away') : '',
+              sub.self_ip_limit ? t('their own limit: {n}', { n: sub.self_ip_limit }) : '',
+              sub.speed_limit > 0
+                ? t('{speed} max', {
+                    speed: sub.speed_limit >= 1000 && sub.speed_limit % 1000 === 0 ? `${sub.speed_limit / 1000} Gbps` : `${sub.speed_limit} Mbps`,
+                  })
+                : '',
+            ]
+              .filter(Boolean)
+              .join(' · ')}
           </div>
-          <div class="s">{plural(sub.ips_24h, 'different IP')} in 24 h</div>
+          <div class="s">{t('{ips} in 24 h', { ips: tCount(sub.ips_24h, '{n} different IP', '{n} different IPs') })}</div>
         </div>
         <div class="kpi">
           <div class="v">{sub.expires_at ? date(sub.expires_at) : '—'}</div>
-          <div class="l">{sub.expires_at ? 'valid until' : 'no end date'}</div>
+          <div class="l">{sub.expires_at ? t('valid until') : t('no end date')}</div>
           <div class="s">
-            total {bytes(sub.total_up + sub.total_down)} since {date(sub.created_at)}
+            {t('total {total} since {date}', { total: bytes(sub.total_up + sub.total_down), date: date(sub.created_at) })}
           </div>
         </div>
         <div class="kpi">
           <div class="v">
             <Ago ts={sub.last_fetch_at} />
           </div>
-          <div class="l">last refreshed by an app</div>
+          <div class="l">{t('last refreshed by an app')}</div>
           <div class="s ellipsis" title={sub.last_fetch_ua}>
-            {sub.last_fetch_ip ? `${sub.last_fetch_ip} · ${uaShort(sub.last_fetch_ua)}` : 'never imported yet'}
+            {sub.last_fetch_ip ? `${sub.last_fetch_ip} · ${uaShort(sub.last_fetch_ua)}` : t('never imported yet')}
           </div>
         </div>
       </div>
@@ -314,18 +397,18 @@ export function UserPage(props: { id: number }) {
       <section class="panel">
         <div class="ph">
           <span class="pn">02</span>
-          <h2 class="h">Link</h2>
-          <span class="pm">one link - every app picks its own format</span>
+          <h2 class="h">{t('Link')}</h2>
+          <span class="pm">{t('one link - every app picks its own format')}</span>
         </div>
         <div class="share">
           <QR text={sub.link} />
           <div class="grow">
-            <Code text={sub.link} label="Copy link" />
+            <Code text={sub.link} label={t('Copy link')} />
             <div class="row wrap" style="margin:10px 0 16px">
-              <CopyButton text={sub.link} label="Copy link" asButton small />
+              <CopyButton text={sub.link} label={t('Copy link')} asButton small />
               <a class="btn sm" href={sub.link + '?client=html'} target="_blank" rel="noopener noreferrer">
                 <Icon name="external" size="sm" />
-                Open the user page
+                {t('Open the user page')}
               </a>
             </div>
             <div class="apps">
@@ -333,7 +416,7 @@ export function UserPage(props: { id: number }) {
                 c.import ? (
                   <a class="app" href={c.import}>
                     <b>{c.name}</b>
-                    <span>{c.platform} · open to import</span>
+                    <span>{t('{platform} · open to import', { platform: c.platform })}</span>
                   </a>
                 ) : (
                   <AppCopy client={c} />
@@ -348,16 +431,16 @@ export function UserPage(props: { id: number }) {
 
       <Tabs<Tab>
         value={tab}
-        onChange={(t) => setQuery('tab', t === 'online' ? null : t)}
+        onChange={(nextTab) => setQuery('tab', nextTab === 'online' ? null : nextTab)}
         tabs={[
-          ['online', 'Online now', sub.online_ips || 0], // devices, one per address - as the KPI and the IP limit count
-          ['ips', 'IP history'],
-          ['dests', 'Destinations'],
-          ['traffic', 'Traffic'],
-          ['endpoints', 'Endpoints', res.data.endpoints.length],
-          ['forwarding', 'Port forwarding'],
-          ['activity', 'Activity'],
-          ['preview', 'Config preview'],
+          ['online', t('Online now'), sub.online_ips || 0], // devices, one per address - as the KPI and the IP limit count
+          ['ips', t('IP history')],
+          ['dests', t('Destinations')],
+          ['traffic', t('Traffic')],
+          ['endpoints', t('Endpoints'), res.data.endpoints.length],
+          ['forwarding', t('Port forwarding')],
+          ['activity', t('Activity')],
+          ['preview', t('Config preview')],
         ]}
       />
       {tab === 'online' && <OnlineTab sub={sub} />}
@@ -396,7 +479,7 @@ export function UserPage(props: { id: number }) {
 }
 
 function uaShort(ua: string): string {
-  if (!ua) return 'unknown app'
+  if (!ua) return t('unknown app')
   const first = ua.split(/[\s;(]/)[0]
   return first.length > 40 ? first.slice(0, 40) + '…' : first
 }
@@ -406,11 +489,11 @@ function AppCopy(props: { client: Client }) {
     <button
       class="app"
       onClick={async () => {
-        if (await copyText(props.client.link)) toast(`Link for ${props.client.name} copied`)
+        if (await copyText(props.client.link)) toast(t('Link for {name} copied', { name: props.client.name }))
       }}
     >
       <b>{props.client.name}</b>
-      <span>{props.client.platform} · copy link</span>
+      <span>{t('{platform} · copy link', { platform: props.client.platform })}</span>
     </button>
   )
 }
@@ -418,17 +501,32 @@ function AppCopy(props: { client: Client }) {
 function OnlineTab(props: { sub: User }) {
   const [block, setBlock] = useState<string | null>(null)
   const list = props.sub.online || []
-  if (list.length === 0) return <Empty title="Not connected right now">{props.sub.last_online_at ? <>Last seen online <Ago ts={props.sub.last_online_at} />.</> : 'Never connected yet.'}</Empty>
+  if (list.length === 0) {
+    const [o1, o2] = t('Last seen online {ago}.').split('{ago}')
+    return (
+      <Empty title={t('Not connected right now')}>
+        {props.sub.last_online_at ? (
+          <>
+            {o1}
+            <Ago ts={props.sub.last_online_at} />
+            {o2}
+          </>
+        ) : (
+          t('Never connected yet.')
+        )}
+      </Empty>
+    )
+  }
   return (
     <>
       <div class="table-wrap">
         <table class="t">
           <thead>
             <tr>
-              <th>IP</th>
-              <th>From</th>
-              <th>Server · protocol</th>
-              <th>Connected</th>
+              <th>{t('IP')}</th>
+              <th>{t('From')}</th>
+              <th>{t('Server · protocol')}</th>
+              <th>{t('Connected')}</th>
               <th />
             </tr>
           </thead>
@@ -448,7 +546,7 @@ function OnlineTab(props: { sub: User }) {
                 <td class="actions">
                   <button class="btn sm ghost" onClick={() => setBlock(o.ip)}>
                     <Icon name="ban" size="sm" />
-                    Block
+                    {t('Block')}
                   </button>
                 </td>
               </tr>
@@ -472,18 +570,18 @@ function SubIPs(props: { sub: User }) {
   return (
     <>
       <div class="row wrap" style="margin-bottom:12px">
-        <Seg value={days} onChange={setDays} options={[[1, '24 h'], [7, '7 days'], [30, '30 days'], [90, '90 days']]} label="Period" />
+        <Seg value={days} onChange={setDays} options={[[1, t('24 h')], [7, t('7 days')], [30, t('30 days')], [90, t('90 days')]]} label={t('Period')} />
         {ips.data && ips.data.length > 0 && (
           <span class="muted">
-            {plural(ips.data.length, 'IP')} · {plural(nets.size, 'network')} · {plural(countries.size, 'country', 'countries')}
-            {countries.size > 2 && <span class="warn-ink"> · used from several countries</span>}
+            {tCount(ips.data.length, '{n} IP', '{n} IPs')} · {tCount(nets.size, '{n} network', '{n} networks')} · {tCount(countries.size, '{n} country', '{n} countries')}
+            {countries.size > 2 && <span class="warn-ink"> · {t('used from several countries')}</span>}
           </span>
         )}
       </div>
       {!ips.data ? (
         ips.error ? <ErrorBox error={ips.error} retry={ips.reload} /> : <Loading />
       ) : ips.data.length === 0 ? (
-        <Empty title="No connections in this period" />
+        <Empty title={t('No connections in this period')} />
       ) : (
         <IPTable rows={ips.data} srvName={srvName} onBlock={setBlock} />
       )}
@@ -497,18 +595,18 @@ function SubDests(props: { sub: User }) {
   const [q, setQ] = useState('')
   const [debounced, setDebounced] = useState('')
   useEffect(() => {
-    const t = window.setTimeout(() => setDebounced(q.trim()), 300)
-    return () => window.clearTimeout(t)
+    const timer = window.setTimeout(() => setDebounced(q.trim()), 300)
+    return () => window.clearTimeout(timer)
   }, [q])
   const d = useAsync(() => get<DestRow[]>(`/api/users/${props.sub.id}/dests?days=${days}&q=${encodeURIComponent(debounced)}`), [days, debounced])
   return (
     <>
       <div class="row wrap" style="margin-bottom:12px">
-        <Seg value={days} onChange={setDays} options={[[1, 'Today'], [7, '7 days'], [30, '30 days']]} label="Period" />
+        <Seg value={days} onChange={setDays} options={[[1, t('Today')], [7, t('7 days')], [30, t('30 days')]]} label={t('Period')} />
         <span class="grow" />
-        <Search value={q} onInput={setQ} placeholder="Domain or IP" />
+        <Search value={q} onInput={setQ} placeholder={t('Domain or IP')} />
       </div>
-      {!d.data ? d.error ? <ErrorBox error={d.error} retry={d.reload} /> : <Loading /> : d.data.length === 0 ? <Empty title="No destinations recorded" /> : <DestTable rows={d.data} />}
+      {!d.data ? d.error ? <ErrorBox error={d.error} retry={d.reload} /> : <Loading /> : d.data.length === 0 ? <Empty title={t('No destinations recorded')} /> : <DestTable rows={d.data} />}
     </>
   )
 }
@@ -527,23 +625,28 @@ function NodeLimits(props: { limits: NodeLimit[]; stop: boolean; next: number })
   return (
     <section class="panel" style="margin-top:6px">
       <div class="ph">
-        <h2 class="h">Limits per protocol</h2>
-        <span class="pm">{props.stop ? 'a protocol used up stops serving them until the cycle starts over' : 'used up: an alert only'}</span>
+        <h2 class="h">{t('Limits per protocol')}</h2>
+        <span class="pm">{props.stop ? t('a protocol used up stops serving them until the cycle starts over') : t('used up: an alert only')}</span>
       </div>
       <div class="nl-list">
-        {props.limits.map((l) => (
-          <div class={'nl-row' + (l.used >= l.quota ? ' out' : '')}>
-            <div class="nl-name">
-              <b class="ellipsis">{l.protocol}</b>
-              <span class="faint ellipsis">{l.server}{l.removed ? ' · removed' : ''}</span>
+        {props.limits.map((l) => {
+          const [l1, l2] = t('{left} left of {quota}', { left: '__LEFT__', quota: size(l.quota) }).split('__LEFT__')
+          return (
+            <div class={'nl-row' + (l.used >= l.quota ? ' out' : '')}>
+              <div class="nl-name">
+                <b class="ellipsis">{l.protocol}</b>
+                <span class="faint ellipsis">{l.server}{l.removed ? ` · ${t('removed')}` : ''}</span>
+              </div>
+              <Meter pct={pct(l.used, l.quota)} label={t('{server} · {protocol} used', { server: l.server, protocol: l.protocol })} />
+              <div class="nl-left">
+                {l1}
+                <b>{bytes(l.left)}</b>
+                {l2}
+                {l.stopped ? <span class="badge crit" style="margin-left:8px">{props.next ? t('stopped until {date}', { date: date(props.next) }) : t('stopped')}</span> : null}
+              </div>
             </div>
-            <Meter pct={pct(l.used, l.quota)} label={`${l.server} · ${l.protocol} used`} />
-            <div class="nl-left">
-              <b>{bytes(l.left)}</b> left of {size(l.quota)}
-              {l.stopped ? <span class="badge crit" style="margin-left:8px">stopped{props.next ? ' until ' + date(props.next) : ''}</span> : null}
-            </div>
-          </div>
-        ))}
+          )
+        })}
       </div>
     </section>
   )
@@ -566,7 +669,7 @@ function SubTraffic(props: { sub: User }) {
       /* a convenience only */
     }
   }
-  const t = useAsync(
+  const tr = useAsync(
     () =>
       get<{
         days: DayTraffic[]
@@ -575,20 +678,20 @@ function SubTraffic(props: { sub: User }) {
       }>(`/api/users/${props.sub.id}/traffic?days=${days}`),
     [days],
   )
-  if (!t.data) return t.error ? <ErrorBox error={t.error} retry={t.reload} /> : <Loading />
-  const data = t.data
+  if (!tr.data) return tr.error ? <ErrorBox error={tr.error} retry={tr.reload} /> : <Loading />
+  const data = tr.data
   const total = data.days.reduce((a, d) => a + d.up + d.down, 0)
   const nodes = data.nodes || []
   const servers = data.servers || []
   const series =
     split === 'direction'
       ? [
-          { key: 'down', label: 'Download', values: data.days.map((d) => d.down), color: 'var(--c1)' },
-          { key: 'up', label: 'Upload', values: data.days.map((d) => d.up), color: 'var(--c3)' },
+          { key: 'down', label: t('Download'), values: data.days.map((d) => d.down), color: 'var(--c1)' },
+          { key: 'up', label: t('Upload'), values: data.days.map((d) => d.up), color: 'var(--c3)' },
         ]
       : split === 'server'
-        ? topSeries(servers.map((x) => ({ key: 's' + x.server_id, label: x.name, values: x.daily || [] })), 8, 'Other servers')
-        : topSeries(nodes.map((x) => ({ key: 'n' + x.node_id, label: x.name, values: x.daily || [] })), 8, 'Other protocols')
+        ? topSeries(servers.map((x) => ({ key: 's' + x.server_id, label: x.name, values: x.daily || [] })), 8, t('Other servers'))
+        : topSeries(nodes.map((x) => ({ key: 'n' + x.node_id, label: x.name, values: x.daily || [] })), 8, t('Other protocols'))
   const colorOf = (key: string) => series.find((x) => x.key === key)?.color
   const table = (rows: (TrafficTotals & { key: string; href?: string })[], head: string) => (
     <div class="table-wrap" style="margin-top:18px">
@@ -596,9 +699,9 @@ function SubTraffic(props: { sub: User }) {
         <thead>
           <tr>
             <th>{head}</th>
-            <th class="right">Download</th>
-            <th class="right">Upload</th>
-            <th class="right">Share</th>
+            <th class="right">{t('Download')}</th>
+            <th class="right">{t('Upload')}</th>
+            <th class="right">{t('Share')}</th>
           </tr>
         </thead>
         <tbody>
@@ -624,42 +727,46 @@ function SubTraffic(props: { sub: User }) {
   return (
     <>
       <div class="row wrap" style="margin-bottom:12px;gap:10px">
-        <Seg value={days} onChange={setDays} options={[[7, '7 days'], [30, '30 days'], [90, '90 days']]} label="Period" />
+        <Seg value={days} onChange={setDays} options={[[7, t('7 days')], [30, t('30 days')], [90, t('90 days')]]} label={t('Period')} />
         <Seg
           value={split}
           onChange={chooseSplit}
-          label="Split by"
+          label={t('Split by')}
           options={[
-            ['protocol', 'By protocol'],
-            ['server', 'By server'],
-            ['direction', 'Download / upload'],
+            ['protocol', t('By protocol')],
+            ['server', t('By server')],
+            ['direction', t('Download / upload')],
           ]}
         />
-        <span class="muted">{bytes(total)} in this period</span>
+        <span class="muted">{t('{bytes} in this period', { bytes: bytes(total) })}</span>
       </div>
-      <StackChart days={data.days.map((d) => d.day)} series={series} height={180} label={`${props.sub.name}'s traffic per day`} />
+      <StackChart days={data.days.map((d) => d.day)} series={series} height={180} label={t("{name}'s traffic per day", { name: props.sub.name })} />
       {split !== 'protocol' && servers.length > 0 &&
         table(
           servers.map((x) => ({ ...x, key: 's' + x.server_id, href: x.server_id > 0 ? `/servers/${x.server_id}` : undefined })),
-          'Server',
+          t('Server'),
         )}
-      {split !== 'server' && nodes.length > 0 && table(nodes.map((x) => ({ ...x, key: 'n' + x.node_id })), 'Server · protocol')}
+      {split !== 'server' && nodes.length > 0 && table(nodes.map((x) => ({ ...x, key: 'n' + x.node_id })), t('Server · protocol'))}
     </>
   )
 }
 
 function Endpoints(props: { sub: User; endpoints: (Endpoint & { node_id?: number })[] }) {
   const [show, setShow] = useState<(Endpoint & { node_id?: number }) | null>(null)
-  if (props.endpoints.length === 0)
+  if (props.endpoints.length === 0) {
+    const [e1, e2] = t("This user's link covers no server with a protocol yet. Add protocols to a server, or include more servers in {edit}.").split('{edit}')
     return (
-      <Empty title="No endpoints">
-        This user's link covers no server with a protocol yet. Add protocols to a server, or include more servers in <b>Edit</b>.
+      <Empty title={t('No endpoints')}>
+        {e1}
+        <b>{t('Edit')}</b>
+        {e2}
       </Empty>
     )
+  }
   return (
     <>
       <p class="muted" style="margin-top:0">
-        What the link contains. Most people only need the link above; single entries are for apps without subscription support.
+        {t('What the link contains. Most people only need the link above; single entries are for apps without subscription support.')}
       </p>
       <div class="list">
         {props.endpoints.map((e) => (
@@ -671,14 +778,14 @@ function Endpoints(props: { sub: User; endpoints: (Endpoint & { node_id?: number
                 {e.host}:{e.port}
               </div>
             </span>
-            {e.uri && <CopyButton text={e.uri} label="Copy share link" small />}
-            {e.wg_config && <CopyButton text={e.wg_config} label="Copy WireGuard config" small />}
+            {e.uri && <CopyButton text={e.uri} label={t('Copy share link')} small />}
+            {e.wg_config && <CopyButton text={e.wg_config} label={t('Copy WireGuard config')} small />}
             {e.wg_config && e.node_id && (
-              <a class="icon-btn sm" href={`${props.sub.link}/wg/${e.node_id}.conf`} download aria-label="Download WireGuard config">
+              <a class="icon-btn sm" href={`${props.sub.link}/wg/${e.node_id}.conf`} download aria-label={t('Download WireGuard config')}>
                 <Icon name="download" size="sm" />
               </a>
             )}
-            <button class="icon-btn sm" aria-label="Show QR code" onClick={() => setShow(e)}>
+            <button class="icon-btn sm" aria-label={t('Show QR code')} onClick={() => setShow(e)}>
               <Icon name="qr" size="sm" />
             </button>
           </div>
@@ -689,7 +796,7 @@ function Endpoints(props: { sub: User; endpoints: (Endpoint & { node_id?: number
           <div style="display:grid;place-items:center;gap:12px;padding-bottom:12px">
             <QR text={show.wg_config || show.uri || ''} size={240} />
             <span class="muted" style="text-align:center">
-              {show.wg_config ? 'Scan with the WireGuard app: + → Create from QR code.' : 'Scan with any app that reads share links.'}
+              {show.wg_config ? t('Scan with the WireGuard app: + → Create from QR code.') : t('Scan with any app that reads share links.')}
             </span>
             <Code text={show.wg_config || show.uri || ''} pre={!!show.wg_config} />
           </div>
@@ -702,7 +809,7 @@ function Endpoints(props: { sub: User; endpoints: (Endpoint & { node_id?: number
 function SubEvents(props: { sub: User }) {
   const ev = useAsync(() => get<PanelEvent[]>(`/api/events?user=${props.sub.id}&limit=50`))
   if (!ev.data) return ev.error ? <ErrorBox error={ev.error} retry={ev.reload} /> : <Loading />
-  return ev.data.length ? <EventList events={ev.data} /> : <Empty title="No activity yet" />
+  return ev.data.length ? <EventList events={ev.data} /> : <Empty title={t('No activity yet')} />
 }
 
 const formats: [string, string][] = [
@@ -724,12 +831,12 @@ function Preview(props: { sub: User }) {
   return (
     <>
       <div class="row wrap" style="margin-bottom:12px">
-        <select class="input" style="width:auto" value={client} onChange={(e) => setClient(e.currentTarget.value)} aria-label="App">
+        <select class="input" style="width:auto" value={client} onChange={(e) => setClient(e.currentTarget.value)} aria-label={t('App')}>
           {formats.map(([v, l]) => (
-            <option value={v}>{l}</option>
+            <option value={v}>{v === 'uri' ? t(l) : l}</option>
           ))}
         </select>
-        <span class="muted">Exactly what this app receives.</span>
+        <span class="muted">{t('Exactly what this app receives.')}</span>
       </div>
       {!p.data ? (
         p.error ? <ErrorBox error={p.error} retry={p.reload} /> : <Loading />
@@ -738,7 +845,7 @@ function Preview(props: { sub: User }) {
           {(p.data.skipped || []).length > 0 && (
             <div class="callout">
               <Icon name="info" size="sm" />
-              <div>Left out because this app does not support them: {(p.data.skipped || []).join(', ')}.</div>
+              <div>{t('Left out because this app does not support them: {list}.', { list: (p.data.skipped || []).join(', ') })}</div>
             </div>
           )}
           <Code text={p.data.content} pre />
@@ -757,9 +864,9 @@ function SignIn(props: { user: User; onChanged: () => void; onPassword: (u: User
     if (
       confirmFirst &&
       !(await ask({
-        title: `New password for ${u.name}?`,
-        body: <p style="margin-top:0">A new password is generated and shown once. The old one stops working and {u.name} is signed out everywhere.</p>,
-        confirm: 'Generate password',
+        title: t('New password for {name}?', { name: u.name }),
+        body: <p style="margin-top:0">{t('A new password is generated and shown once. The old one stops working and {name} is signed out everywhere.', { name: u.name })}</p>,
+        confirm: t('Generate password'),
       }))
     )
       return
@@ -774,55 +881,55 @@ function SignIn(props: { user: User; onChanged: () => void; onPassword: (u: User
     }
   }
   const remove = async () => {
-    if (!(await ask({ title: 'Remove the sign-in?', body: <p style="margin-top:0">{u.name} can no longer sign in. Their link keeps working.</p>, confirm: 'Remove sign-in', danger: true }))) return
-    if (await run(() => patch(`/api/users/${u.id}`, { username: '' }), 'Sign-in removed')) props.onChanged()
+    if (!(await ask({ title: t('Remove the sign-in?'), body: <p style="margin-top:0">{t('{name} can no longer sign in. Their link keeps working.', { name: u.name })}</p>, confirm: t('Remove sign-in'), danger: true }))) return
+    if (await run(() => patch(`/api/users/${u.id}`, { username: '' }), t('Sign-in removed'))) props.onChanged()
   }
   return (
     <section class="panel">
       <div class="ph">
         <span class="pn">03</span>
-        <h2 class="h">Their own page</h2>
-        <span class="pm">usage per server, devices and the link</span>
+        <h2 class="h">{t('Their own page')}</h2>
+        <span class="pm">{t('usage per server, devices and the link')}</span>
       </div>
       {u.can_sign_in ? (
         <div class="row wrap" style="gap:14px">
           <dl class="kv grow" style="margin:0">
-            <dt>Signs in at</dt>
+            <dt>{t('Signs in at')}</dt>
             <dd class="mono">{userURL()}</dd>
-            <dt>Username</dt>
+            <dt>{t('Username')}</dt>
             <dd class="mono">{u.username}</dd>
-            <dt>Last sign-in</dt>
+            <dt>{t('Last sign-in')}</dt>
             <dd>
               {u.last_login_at ? (
                 <>
-                  <Ago ts={u.last_login_at} /> <span class="faint">from {u.last_login_ip}</span>
+                  <Ago ts={u.last_login_at} /> <span class="faint">{t('from {ip}', { ip: u.last_login_ip })}</span>
                 </>
               ) : (
-                'never'
+                t('never')
               )}
             </dd>
           </dl>
           <div class="row wrap" style="gap:8px">
             <button class="btn" disabled={busy} onClick={() => generate(true)}>
               <Icon name="key" size="sm" />
-              New password
+              {t('New password')}
             </button>
-            <button class="btn ghost" onClick={() => run(() => post(`/api/users/${u.id}/sign-out`), `${u.name} signed out everywhere`)}>
-              Sign out everywhere
+            <button class="btn ghost" onClick={() => run(() => post(`/api/users/${u.id}/sign-out`), t('{name} signed out everywhere', { name: u.name }))}>
+              {t('Sign out everywhere')}
             </button>
             <button class="btn ghost" onClick={remove}>
-              Remove sign-in
+              {t('Remove sign-in')}
             </button>
           </div>
         </div>
       ) : (
         <div class="row wrap" style="gap:14px">
           <p class="muted grow" style="margin:0">
-            {u.name} has no sign-in. With one, they see their link, connected devices and usage per server on this site.
+            {t('{name} has no sign-in. With one, they see their link, connected devices and usage per server on this site.', { name: u.name })}
           </p>
           <button class="btn primary" disabled={busy} onClick={() => generate(false)}>
             <Icon name="key" size="sm" />
-            Give {u.name} a sign-in
+            {t('Give {name} a sign-in', { name: u.name })}
           </button>
         </div>
       )}

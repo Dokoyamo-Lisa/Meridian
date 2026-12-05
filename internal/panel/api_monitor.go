@@ -523,6 +523,12 @@ func (p *Panel) apiPutSettings(w http.ResponseWriter, r *http.Request, a *Accoun
 	if s.DefaultTone != "auto" && !slices.Contains(siteTones, s.DefaultTone) {
 		return errStatus(http.StatusBadRequest, "default_tone is "+strings.Join(siteTones, ", ")+" or auto (Ice, or Paper on a device set to light)")
 	}
+	if s.DefaultLang == "" {
+		s.DefaultLang = p.settings().DefaultLang
+	}
+	if s.DefaultLang != "auto" && !slices.Contains(siteLangs, s.DefaultLang) {
+		return errStatus(http.StatusBadRequest, "default_lang is "+strings.Join(siteLangs, ", ")+" or auto")
+	}
 	if s.LogoMark == "" {
 		s.LogoMark = p.settings().LogoMark
 	}
