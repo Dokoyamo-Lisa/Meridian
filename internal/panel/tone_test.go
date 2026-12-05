@@ -78,8 +78,8 @@ func TestDefaultTone(t *testing.T) {
 func TestDefaultLang(t *testing.T) {
 	h := newHarness(t)
 	h.p.cfg.WebFS = fstest.MapFS{
-		"index.html":        {Data: []byte(`<!doctype html><html lang="en"><head><script src="/boot.js"></script></head><body>PANEL</body></html>`)},
-		"status/index.html": {Data: []byte(`<!doctype html><html lang="en" data-theme="romance"><head><script src="/boot.js"></script></head><body>STATUS</body></html>`)},
+		"index.html":        {Data: []byte(`<!doctype html><html lang="en"><head><script src="/boot.js"></script><script type="module" src="/app.js"></script></head><body>PANEL</body></html>`)},
+		"status/index.html": {Data: []byte(`<!doctype html><html lang="en" data-theme="romance"><head><script src="/boot.js"></script><script type="module" src="/app.js"></script></head><body>STATUS</body></html>`)},
 	}
 	ts := httptest.NewServer(h.p.Handler())
 	t.Cleanup(ts.Close)

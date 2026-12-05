@@ -127,7 +127,7 @@ func (p *Panel) withLang(page *staticFile) *staticFile {
 	if bytes.Contains(page.body, []byte("<script")) {
 		before = "<script"
 	}
-	c := newStaticFile("index.html", injectBefore(page.body, before, meta))
+	c := newStaticFile("index.html", bytes.Replace(page.body, []byte(before), []byte(meta+before), 1))
 	if len(p.css.pages) > 16 {
 		p.css.pages = map[string]*staticFile{}
 	}
