@@ -317,6 +317,9 @@ func (p *Panel) decideRisk(ctx context.Context, v *riskView, decision, scope, wh
 	what := map[string]string{"expected": "marked as expected", "acknowledged": "acknowledged", "open": "opened again"}[decision]
 	p.event(v.AccountID, "info", "risk_decided", v.ServerID, 0, actor, fmt.Sprintf("%s %s %s: %s", who, what, where, v.Title),
 		map[string]any{"risk": v.ID, "decision": decision, "scope": scope})
+	_, err = p.db.Exec1(`INSERT INTO risk_events (server_id, risk_id, ts, kind, actor, detail) VALUES (?, ?, ?, 'decided', ?, ?)`,
+		v.ServerID, v.ID, t, who, what+" "+where) // the history (audit_health.go)
+	logErr("risk history", err)
 	return changed, nil
 }
 
@@ -351,7 +354,9 @@ func (p *Panel) ingestHealth(ctx context.Context, srv *Server, h *proto.Health) 
 	if h == nil || len(h.ID) > 64 {
 		return
 	}
+	dropped := 0
 	if len(h.Findings) > 500 {
+		dropped = len(h.Findings) - 500
 		h.Findings = h.Findings[:500]
 	}
 	if len(h.Active) > 5000 {
@@ -375,8 +380,18 @@ func (p *Panel) ingestHealth(ctx context.Context, srv *Server, h *proto.Health) 
 			!errors.Is(err, sql.ErrNoRows) {
 			return err
 		}
+		var lastScan int64
+		_ = tx.QueryRow(`SELECT scanned_at FROM server_health WHERE server_id = ?`, srv.ID).Scan(&lastScan)
+		before, err := activeRisks(tx, srv.ID)
+		if err != nil {
+			return err
+		}
 		if hid != h.ID {
 			seq = 0 // a new baseline numbers its findings from 1 again
+		}
+		// the history: a new baseline, scans that did not come, findings left out (audit_health.go)
+		if err := healthMeta(tx, srv, hid, h, lastScan, dropped, t); err != nil {
+			return err
 		}
 		top := seq
 		for _, f := range h.Findings {
@@ -413,7 +428,10 @@ func (p *Panel) ingestHealth(ctx context.Context, srv *Server, h *proto.Health) 
 			WHERE server_id = ?`, string(active), string(active), scanned, scanned, srv.ID); err != nil {
 			return err
 		}
-		_, err := tx.Exec(`INSERT INTO server_health (server_id, health_id, seq, baseline_at, scanned_at) VALUES (?, ?, ?, ?, ?)
+		if err := activeChanges(tx, srv.ID, before, scanned); err != nil { // held, stopped, resolved after a step
+			return err
+		}
+		_, err = tx.Exec(`INSERT INTO server_health (server_id, health_id, seq, baseline_at, scanned_at) VALUES (?, ?, ?, ?, ?)
 			ON CONFLICT(server_id) DO UPDATE SET health_id = excluded.health_id, seq = excluded.seq,
 			baseline_at = excluded.baseline_at, scanned_at = excluded.scanned_at`,
 			srv.ID, h.ID, top, max(h.BaselineAt, 0), scanned)
@@ -446,6 +464,9 @@ func (p *Panel) applyFinding(tx *sql.Tx, srv *Server, f proto.Finding) error {
 			return err
 		}
 		id, _ = res.LastInsertId()
+		if err := findingEvent(tx, srv.ID, id, f, status); err != nil { // the history (audit_health.go)
+			return err
+		}
 		if status == "open" {
 			return p.riskEvent(tx, srv, id, f)
 		}
@@ -464,6 +485,9 @@ func (p *Panel) applyFinding(tx *sql.Tx, srv *Server, f proto.Finding) error {
 	if _, err := tx.Exec(`UPDATE risks SET kind = ?, severity = ?, title = ?, detail = ?, last_seen = MAX(last_seen, ?), count = count + 1,
 		status = ?, decided_by = ?, decided_at = ?, fix = ? WHERE id = ?`,
 		f.Kind, f.Severity, f.Title, f.Detail, f.At, status, decidedBy, decidedAt, fixJSON(f.Fix), id); err != nil {
+		return err
+	}
+	if err := findingEvent(tx, srv.ID, id, f, status); err != nil { // the history (audit_health.go)
 		return err
 	}
 	if status == "open" && (was != "open" || now()-notified >= 3600 || sevRank(f.Severity) > sevRank(sev)) {

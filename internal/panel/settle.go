@@ -22,6 +22,7 @@ func (h *hub) takeRound() []int64 {
 	ids := make([]int64, 0, len(h.dirty))
 	for id := range h.dirty {
 		ids = append(ids, id)
+		h.taken[id] = h.marked[id]
 	}
 	h.dirty = map[int64]bool{}
 	h.busy = len(ids) > 0

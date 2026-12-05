@@ -36,11 +36,15 @@ type Config struct {
 }
 
 type Panel struct {
-	cfg  Config
-	db   *db.DB
-	hub  *hub
-	live *liveStore
-	geo  *geo.DB
+	cfg Config
+	db  *db.DB
+	hub *hub
+	// revSeen: the revision and mark each server's last compile recorded (audit_revs.go)
+	revSeen sync.Map
+	// shared: answers several viewers share for a moment (perf.go)
+	shared sharedCache
+	live   *liveStore
+	geo    *geo.DB
 
 	setMu sync.RWMutex
 	set   Settings

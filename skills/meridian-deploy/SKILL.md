@@ -268,7 +268,10 @@ for p in $(scripts/ports.sh ID); do ssh root@198.51.100.20 "ufw allow $p"; done
 # firewalld: ssh root@198.51.100.20 "firewall-cmd --permanent --add-port=$p && firewall-cmd --reload"
 ```
 
-Run `ports.sh` again after adding protocols or forwards later. Cloud firewalls/security groups:
+Run `ports.sh` again after adding protocols or forwards later. Users' port forwarding (1.6.1) makes
+rules at any time within an authorization's entry ports: open that whole range instead of single
+ports - `scripts/api.sh GET "/api/forward-grants?server_id=ID"` lists each authorization's
+`port_from`-`port_to` and `network` (both 0 = any port from 1024, picked from 20000 up). Cloud firewalls/security groups:
 **ask the human** to allow exactly the ports `ports.sh` prints (both TCP and UDP where listed).
 On NAT servers `ports.sh` prints the ports on the server itself (what its own firewall must let in);
 the provider's forwarding already decides what reaches it from outside.

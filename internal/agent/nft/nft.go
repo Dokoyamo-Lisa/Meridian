@@ -100,6 +100,8 @@ type Spec struct {
 	Users *UsersSpec
 	// Policy is the port policy (policy.go); nil = off
 	Policy *PolicySpec
+	// FwdGroups are the speed limits users' forwarding rules share (userfwd.go)
+	FwdGroups []proto.FwdGroup
 }
 
 // GeoSpec limits who may reach the services, by address list: Allow = only these networks,
@@ -181,6 +183,14 @@ type Engine struct {
 	speedWant  map[string][]string   // speed set -> the addresses it should hold
 	speedHave  map[string][]string   // ... and holds (nil: not known, filled again)
 	soloDelta  map[[2]int64][2]int64 // mieru/Snell user (node, sub) -> bytes up, down not yet collected
+	// users' forwarding rules (userfwd.go): the host's addresses, how each rule runs, and what each
+	// kernel forward's connections depend on - for the table rendered last, and the one applied
+	localList []netip.Addr
+	localAt   time.Time
+	nextState map[int64]proto.FwdState
+	nextSigs  map[int64]string
+	fwdState  map[int64]proto.FwdState
+	fwdSigs   map[int64]string
 }
 
 // Baseline is where each counter stood at the last read.
@@ -281,6 +291,10 @@ func (e *Engine) applyOnce(spec Spec) error {
 			e.applied, e.speed = "", nil
 			e.last, e.adopt = map[string][2]uint64{}, false // the next table counts from zero
 		}
+		e.fwdState = nil
+		if len(e.fwdSigs) > 0 {
+			e.cutStale(map[int64]string{}) // the forwards' connections end with them
+		}
 		return nil
 	}
 	if !Available() {
@@ -288,6 +302,7 @@ func (e *Engine) applyOnce(spec Spec) error {
 	}
 	text := e.render(spec)
 	if text == e.applied && tableExists() {
+		e.fwdState = e.nextState
 		return e.syncSpeed()
 	}
 	if needsForwarding(spec) {
@@ -300,6 +315,8 @@ func (e *Engine) applyOnce(spec Spec) error {
 	}
 	e.applied = text
 	e.last, e.adopt = map[string][2]uint64{}, false // a new table counts from zero
+	e.fwdState = e.nextState
+	e.cutStale(e.nextSigs) // connections of forwards gone or now leading elsewhere end (userfwd.go)
 	ensureForwardAccept(spec)
 	// a new table starts with empty speed sets: the devices known now go back in
 	e.speed, e.speedHave = spec.Speed, nil
@@ -478,6 +495,7 @@ func (e *Engine) render(spec Spec) string {
 	}
 	speed := speedOK(spec.Speed)
 	renderSpeed(w, speed, spec.XrayTCP, spec.XrayUDP)
+	renderUserFwdObjects(w, spec) // users' forwarding rules: shared limits, who may connect (userfwd.go)
 	if spec.Geo != nil {
 		v4, v6, ex4, ex6 := spec.Geo.clean()
 		w("  set geo4 { type ipv4_addr; flags interval; auto-merge;%s }", bigElems(v4))
@@ -523,6 +541,7 @@ func (e *Engine) render(spec Spec) string {
 	w("    ip saddr @block4 udp dport @svc_udp counter drop")
 	w("    ip6 saddr @block6 tcp dport @svc_tcp counter drop")
 	w("    ip6 saddr @block6 udp dport @svc_udp counter drop")
+	userFwdGuard(w, spec) // users' rules take only the addresses they chose (userfwd.go)
 	if spec.Geo != nil {
 		w("    tcp dport @svc_tcp jump geo_in")
 		w("    udp dport @svc_udp jump geo_in")
@@ -557,11 +576,12 @@ func (e *Engine) render(spec Spec) string {
 
 	w("  chain prerouting {")
 	w("    type nat hook prerouting priority dstnat; policy accept;")
+	e.nextState, e.nextSigs = map[int64]proto.FwdState{}, map[int64]string{}
 	for _, f := range spec.Forwards {
 		if f.Engine == "realm" {
 			continue
 		}
-		host, ps, err := net.SplitHostPort(f.Target)
+		_, ps, err := net.SplitHostPort(f.Target)
 		if err != nil {
 			continue
 		}
@@ -571,7 +591,16 @@ func (e *Engine) render(spec Spec) string {
 		}
 		port := strconv.Itoa(pn)
 		mark := fmt.Sprintf("0x%08x", markBase+uint32(f.ID&0xffff))
-		for _, ip := range e.resolve(host) {
+		addrs, why := e.fwdAddrs(f) // a user's rule: only where it may lead (userfwd.go)
+		e.nextSigs[f.ID] = fwdSig(f, addrs)
+		if f.Group > 0 {
+			st := proto.FwdState{ID: f.ID, Error: why}
+			for _, a := range addrs {
+				st.Addrs = append(st.Addrs, a.String())
+			}
+			e.nextState[f.ID] = st
+		}
+		for _, ip := range addrs {
 			fam, l3 := "ipv4", "ip"
 			to := ip.String() + ":" + port
 			if ip.Is6() {
@@ -620,10 +649,15 @@ func (e *Engine) render(spec Spec) string {
 
 	w("  chain forward {")
 	w("    type filter hook forward priority filter - 5; policy accept;")
+	limited := map[int64]bool{}
+	for _, g := range fwdGroupsOK(spec.FwdGroups) {
+		limited[g.ID] = true
+	}
 	for _, f := range spec.Forwards {
 		if f.Engine == "realm" {
 			continue
 		}
+		userFwdLimits(w, f, limited) // a user's rules share their authorization's speed (userfwd.go)
 		mark := markBase + uint32(f.ID&0xffff)
 		w("    ct mark 0x%08x ct direction original counter comment %q", mark, comment(f.ID, "up"))
 		w("    ct mark 0x%08x ct direction reply counter comment %q", mark, comment(f.ID, "down"))
@@ -642,6 +676,7 @@ func (e *Engine) render(spec Spec) string {
 	// realm listens itself: count what passes its port in and out
 	w("  chain input {")
 	w("    type filter hook input priority filter - 5; policy accept;")
+	userFwdInput(w, spec) // a user's rule never reaches this host itself (userfwd.go)
 	for _, g := range spec.WG {
 		if g.Subnet4 != "" { // the logging DNS resolver answers WireGuard clients only
 			w("    ip daddr %s meta l4proto { tcp, udp } th dport 53 iifname != %q drop", g.Subnet4, g.Iface)

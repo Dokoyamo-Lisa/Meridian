@@ -35,6 +35,7 @@ func (p *Panel) ingest(ctx context.Context, srv *Server, rep *proto.Report) (int
 	var ack int64
 	var events []func(tx *sql.Tx)
 	var counted []proto.UserTraffic // the traffic this report added
+	var fwdNotes []fwdNotice        // users' forwarding authorizations it took past 80% or all of their data
 	recompile, ipMoved, sites := false, false, false
 
 	err := p.db.Write(ctx, func(tx *sql.Tx) error {
@@ -152,7 +153,10 @@ func (p *Panel) ingest(ctx context.Context, srv *Server, rep *proto.Report) (int
 		if b := rep.Batch; b != nil {
 			ack = b.Seq
 			if b.Seq > lastSeq {
-				if err := p.applyBatch(tx, srv, b, set); err != nil {
+				if err := seqGap(tx, srv, lastSeq, b, t); err != nil { // reports that never came (audit.go)
+					return err
+				}
+				if err := p.applyBatchNotes(tx, srv, b, set, &fwdNotes); err != nil {
 					return err
 				}
 				counted = b.Traffic
@@ -173,6 +177,9 @@ func (p *Panel) ingest(ctx context.Context, srv *Server, rep *proto.Report) (int
 			if a.Rev != srv.AppliedRev || errs != srv.ApplyErrors || pending != srv.PendingRestart {
 				if _, err := tx.Exec(`UPDATE servers SET applied_rev = ?, apply_errors = ?, pending_restart = ? WHERE id = ?`,
 					a.Rev, errs, pending, srv.ID); err != nil {
+					return err
+				}
+				if err := revApplied(tx, srv.ID, a, errs, pending, t); err != nil { // the revision's outcome (audit_revs.go)
 					return err
 				}
 			}
@@ -269,7 +276,7 @@ func (p *Panel) ingest(ctx context.Context, srv *Server, rep *proto.Report) (int
 		}
 		p.live.put(srv.ID, *rep.Live)
 		p.policyEvents(srv, before, rep.Live.Policy) // the port policy not applied, an approved port closed (serveraccess.go)
-		p.checkIPLimits(ctx, srv.AccountID)
+		p.checkLimitsSoon(ctx, srv.AccountID)        // at most every 2 seconds per account, the last report always (perf.go)
 	}
 	p.relayAddrsChanged(ctx, srv, rep.Hello) // its relay and the servers it relays follow its addresses (relay.go)
 	if len(counted) > 0 {                    // a user past a protocol's limit that stops it: this server stops serving them (nodequota.go)
@@ -292,6 +299,7 @@ func (p *Panel) ingest(ctx context.Context, srv *Server, rep *proto.Report) (int
 			p.quotaReached(ctx, s)
 		}
 	}
+	p.fwdNotices(ctx, srv, fwdNotes) // users' forwarding data: 80% told, all of it stops their rules (fwdgrants.go)
 	if recompile {
 		p.touchServers(srv.ID)
 	}
@@ -439,6 +447,13 @@ func sanitizeHello(h *proto.Hello) {
 const batchLimit = 50000
 
 func (p *Panel) applyBatch(tx *sql.Tx, srv *Server, b *proto.Batch, set Settings) error {
+	var notes []fwdNotice
+	return p.applyBatchNotes(tx, srv, b, set, &notes)
+}
+
+// applyBatchNotes is applyBatch that also says which users' forwarding authorizations the batch
+// took past 80% or all of their data (fwdgrants.go).
+func (p *Panel) applyBatchNotes(tx *sql.Tx, srv *Server, b *proto.Batch, set Settings, notes *[]fwdNotice) error {
 	ts := b.To
 	if ts <= 0 || ts > now()+3600 {
 		ts = now()
@@ -452,22 +467,18 @@ func (p *Panel) applyBatch(tx *sql.Tx, srv *Server, b *proto.Batch, set Settings
 	}
 	day := p.dayKey(time.Unix(ts, 0))
 
-	// which subscriptions and nodes this server may report on, and when each user's cycle began
+	// which subscriptions and nodes this server may report on, and when each user's cycle began - only
+	// the users the batch names are read, however many the account has
 	subOK := map[int64]bool{}
 	cycleStart := map[int64]int64{}
-	rows, err := tx.Query(`SELECT id, cycle_start FROM subs WHERE account_id = ?`, srv.AccountID)
-	if err != nil {
+	if err := batchSubs(tx, srv.AccountID, b, subOK, cycleStart); err != nil {
 		return err
 	}
-	for rows.Next() {
-		var id, start int64
-		if rows.Scan(&id, &start) == nil {
-			subOK[id], cycleStart[id] = true, start
-		}
+	if err := recordDrops(tx, srv, b, ts); err != nil { // what the agent could not keep (audit.go)
+		return err
 	}
-	rows.Close()
 	nodeOK := map[int64]bool{}
-	rows, err = tx.Query(`SELECT id FROM nodes WHERE server_id = ?`, srv.ID)
+	rows, err := tx.Query(`SELECT id FROM nodes WHERE server_id = ?`, srv.ID)
 	if err != nil {
 		return err
 	}
@@ -508,6 +519,11 @@ func (p *Panel) applyBatch(tx *sql.Tx, srv *Server, b *proto.Batch, set Settings
 		}
 	}
 
+	notices, err := countFwdUsage(tx, srv, b.Forwards, ts) // users' rules count against their authorization (fwdgrants.go)
+	if err != nil {
+		return err
+	}
+	*notes = append(*notes, notices...)
 	for _, f := range b.Forwards {
 		if f.Up < 0 || f.Down < 0 || f.Conns < 0 {
 			continue
@@ -517,12 +533,21 @@ func (p *Panel) applyBatch(tx *sql.Tx, srv *Server, b *proto.Batch, set Settings
 		if err != nil {
 			return err
 		}
+		// a user's rule keeps its user and authorization of the day it was used (audit) - a removed one
+		// too, for what the server still reports for it (which its authorization counts as well)
+		var sub, grant int64
 		if n, _ := res.RowsAffected(); n == 0 {
-			continue
+			if tx.QueryRow(`SELECT grant_id, sub_id FROM fwd_gone WHERE forward_id = ? AND server_id = ?`, f.ID, srv.ID).Scan(&grant, &sub) != nil {
+				continue
+			}
+		} else {
+			_ = tx.QueryRow(`SELECT f.grant_id, COALESCE(g.sub_id, 0) FROM forwards f LEFT JOIN fwd_grants g ON g.id = f.grant_id
+				WHERE f.id = ?`, f.ID).Scan(&grant, &sub)
 		}
-		if _, err := tx.Exec(`INSERT INTO forward_daily (day, forward_id, up, down, conns) VALUES (?, ?, ?, ?, ?)
+		if _, err := tx.Exec(`INSERT INTO forward_daily (day, forward_id, up, down, conns, sub_id, grant_id) VALUES (?, ?, ?, ?, ?, ?, ?)
 			ON CONFLICT(day, forward_id) DO UPDATE SET up = up + excluded.up, down = down + excluded.down,
-			conns = conns + excluded.conns`, day, f.ID, f.Up, f.Down, f.Conns); err != nil {
+			conns = conns + excluded.conns, sub_id = excluded.sub_id, grant_id = excluded.grant_id`,
+			day, f.ID, f.Up, f.Down, f.Conns, sub, grant); err != nil {
 			return err
 		}
 	}
@@ -560,10 +585,22 @@ func (p *Panel) applyBatch(tx *sql.Tx, srv *Server, b *proto.Batch, set Settings
 				nw = "tcp"
 			}
 			d.Host = cleanName(d.Host, 253)
-			if _, err := tx.Exec(`INSERT INTO dest_log (day, sub_id, server_id, host, port, network, conns, bytes, last_seen)
-				VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(day, sub_id, server_id, host, port, network) DO UPDATE SET
-				conns = conns + excluded.conns, bytes = bytes + excluded.bytes, last_seen = MAX(last_seen, excluded.last_seen)`,
-				day, d.Sub, srv.ID, truncate(strings.ToLower(d.Host), 253), d.Port, nw, d.Conns, d.Bytes, d.Last); err != nil {
+			// the address a DNS-derived name stood for, and names an address shared (audit: destinations)
+			ip := ""
+			if a, err := netip.ParseAddr(d.IP); err == nil {
+				ip = a.Unmap().String()
+			}
+			node := d.Node
+			if !nodeOK[node] {
+				node = 0
+			}
+			if _, err := tx.Exec(`INSERT INTO dest_log (day, sub_id, server_id, host, port, network, conns, bytes, last_seen, node_id, ip, names)
+				VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(day, sub_id, server_id, host, port, network) DO UPDATE SET
+				conns = conns + excluded.conns, bytes = bytes + excluded.bytes, last_seen = MAX(last_seen, excluded.last_seen),
+				node_id = excluded.node_id, ip = CASE WHEN excluded.ip != '' THEN excluded.ip ELSE ip END,
+				names = CASE WHEN excluded.names != '' THEN excluded.names ELSE names END`,
+				day, d.Sub, srv.ID, truncate(strings.ToLower(d.Host), 253), d.Port, nw, d.Conns, d.Bytes, d.Last, node, ip,
+				truncate(cleanName(d.Names, 500), 500)); err != nil {
 				return err
 			}
 		}

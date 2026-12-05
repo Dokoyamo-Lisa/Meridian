@@ -26,6 +26,9 @@ type Settings struct {
 	ConnLog          bool    `json:"conn_log" doc:"Record connecting IPs"`
 	DestLog          bool    `json:"dest_log" doc:"Record destinations"`
 	LogRetention     int     `json:"log_retention" doc:"Days to keep IP and destination history (1-400)"`
+	AuditChanges     bool    `json:"audit_changes" doc:"Keep the change log: every change made through the API, by whom and how, with secrets redacted"`
+	AuditBodies      bool    `json:"audit_bodies" doc:"Keep what each change asked for (the request, secrets redacted) in the change log"`
+	AuditRetention   int     `json:"audit_retention" doc:"Days to keep the change log, configuration revisions, collection gaps and health history (7-1000)"`
 	ReportInterval   float64 `json:"report_interval" doc:"Seconds between agent reports: 0.5, 1, 2 or 3 for a live view (more work for servers and the panel), or 5-120"`
 	XrayVersion      string  `json:"xray_version" doc:"Xray version new servers install, e.g. 26.11.9"`
 	HysteriaVersion  string  `json:"hysteria_version" doc:"Hysteria version new servers install"`
@@ -75,6 +78,9 @@ func defaultSettings() Settings {
 		ConnLog:          true,
 		DestLog:          true,
 		LogRetention:     30,
+		AuditChanges:     true,
+		AuditBodies:      true,
+		AuditRetention:   180,
 		ReportInterval:   10,
 		XrayVersion:      "26.11.9",
 		HysteriaVersion:  "2.14.0",
@@ -144,6 +150,10 @@ func (s *Settings) normalize() {
 	if s.LogRetention > 400 {
 		s.LogRetention = 400
 	}
+	if s.AuditRetention < 7 {
+		s.AuditRetention = d.AuditRetention
+	}
+	s.AuditRetention = min(s.AuditRetention, 1000)
 	s.ReportInterval = reportInterval(s.ReportInterval)
 	if s.XrayVersion == "" {
 		s.XrayVersion = d.XrayVersion
@@ -521,30 +531,37 @@ func scanNode(r interface{ Scan(...any) error }) (*Node, error) {
 // ---------------------------------------------------------------- forwards
 
 type Forward struct {
-	ID            int64  `json:"id"`
-	ServerID      int64  `json:"server_id"`
-	Name          string `json:"name"`
-	ListenPort    int    `json:"listen_port"`
-	Network       string `json:"network"`
-	Target        string `json:"target"`
-	Engine        string `json:"engine"`
-	ProxyProtocol bool   `json:"proxy_protocol"`
-	Enabled       bool   `json:"enabled"`
-	UpTotal       int64  `json:"up_total"`
-	DownTotal     int64  `json:"down_total"`
-	CreatedAt     int64  `json:"created_at"`
-	UpdatedAt     int64  `json:"updated_at"`
-	PublicPort    int    `json:"public_port,omitempty" doc:"The port devices connect to, when the server's provider forwards the listen port under another number"`
-	TargetNow     string `json:"target_now,omitempty" doc:"Where the kernel forwards now when target names one of your servers: that server's address as its agent reports it"`
+	ID            int64    `json:"id"`
+	ServerID      int64    `json:"server_id"`
+	Name          string   `json:"name"`
+	ListenPort    int      `json:"listen_port"`
+	Network       string   `json:"network"`
+	Target        string   `json:"target"`
+	Engine        string   `json:"engine"`
+	ProxyProtocol bool     `json:"proxy_protocol"`
+	Enabled       bool     `json:"enabled"`
+	UpTotal       int64    `json:"up_total"`
+	DownTotal     int64    `json:"down_total"`
+	CreatedAt     int64    `json:"created_at"`
+	UpdatedAt     int64    `json:"updated_at"`
+	PublicPort    int      `json:"public_port,omitempty" doc:"The port devices connect to, when the server's provider forwards the listen port under another number"`
+	TargetNow     string   `json:"target_now,omitempty" doc:"Where the kernel forwards now when target names one of your servers: that server's address as its agent reports it"`
+	GrantID       int64    `json:"grant_id" doc:"The user's port forwarding authorization this rule belongs to; 0 = your own forward"`
+	Sources       []string `json:"sources" doc:"A user's rule: the addresses and networks that may connect ([] = everyone)"`
+	Locked        bool     `json:"locked" doc:"A user's rule you turned off: only you can turn it on again"`
+	Owner         string   `json:"owner,omitempty" doc:"A user's rule: the user's name"`
 }
 
 const forwardCols = `id, server_id, name, listen_port, network, target, engine, proxy_protocol, enabled, up_total,
-down_total, created_at, updated_at`
+down_total, created_at, updated_at, grant_id, sources, locked`
 
 func scanForward(r interface{ Scan(...any) error }) (*Forward, error) {
 	f := &Forward{}
+	var sources string
 	err := r.Scan(&f.ID, &f.ServerID, &f.Name, &f.ListenPort, &f.Network, &f.Target, &f.Engine, &f.ProxyProtocol,
-		&f.Enabled, &f.UpTotal, &f.DownTotal, &f.CreatedAt, &f.UpdatedAt)
+		&f.Enabled, &f.UpTotal, &f.DownTotal, &f.CreatedAt, &f.UpdatedAt, &f.GrantID, &sources, &f.Locked)
+	f.Sources = []string{}
+	_ = json.Unmarshal([]byte(sources), &f.Sources)
 	return f, err
 }
 

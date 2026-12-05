@@ -382,7 +382,7 @@ func (p *Panel) pluginAuth(r *http.Request, o authOpts) (*Account, authInfo, boo
 	if err != nil || !a.Enabled {
 		return nil, authInfo{}, true, errStatus(http.StatusUnauthorized, "there is no supervisor account to act for")
 	}
-	return a, authInfo{Token: true, Scope: pc.scope}, true, nil
+	return a, authInfo{Token: true, Scope: pc.scope, Plugin: pc.id}, true, nil
 }
 
 // pluginAPIOff are the parts of the API a plugin's program never calls: the plugins themselves (their

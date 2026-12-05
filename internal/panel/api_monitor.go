@@ -236,7 +236,7 @@ func (p *Panel) apiOverview(w http.ResponseWriter, r *http.Request, a *Account) 
 	}
 	sort.Slice(res.Rates, func(i, j int) bool { return res.Rates[i].T < res.Rates[j].T })
 	res.Alerts = p.alerts(ctx, acct, servers, subs, online)
-	res.Days = p.accountDays(ctx, acct, 14)
+	res.Days = p.daysFor(ctx, acct, 14) // history: once a minute (perf.go)
 	if len(res.Days) > 0 {
 		res.Today = res.Days[len(res.Days)-1]
 	}
@@ -508,6 +508,9 @@ func (p *Panel) apiPutSettings(w http.ResponseWriter, r *http.Request, a *Accoun
 	s := p.settings()
 	if err := readJSON(r, &s); err != nil {
 		return err
+	}
+	if was := p.settings(); was.AuditChanges && !s.AuditChanges && authOf(r).Token {
+		return errStatus(http.StatusForbidden, "turning the change log off needs a signed-in browser session - tokens, plugins and the assistant cannot do it")
 	}
 	if s.SnellVersion != "" && !slices.Contains(snellVersions(), s.SnellVersion) {
 		return errStatus(http.StatusBadRequest, "snell-server versions Rosélune can verify: "+strings.Join(snellVersions(), ", "))

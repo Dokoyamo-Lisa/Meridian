@@ -93,6 +93,8 @@ type serverView struct {
 	GuardNow   *proto.GuardStatus          `json:"guard_now,omitempty" doc:"What the security mode does now: addresses blocked from SSH, whether SSH takes keys only, miners stopped (while it is on)"`
 	SetupNow   *proto.SetupResult          `json:"setup_now,omitempty" doc:"How the supervisor's setup script went: its output and exit code (agents 1.4)"`
 	Access     serverAccess                `json:"access" doc:"Who may reach it, at a glance: the port policy (and whether it is applied, and what is wrong), the IP allowlist, users registering their addresses"`
+	Usage      []proto.ProcUsage           `json:"usage,omitempty" doc:"What the agent and each core take of the server now: processor (% of one core), memory, processes (agents 1.6.1; sampled every 30 seconds)"`
+	Outbox     *proto.OutboxStats          `json:"outbox,omitempty" doc:"The agent's report queue on disk since it started: writes, bytes, writes left out because nothing worth keeping changed, records in flight (agents 1.6.1)"`
 
 	panelLinkView // how its agent reaches the panel (relay.go)
 }
@@ -175,6 +177,7 @@ func (p *Panel) serverView(ctx context.Context, s *Server, detail bool) (*server
 		if detail {
 			v.Rates = ls.Rates
 			v.Ports = ls.Live.Ports
+			v.Usage, v.Outbox = ls.Live.Usage, ls.Live.Outbox // what the agent and the cores take (1.6.1)
 		}
 		v.Shares, v.Taken = ls.Live.Shares, ls.Live.Taken // sharing.go
 		v.Prepare, v.GuardNow, v.SetupNow = ls.Live.Prepare, ls.Live.Guard, ls.Live.Setup
@@ -239,6 +242,11 @@ func (p *Panel) serverView(ctx context.Context, s *Server, detail bool) (*server
 	for _, f := range fw {
 		f.PublicPort = publicPortOf(s, f)
 		f.TargetNow = p.forwardNow(ctx, s, f)
+		if f.GrantID > 0 { // a user's rule (fwdgrants.go)
+			var sub int64
+			_ = p.db.QueryRowContext(ctx, `SELECT sub_id FROM fwd_grants WHERE id = ?`, f.GrantID).Scan(&sub)
+			f.Owner = p.subName(ctx, sub)
+		}
 	}
 	v.Forwards = append(v.Forwards, fw...)
 	v.Limits = append(v.Limits, portIssues(s, nodes, fw)...)
@@ -1792,12 +1800,19 @@ func (p *Panel) apiCreateForward(w http.ResponseWriter, r *http.Request, a *Acco
 		return err
 	}
 	t := now()
-	res, err := p.db.Exec1(`INSERT INTO forwards (server_id, name, listen_port, network, target, engine, proxy_protocol,
-		created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, id, name, port, network, target, engine, pp, t, t)
+	var fid int64
+	err = p.db.Write(r.Context(), func(tx *sql.Tx) error {
+		var err error
+		if fid, err = nextForwardID(tx, id); err != nil { // never an id a removed forward had (fwdgrants.go)
+			return err
+		}
+		_, err = tx.Exec(`INSERT INTO forwards (id, server_id, name, listen_port, network, target, engine, proxy_protocol,
+			created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, fid, id, name, port, network, target, engine, pp, t, t)
+		return err
+	})
 	if err != nil {
 		return err
 	}
-	fid, _ := res.LastInsertId()
 	p.event(s.AccountID, "info", "forward_added", id, 0, a.ID, fmt.Sprintf("Forward :%d → %s added on %s", port, target, s.Name), nil)
 	p.touchServers(id)
 	f, err := p.forwardByID(r.Context(), fid)
@@ -1827,6 +1842,9 @@ func (p *Panel) apiUpdateForward(w http.ResponseWriter, r *http.Request, a *Acco
 		return err
 	}
 	oldPort, oldNet := f.ListenPort, f.Network
+	if f.GrantID > 0 && (in.Engine != nil && *in.Engine != f.Engine || in.ProxyProtocol != nil && *in.ProxyProtocol) {
+		return errStatus(http.StatusBadRequest, "a user's rule runs in the kernel: its engine can't change")
+	}
 	if in.Name != nil {
 		f.Name = cleanName(*in.Name, 64)
 	}
@@ -1875,12 +1893,16 @@ func (p *Panel) apiUpdateForward(w http.ResponseWriter, r *http.Request, a *Acco
 		return err
 	}
 	if in.Enabled != nil {
-		f.Enabled = *in.Enabled
+		if f.GrantID > 0 { // a user's rule you turn off stays off until you turn it on; the user's own switch stays theirs (fwdgrants.go)
+			f.Locked = !*in.Enabled
+		} else {
+			f.Enabled = *in.Enabled
+		}
 	}
 	f.UpdatedAt = now()
 	if _, err := p.db.Exec1(`UPDATE forwards SET name = ?, listen_port = ?, network = ?, target = ?, engine = ?,
-		proxy_protocol = ?, enabled = ?, updated_at = ? WHERE id = ?`, f.Name, f.ListenPort, f.Network, f.Target, f.Engine,
-		f.ProxyProtocol, f.Enabled, f.UpdatedAt, f.ID); err != nil {
+		proxy_protocol = ?, enabled = ?, locked = ?, updated_at = ? WHERE id = ?`, f.Name, f.ListenPort, f.Network, f.Target, f.Engine,
+		f.ProxyProtocol, f.Enabled, f.Locked, f.UpdatedAt, f.ID); err != nil {
 		return err
 	}
 	p.event(s.AccountID, "info", "forward_changed", s.ID, 0, a.ID, fmt.Sprintf("Forward :%d on %s changed", f.ListenPort, s.Name), nil)
@@ -1903,7 +1925,7 @@ func (p *Panel) apiDeleteForward(w http.ResponseWriter, r *http.Request, a *Acco
 	if err != nil {
 		return err
 	}
-	if _, err := p.db.Exec1(`DELETE FROM forwards WHERE id = ?`, id); err != nil {
+	if err := p.db.Write(r.Context(), func(tx *sql.Tx) error { return forgetForward(tx, f) }); err != nil {
 		return err
 	}
 	p.event(s.AccountID, "warn", "forward_removed", s.ID, 0, a.ID, fmt.Sprintf("Forward :%d removed from %s", f.ListenPort, s.Name), nil)

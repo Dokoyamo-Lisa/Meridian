@@ -408,13 +408,12 @@ func (e *Engine) Collect(connLog, destLog bool) Collected {
 		}
 	}
 	if destLog && e.flows != nil {
-		names := func(client netip.Addr, dst netip.Addr) string {
+		names := func(client netip.Addr, dst netip.Addr, started time.Time) []string {
+			var out []string
 			for _, r := range e.dns {
-				if n := r.nameFor(client, dst); n != "" {
-					return n
-				}
+				out = append(out, r.namesFor(client, dst, started)...)
 			}
-			return ""
+			return out
 		}
 		out.Dests = e.flows.collect(peerSub, names)
 	}

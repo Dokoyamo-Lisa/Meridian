@@ -1,5 +1,104 @@
 # Changelog
 
+## 1.6.1 - 2026-12-05
+
+**Port forwarding for users**, an **audit trail** of what changed and what the servers did with it,
+and a **lighter panel and agent**. Upgrade the panel (**Settings › Updates** - nobody is
+disconnected); agents follow by themselves. Users' forwarding rules, per-core resource use, the agent's
+gap reports and the lighter outbox need agents 1.6.1 (users' rules also need nftables).
+
+### Port forwarding for users
+
+Let a user forward ports of a server themselves, within limits you set, from their own page. It
+stands apart from their link and plan.
+
+- **Authorizations per user and server** (user page › Port forwarding): the networks (TCP, UDP or
+  both), the entry ports (a range, or any free port), how many rules, a data allowance (upload plus
+  download, all rules together, optionally starting over on a day of the month), a shared speed limit
+  each way, an end date, and a note. Turn one off, reset its usage, change it or revoke it.
+- **Users make their own rules** on their page: from a server port - picked for them or chosen in
+  the range - to a host and port, TCP and/or UDP, optionally only from addresses they list. They see
+  where devices connect, whether the rule runs (and why not), the addresses it leads to, and its
+  traffic today and all time, and can change, turn off and remove their rules. They see nothing of
+  anyone else's, and nothing of the server's administration.
+- **Safe destinations**: rules never lead to the server itself, private networks, link-local
+  addresses (the cloud's metadata service) or reserved ranges - checked when saved and again on the
+  server on the addresses a name resolves to now. You can allow chosen networks (or the server
+  itself) per authorization.
+- **Stops when it should, and only then**: turning an authorization off, revoking it, its end date
+  and its data running out stop its rules at once and end the connections open through them;
+  nothing else on the server is touched. Data again (next cycle, a higher allowance, usage reset) or
+  a later end date and they run again by themselves. A rule the user turned off stays off; one you
+  turned off only you turn on.
+- **Usage that sticks**: removing a rule, restarting the agent or the server never gives data back.
+  Events at 80% and 100% of the data and when an authorization ends (notification group "users").
+- Your own forwards and users' rules never share a port; the server page shows users' rules with
+  their owner. Removing or turning off any forward now also ends the connections open through it.
+- API: `/api/forward-grants`, `/api/portal/forwards`; MCP tools `list_forward_grants`,
+  `set_forward_grant`, `reset_forward_usage` and `revoke_forward_grant` (needs confirm=true).
+
+### Audit
+
+A new **Audit** page. Each record says what was observed, where, and what is not known.
+
+- **Changes**: every change made through the API - in the panel, with a token, by a plugin, by the
+  assistant (MCP) or by a user on their own page - with who made it and how (tokens named, never
+  shown), what it asked for with secret values redacted, the answer (refusals and failures too) and
+  the servers it touched. Each change leads to the configuration revision that carried it to each
+  server and what the agent said: applied, applied with errors, waiting for a restart, replaced before
+  it was applied, or not known. Searchable by time, channel, server, user, protocol, forward, result
+  and text. The values before a change are not kept, nor changes made outside the API (the Telegram
+  bot, the panel's own jobs - those are in the timeline).
+- **Revisions**: every configuration each server was given, when, what its agent said, and which
+  changes it carried.
+- **Gaps**: what was not collected - client addresses or destinations an agent left out over its
+  limits, reports that never came, health scans that did not come - per server, with when and how
+  much; and what your settings do not collect at all. A gap is not a measured zero; traffic and usage
+  are never left out.
+- **Health history**: each finding's history beside its status - every report with its evidence
+  (process and start time, program, file hash, key fingerprint, account, unit), when the condition
+  stopped or held again, who acknowledged or marked it expected, protective steps and undos with the
+  agent's answer, and whether the first scan after a step still found the condition. New baselines
+  (with why, as far as the panel can tell), scans that did not come and findings left out are there
+  too.
+- **Forwarding usage** per day and rule, with the user and authorization of the day - removed rules
+  keep what they were - set against each authorization's billable count.
+- **Destinations** say where they come from: what the device asked a proxy for, or a connection the
+  server's kernel saw (WireGuard). A WireGuard name now comes only from a DNS answer that was valid
+  when the connection started, a later lookup never renames it, and the address it went to stays
+  beside the name; an address several names shared (a CDN) is shown as the address, with the names.
+- Settings: the change log on or off (turning it off needs a signed-in browser), whether it keeps
+  requests, and how long audit records are kept (180 days by default). MCP tools `audit_changes` and
+  `collection_gaps`; API under `/api/audit/`.
+
+### Lighter
+
+Measured against 1.6.0 with the same fleet (40 servers, 3000 users):
+
+- **Reports**: 16.5 → 1.5 ms of processor time per report. A report reads only the users it names,
+  and device limits are checked at most every 2 seconds per account (the last report always), not
+  with every server's report.
+- **Overview with 16 viewers at once**: 307 → 34 ms per refresh. The overview and live traffic are
+  computed once per moment and shared by everyone looking; the 14-day history at most once a minute.
+- **Agent outbox on disk**, one hour of reports every 10 seconds: idle 720 → 60 writes (97 → 10 KB),
+  busy 720 → 360 writes. Everything that counts is still on disk before it is sent.
+- **Agent**: the listening ports (read from the kernel's socket tables, megabytes on a busy server)
+  and what the host supports are looked up every 10 seconds, not with every report - a live view
+  reports up to twice a second. An idle server's reports carry no batch until there is something to
+  count (interface counters at least once a minute).
+- **What each core takes**: the server page shows processor and memory for the agent, Xray,
+  Hysteria2, realm and the users' own servers, and what the agent's report queue wrote.
+- **A simulated fleet** of 200 servers reporting every 10 seconds, 10,000 users and 16 people with the
+  overview open, for 2 minutes: processor 2.37 → 0.30 cores, memory at the peak 354 → 77 MB, reports
+  answered in 14 ms instead of 386 (p95), the overview in 51 ms instead of 338.
+- **A real agent** on an idle server for 5 minutes: disk writes 3.5 → 0.7 MB an hour; processor,
+  memory and traffic to the panel unchanged.
+
+### Fixed
+
+- **Stranding look**: the Look and Account menus in the panel's top bar opened unseen, so another look
+  could not be picked. They show again.
+
 ## 1.6.0 - 2026-11-29
 
 A **port policy** for any server: po0's way of keeping a server closed to everyone but what you

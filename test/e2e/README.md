@@ -66,6 +66,25 @@ connection to the site gone too); a speed limit changed in the panel during one 
 hold within seconds. A local source that the proxies may reach - not on the VM itself, which they
 must not reach - is a namespace at a public-looking address (e.g. `11.11.11.11`) streaming data.
 
+**Without a VM** (Linux, as an ordinary user; nft, socat and python3 installed): private user, network
+and mount namespaces stand in for the server - nothing outside them is touched.
+
+- Users' port forwarding with real traffic - the panel's rules applied by the agent's nftables engine
+  between a client, the server and the destinations, the counters reported back (usage, the shared
+  speed limit, sources, connections ending, the allowance, the server itself, private networks):
+
+  ```bash
+  go test -c -o /tmp/panel.test ./internal/panel
+  MERIDIAN_NETNS=1 unshare -rnm --propagation private /tmp/panel.test -test.run TestForwardingNetns -test.v
+  ```
+
+- A real agent's processor, memory, disk writes and traffic to its panel (its files on an overlay, no
+  systemd), for comparing versions: `unshare -rnm --propagation private bash test/e2e/agent-measure.sh
+  NAME PANEL_BINARY AGENT_BINARY AGENT_DIR SECONDS`.
+- A simulated fleet against the panel (no namespaces needed): `MERIDIAN_FLEET=1 FLEET_SERVERS=200
+  FLEET_USERS=10000 FLEET_SECONDS=120 FLEET_VIEWERS=16 go test -run TestFleetLoad -v ./internal/panel`
+  (TMPDIR on a disk, for the disk figures).
+
 Things worth checking after a change:
 
 - **No restarts**: `systemctl show -p MainPID --value meridian-xray` must stay the same across user

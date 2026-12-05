@@ -22,6 +22,7 @@ import { Access } from './pages/Access'
 import { ConsoleDock } from './pages/Console'
 import { Login } from './pages/Login'
 import { Monitor } from './pages/Monitor'
+import { Audit } from './pages/Audit'
 import { Overview } from './pages/Overview'
 import { QuickSearch, openQuickSearch } from './pages/QuickSearch'
 import { Protocols } from './pages/Protocols'
@@ -44,6 +45,7 @@ const nav: { href: string; label: string }[] = [
   { href: '/routing', label: 'Routing' },
   { href: '/users', label: 'Users' },
   { href: '/monitor', label: 'Monitor' },
+  { href: '/audit', label: 'Audit' },
   { href: '/access', label: 'Access' },
   { href: '/settings', label: 'Settings' },
 ]
@@ -66,6 +68,7 @@ function Routes() {
   if (p === '/users') return <Users />
   if ((m = match('/users/:id', p))) return <UserPage key={m.id} id={Number(m.id)} />
   if (p === '/monitor') return <Monitor />
+  if (p === '/audit') return <Audit />
   if (p === '/access') return <Access />
   if (p === '/settings') return <Settings />
   if (isPluginPath(p)) return <PluginPage path={p} />

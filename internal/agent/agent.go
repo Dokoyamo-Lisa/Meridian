@@ -109,6 +109,7 @@ type Agent struct {
 	nft     *nft.Engine
 	wg      *wg.Engine
 	realm   *realm.Engine
+	facts   slowFacts // host facts looked up at the pace they change (slowfacts.go)
 	certs   *acme.Manager
 	sampler *sys.Sampler
 	out     *outbox
@@ -559,7 +560,7 @@ func (a *Agent) apply(ctx context.Context, st *proto.State, fresh bool) {
 		if ready.realm != nil {
 			note("download", ready.realm)
 		} else {
-			note("realm", a.realm.Apply(ctx, full.Forwards, st.Cores.Realm, st.Cores.Mirror))
+			note("realm", a.realm.Apply(ctx, ownForwards(full.Forwards), st.Cores.Realm, st.Cores.Mirror))
 		}
 		// nftables is optional (a bare Alpine has none): without it, country rules, IP blocks and kernel
 		// forwards do not apply here - the panel says so on the server page - and the rest runs
@@ -840,9 +841,21 @@ func (a *Agent) geoInForce() *geoCache {
 	return a.geoActive
 }
 
+// ownForwards are the supervisor's forwards: users' rules are kernel forwards only, which check where
+// they lead (nft/userfwd.go) - realm never runs one.
+func ownForwards(list []proto.Forward) []proto.Forward {
+	var out []proto.Forward
+	for _, f := range list {
+		if f.Group == 0 {
+			out = append(out, f)
+		}
+	}
+	return out
+}
+
 // nftSpec derives the nftables table from the state.
 func (a *Agent) nftSpec(st *proto.State) (spec nft.Spec) {
-	spec = nft.Spec{Forwards: st.Forwards, Blocked: st.BlockedIPs, Speed: st.Speed}
+	spec = nft.Spec{Forwards: st.Forwards, Blocked: st.BlockedIPs, Speed: st.Speed, FwdGroups: st.FwdGroups}
 	// the Xray API and the Hysteria auth/stats endpoints listen on loopback without passwords:
 	// only root (the agent and the cores) may connect to them
 	spec.LocalOnly = append([]int{a.cfg.APIPort}, a.hy.LocalPorts()...)
@@ -1371,7 +1384,7 @@ func (a *Agent) reportLoop(ctx context.Context) {
 	for {
 		select {
 		case <-ctx.Done():
-			a.out.save()
+			a.out.flush()
 			return
 		case <-timer.C:
 		case <-a.kick:
@@ -1395,9 +1408,12 @@ func (a *Agent) report(ctx context.Context) {
 	}
 	a.sampler.Sample()
 
-	live := &proto.Live{TS: time.Now().Unix(), Sys: a.sampler.Sys(), Ports: sys.ListeningPorts(),
+	live := &proto.Live{TS: time.Now().Unix(), Sys: a.sampler.Sys(), Ports: a.facts.listening(),
 		Cores: map[string]proto.CoreStatus{}, Certs: a.shared.report(), RelayConns: a.relay.open()}
 	a.client.linkStatus(live)
+	live.Fwds = a.nft.FwdStates() // how the users' forwarding rules run (nft/userfwd.go)
+	live.Usage = a.facts.use()    // what the agent and the cores take of the host (slowfacts.go)
+	live.Outbox = a.out.statsNow()
 	var traffic []proto.UserTraffic
 	var ips []proto.IPSeen
 	var dests []proto.DestSeen
@@ -1535,7 +1551,7 @@ func (a *Agent) report(ctx context.Context) {
 	// the host facts every 10 minutes - or at once when what it supports changes (nftables installed)
 	// or its addresses do (one added or gone: protocols bound to it and the panel's warnings follow;
 	// a new public address: links to this server follow)
-	caps := sys.Caps()
+	caps := a.facts.hostCaps()
 	caps.APIPort = a.cfg.APIPort
 	caps.RestartPending = true
 	caps.Certs = true   // resolves the panel's shared certificates
@@ -1559,6 +1575,8 @@ func (a *Agent) report(ctx context.Context) {
 	caps.HostAllow = true   // keeps the server's own ports to the IP allowlist (nft allow_in)
 	caps.UserAllow = true   // lets only users' registered addresses reach its services (nft users)
 	caps.PortPolicy = true  // reports what listens and keeps the host to the port policy (policy.go)
+	// runs users' forwarding rules, which need nftables (nft/userfwd.go)
+	caps.UserForwards = caps.Nftables
 	addrs := sys.LocalAddrs()
 	// the host's name servers changed: the users' servers' account may ask the new ones (nft solo_out)
 	if a.resolvers != nil && !slices.Equal(a.resolvers, sys.Resolvers()) {

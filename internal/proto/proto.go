@@ -75,6 +75,16 @@ type State struct {
 	// (Caps.PortPolicy; 1.6.0): nil = off. While it is on, nothing new reaches this host but what it
 	// lets in.
 	Policy *PortPolicy `json:"policy,omitempty"`
+	// FwdGroups: the users' port forwarding authorizations on this server that limit speed - every
+	// Forward with that Group shares the limit, each way (Caps.UserForwards; 1.6.1).
+	FwdGroups []FwdGroup `json:"fwd_groups,omitempty"`
+}
+
+// FwdGroup is one user's port forwarding authorization on this server: all its rules (Forward.Group)
+// together get at most Mbps, each way.
+type FwdGroup struct {
+	ID   int64 `json:"id"`
+	Mbps int   `json:"mbps"`
 }
 
 // PortPolicy: new inbound connections to this host - IPv4 and IPv6, every port - are dropped without
@@ -440,6 +450,26 @@ type Forward struct {
 	Target        string `json:"target"`  // host:port
 	Engine        string `json:"engine"`  // nft (kernel NAT, default) | realm
 	ProxyProtocol bool   `json:"proxy_protocol,omitempty"`
+	// Group: the user's authorization this rule belongs to (0 = the supervisor's own forward). A user's
+	// rule is a kernel forward (Engine nft) that is held to its group's speed limit (State.FwdGroups),
+	// takes new connections only from Sources when there are any, and never leads to this host or to
+	// private, loopback, link-local (cloud metadata) or multicast addresses - a name is resolved and
+	// checked by the agent - except the networks in Allow ("self" = this host), which the supervisor
+	// allowed (Caps.UserForwards; 1.6.1). Agents that lack it get no users' rules.
+	Group   int64    `json:"group,omitempty"`
+	Sources []string `json:"sources,omitempty"`
+	Allow   []string `json:"allow,omitempty"`
+}
+
+// AllowSelf in Forward.Allow lets a user's rule lead to this host itself.
+const AllowSelf = "self"
+
+// FwdState is how a user's forward runs on the server (Live.Fwds): the addresses its target leads to
+// now, or why it cannot run.
+type FwdState struct {
+	ID    int64    `json:"id"`
+	Addrs []string `json:"addrs,omitempty"`
+	Error string   `json:"error,omitempty"`
 }
 
 // Action is a one-off operation an admin asked for (restart a core, upgrade it, ...). The agent
@@ -682,6 +712,9 @@ type Caps struct {
 	// PortPolicy: the agent reports the ports it serves (Live.Inventory) and keeps the host to the
 	// port policy (State.Policy, Live.Policy; 1.6.0).
 	PortPolicy bool `json:"port_policy,omitempty"`
+	// UserForwards: the agent runs users' port forwarding rules (Forward.Group, State.FwdGroups) and
+	// reports how each runs (Live.Fwds); it needs nftables (1.6.1).
+	UserForwards bool `json:"user_forwards,omitempty"`
 }
 
 // The console's WebSocket: the agent dials ConsolePath + the session's id; every message starts with
@@ -709,7 +742,18 @@ type Batch struct {
 	Events   []AgentEvent  `json:"events,omitempty"`
 	GeoDrops int64         `json:"geo_drops,omitempty"` // packets the country rule dropped
 	Pings    []PingResult  `json:"pings,omitempty"`     // rounds of the State's Ping targets
+	// Dropped: records the agent could not keep while this batch accumulated - over its limits (1.6.1;
+	// keys DropIPs, DropDests, DropEvents, DropPings). Traffic and forward bytes are never dropped.
+	Dropped map[string]int64 `json:"dropped,omitempty"`
 }
+
+// What a Batch may have dropped.
+const (
+	DropIPs    = "ips"    // client addresses (the connection log)
+	DropDests  = "dests"  // destinations
+	DropEvents = "events" // agent events
+	DropPings  = "pings"  // ping monitor rounds
+)
 
 type UserTraffic struct {
 	Sub  int64 `json:"s"`
@@ -743,6 +787,12 @@ type DestSeen struct {
 	Conns int64  `json:"c"`
 	Bytes int64  `json:"b,omitempty"` // only where it can be measured exactly (WireGuard)
 	Last  int64  `json:"last"`
+	// IP: the address the connection went to, when Host is a name taken from a DNS answer (WireGuard's
+	// resolver; 1.6.1) - the name never replaces it
+	IP string `json:"ip,omitempty"`
+	// Names: several names were valid for that address when the connection started (a shared address,
+	// a CDN): Host is the address, and which name the device meant is not known
+	Names string `json:"names,omitempty"`
 }
 
 type NICDelta struct {
@@ -796,6 +846,31 @@ type Live struct {
 	// candidates for the port policy. Policy: what of the port policy is in force.
 	Inventory *Inventory    `json:"inventory,omitempty"`
 	Policy    *PolicyStatus `json:"policy,omitempty"`
+	// Fwds: how the users' forwards run here (Caps.UserForwards)
+	Fwds []FwdState `json:"fwds,omitempty"`
+	// Usage: what the agent and each core it runs take of the host now (1.6.1); Outbox: what keeping
+	// the reports on disk cost since the agent started
+	Usage  []ProcUsage  `json:"usage,omitempty"`
+	Outbox *OutboxStats `json:"outbox,omitempty"`
+}
+
+// ProcUsage is one program's share of the host: processor (percent of one core, averaged since the
+// last report), memory (resident bytes) and how many processes it has (the users' own servers: one
+// each).
+type ProcUsage struct {
+	Name  string  `json:"name"` // agent | xray | hysteria | realm | mita | snell-server | sing-box
+	CPU   float64 `json:"cpu"`
+	RSS   int64   `json:"rss"`
+	Procs int     `json:"procs"`
+}
+
+// OutboxStats: how often the agent wrote its outbox and how many bytes, how many writes it could leave
+// out because nothing worth keeping had changed, and the size of the batch in flight.
+type OutboxStats struct {
+	Writes  int64 `json:"writes"`
+	Bytes   int64 `json:"bytes"`
+	Skipped int64 `json:"skipped"`
+	Pending int64 `json:"pending"`
 }
 
 // Inventory is what the agent found listening on the host, and what it serves without a socket of

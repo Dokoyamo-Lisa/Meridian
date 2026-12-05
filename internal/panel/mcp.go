@@ -261,6 +261,7 @@ func (c *mcpCall) send(method, path string, body []byte, ctype string) (any, err
 	}
 	ctx, cancel := context.WithTimeout(c.r.Context(), 30*time.Second)
 	defer cancel()
+	ctx = context.WithValue(ctx, viaKey, "mcp") // the change log says the assistant made it (audit.go)
 	req, err := http.NewRequestWithContext(ctx, method, path, rd)
 	if err != nil {
 		return nil, err
@@ -1744,6 +1745,142 @@ var mcpTools = []mcpTool{
 				return nil, err
 			}
 			return c.api("DELETE", fmt.Sprintf("/api/external-nodes/%d", id), nil)
+		}},
+	{Name: "audit_changes", Title: "The change log",
+		Description: "Changes made through the API - by whom (browser, token, plugin, assistant, a user on their page), what they asked for (secrets redacted), the answer, and what became of each on each server (the revision that carried it and what the agent said). Filter by days, channel, server_id, user_id, outcome (ok, failed) and text.",
+		Props: map[string]any{"days": pInt("How far back (default 7)"), "channel": pStr("browser, token, plugin, mcp or user"),
+			"server_id": pInt("Only changes about this server"), "user_id": pInt("Only changes about or by this user"),
+			"outcome": pStr("ok or failed"), "q": pStr("Text in the path, who, request or error"), "limit": pInt("At most (default 50)")},
+		Run: func(c *mcpCall, a map[string]any) (any, error) {
+			days := int64(7)
+			if v, ok := argInt(a, "days"); ok && v > 0 {
+				days = v
+			}
+			q := []string{fmt.Sprintf("from=%d", now()-days*86400), "limit=50"}
+			if v, ok := argInt(a, "limit"); ok {
+				q[1] = fmt.Sprintf("limit=%d", v)
+			}
+			for _, k := range []string{"server_id", "user_id"} {
+				if v, ok := argInt(a, k); ok {
+					q = append(q, fmt.Sprintf("%s=%d", k, v))
+				}
+			}
+			for _, k := range []string{"channel", "outcome", "q"} {
+				if v, ok := argStr(a, k); ok && v != "" {
+					q = append(q, k+"="+url.QueryEscape(v))
+				}
+			}
+			return c.api("GET", "/api/audit/changes?"+strings.Join(q, "&"), nil)
+		}},
+	{Name: "collection_gaps", Title: "Gaps in what was collected",
+		Description: "Records the agents left out (over their limits), reports that never came and health scans that did not come - per server, with when and how much - and what the settings do not collect at all. A gap is not a measured zero; traffic and usage are never left out.",
+		Props:       map[string]any{"server_id": pInt("Only this server"), "days": pInt("How far back (default 30)")},
+		Run: func(c *mcpCall, a map[string]any) (any, error) {
+			days := int64(30)
+			if v, ok := argInt(a, "days"); ok && v > 0 {
+				days = v
+			}
+			path := fmt.Sprintf("/api/audit/gaps?from=%d", now()-days*86400)
+			if v, ok := argInt(a, "server_id"); ok {
+				path += fmt.Sprintf("&server_id=%d", v)
+			}
+			return c.api("GET", path, nil)
+		}},
+	{Name: "list_forward_grants", Title: "Users' port forwarding",
+		Description: "Users' port forwarding authorizations: per user and server, what they may use (networks, entry ports, rules, data, speed, end date), what they used, whether their rules run and why not, and each rule with where devices connect and how it runs.",
+		Props:       map[string]any{"user_id": pInt("Only this user"), "server_id": pInt("Only this server")},
+		Run: func(c *mcpCall, a map[string]any) (any, error) {
+			q := []string{}
+			for _, k := range []string{"user_id", "server_id"} {
+				if v, ok := argInt(a, k); ok {
+					q = append(q, fmt.Sprintf("%s=%d", k, v))
+				}
+			}
+			path := "/api/forward-grants"
+			if len(q) > 0 {
+				path += "?" + strings.Join(q, "&")
+			}
+			return c.api("GET", path, nil)
+		}},
+	{Name: "set_forward_grant", Title: "Let a user forward ports, or change what they may", Write: true,
+		Description: "Give a user port forwarding on a server (user_id and server_id), or change an authorization (grant_id). Separate from the user's proxy access and plan. Its rules share the data (upload plus download) and speed; they stop by themselves when it is turned off, ends or runs out of data, and run again once it is back. Rules never reach the server itself, private, link-local or reserved networks unless allow_targets lists them. Turning it off needs confirm=true.",
+		Props: map[string]any{"grant_id": pInt("Change this authorization"), "user_id": pInt("New: the user"), "server_id": pInt("New: the server"),
+			"network": pStr("tcp, udp or tcp+udp"), "port_from": pInt("First entry port (with port_to); both 0 = any free port from 1024"),
+			"port_to": pInt("Last entry port"), "max_rules": pInt("The most rules (1-1000)"), "quota_gb": pNum("Data per cycle in GB; 0 = unlimited"),
+			"mbps": pInt("Shared speed each way in Mbit/s; 0 = unlimited"), "expires": pStr("End date YYYY-MM-DD, or never"),
+			"reset_day": pInt("Day of the month the data starts over; 0 = never"), "enabled": pBool("On or off"),
+			"allow_targets": pStrs("Networks the rules may also lead to (CIDRs, addresses, 'self')"), "note": pStr("Your note")},
+		Disrupts: func(c *mcpCall, a map[string]any) string {
+			if on, ok := argBool(a, "enabled"); ok && !on {
+				return "The user's rules on this server stop and every connection through them ends."
+			}
+			return ""
+		},
+		Run: func(c *mcpCall, a map[string]any) (any, error) {
+			b := map[string]any{}
+			for _, k := range []string{"network", "note"} {
+				if v, ok := argStr(a, k); ok {
+					b[k] = v
+				}
+			}
+			for _, k := range []string{"port_from", "port_to", "max_rules", "mbps", "reset_day"} {
+				if v, ok := argInt(a, k); ok {
+					b[k] = v
+				}
+			}
+			if v, ok := a["quota_gb"].(float64); ok {
+				if v < 0 {
+					return nil, errors.New("quota_gb cannot be negative")
+				}
+				b["quota"] = int64(v * float64(1<<30))
+			}
+			if v, ok, err := c.dateArg(a, "expires"); err != nil {
+				return nil, err
+			} else if ok {
+				b["expires_at"] = v
+			}
+			if v, ok := argBool(a, "enabled"); ok {
+				b["enabled"] = v
+			}
+			if v, ok := argStrs(a, "allow_targets"); ok {
+				if v == nil {
+					v = []string{}
+				}
+				b["allow_targets"] = v
+			}
+			if g, ok := argInt(a, "grant_id"); ok {
+				return c.api("PATCH", fmt.Sprintf("/api/forward-grants/%d", g), b)
+			}
+			u, err := needInt(a, "user_id")
+			if err != nil {
+				return nil, err
+			}
+			srv, err := needInt(a, "server_id")
+			if err != nil {
+				return nil, err
+			}
+			b["user_id"], b["server_id"] = u, srv
+			return c.api("POST", "/api/forward-grants", b)
+		}},
+	{Name: "reset_forward_usage", Title: "Start a user's forwarding data over", Write: true,
+		Description: "This cycle's forwarding data of one authorization goes back to zero (the all-time total stays); rules stopped for data run again at once.",
+		Props:       map[string]any{"grant_id": pInt("Authorization id (list_forward_grants)")}, Required: []string{"grant_id"},
+		Run: func(c *mcpCall, a map[string]any) (any, error) {
+			id, err := needInt(a, "grant_id")
+			if err != nil {
+				return nil, err
+			}
+			return c.api("POST", fmt.Sprintf("/api/forward-grants/%d/reset-usage", id), nil)
+		}},
+	{Name: "revoke_forward_grant", Title: "Revoke a user's port forwarding", Write: true, Destructive: true,
+		Description: "The user may no longer forward ports on that server: their rules there are removed and every connection through them ends.",
+		Props:       map[string]any{"grant_id": pInt("Authorization id (list_forward_grants)")}, Required: []string{"grant_id"},
+		Run: func(c *mcpCall, a map[string]any) (any, error) {
+			id, err := needInt(a, "grant_id")
+			if err != nil {
+				return nil, err
+			}
+			return c.api("DELETE", fmt.Sprintf("/api/forward-grants/%d", id), nil)
 		}},
 	{Name: "protocol_users", Title: "Who can use a protocol",
 		Description: "Every user with how they have one protocol: all (everything, new servers included), server (the whole server, new protocols included), protocol (this one) or none.",

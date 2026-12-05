@@ -301,8 +301,10 @@ func (p *Panel) apiProtect(w http.ResponseWriter, r *http.Request, a *Account) e
 			return err
 		}
 		aid, _ := res.LastInsertId()
-		_, err = tx.Exec(`UPDATE protections SET action_id = ? WHERE id = ?`, aid, pid)
-		return err
+		if _, err = tx.Exec(`UPDATE protections SET action_id = ? WHERE id = ?`, aid, pid); err != nil {
+			return err
+		}
+		return riskEventTx(tx, srv.ID, risk.ID, now(), "protect_asked", a.Username, whatFix(*f), "", pid) // the history (audit_health.go)
 	})
 	if err != nil {
 		return err
@@ -345,9 +347,11 @@ func (p *Panel) apiUndoProtection(w http.ResponseWriter, r *http.Request, a *Acc
 			return err
 		}
 		aid, _ := res.LastInsertId()
-		_, err = tx.Exec(`UPDATE protections SET state = 'undoing', undo_action = ?, undone_by = ? WHERE id = ? AND state = 'done'`,
-			aid, a.Username, pv.ID)
-		return err
+		if _, err = tx.Exec(`UPDATE protections SET state = 'undoing', undo_action = ?, undone_by = ? WHERE id = ? AND state = 'done'`,
+			aid, a.Username, pv.ID); err != nil {
+			return err
+		}
+		return riskEventTx(tx, srv.ID, pv.RiskID, now(), "undo_asked", a.Username, whatFix(*f), "", pv.ID)
 	})
 	if err != nil {
 		return err
@@ -415,6 +419,7 @@ func finishProtect(tx *sql.Tx, srv *Server, ar proto.ActionResult) {
 		return
 	}
 	out := truncate(ar.Output, 2000)
+	defer protectEvent(tx, srv.ID, risk, id, state, ar) // the history (audit_health.go)
 	switch {
 	case state == "pending" && ar.OK:
 		_, err = tx.Exec(`UPDATE protections SET state = 'done', output = ?, done_at = ? WHERE id = ?`, out, now(), id)

@@ -726,6 +726,11 @@ function ForwardTable(props: { server: Server; onEdit: (f: Forward) => void; onC
                 <span class="mono">:{f.listen_port}</span> <span class="faint">{f.network}</span>
                 {f.public_port ? <div class="cell-sub">devices use port {f.public_port}</div> : null}
                 {f.name && <div class="cell-sub">{f.name}</div>}
+                {f.grant_id ? (
+                  <div class="cell-sub">
+                    <span class="badge accent">user</span> {f.owner}'s rule{f.enabled ? '' : ' · turned off by them'}
+                  </div>
+                ) : null}
               </td>
               <td class="mono">{f.target}</td>
               <td class="hide-sm">
@@ -736,12 +741,14 @@ function ForwardTable(props: { server: Server; onEdit: (f: Forward) => void; onC
                 ↓ {bytes(f.down_total)} · ↑ {bytes(f.up_total)}
               </td>
               <td class="right">
-                <Toggle on={f.enabled} onChange={(v) => toggle(f, v)} label="Forward enabled" />
+                <Toggle on={f.grant_id ? !f.locked : f.enabled} onChange={(v) => toggle(f, v)} label={f.grant_id ? "Allow this user's rule" : 'Forward enabled'} />
               </td>
               <td class="actions">
-                <button class="icon-btn sm" aria-label="Edit forward" onClick={() => props.onEdit(f)}>
-                  <Icon name="edit" size="sm" />
-                </button>{' '}
+                {!f.grant_id && (
+                  <button class="icon-btn sm" aria-label="Edit forward" onClick={() => props.onEdit(f)}>
+                    <Icon name="edit" size="sm" />
+                  </button>
+                )}{' '}
                 <button class="icon-btn sm" aria-label="Remove forward" onClick={() => remove(f)}>
                   <Icon name="trash" size="sm" />
                 </button>
