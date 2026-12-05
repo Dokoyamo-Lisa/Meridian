@@ -78,8 +78,8 @@ func TestDefaultTone(t *testing.T) {
 func TestDefaultLang(t *testing.T) {
 	h := newHarness(t)
 	h.p.cfg.WebFS = fstest.MapFS{
-		"index.html":        {Data: []byte(`<!doctype html><html lang="en"><head></head><body>PANEL</body></html>`)},
-		"status/index.html": {Data: []byte(`<!doctype html><html lang="en" data-theme="romance"><head></head><body>STATUS</body></html>`)},
+		"index.html":        {Data: []byte(`<!doctype html><html lang="en"><head><script src="/boot.js"></script></head><body>PANEL</body></html>`)},
+		"status/index.html": {Data: []byte(`<!doctype html><html lang="en" data-theme="romance"><head><script src="/boot.js"></script></head><body>STATUS</body></html>`)},
 	}
 	ts := httptest.NewServer(h.p.Handler())
 	t.Cleanup(ts.Close)
@@ -114,6 +114,13 @@ func TestDefaultLang(t *testing.T) {
 		}
 		if p := page("/overview"); !strings.Contains(p, want) {
 			t.Errorf("panel for %s: %s", lang, p)
+		}
+		for _, path := range []string{"/me", "/overview"} {
+			body := page(path)
+			meta, boot := strings.Index(body, want), strings.Index(body, `<script src="/boot.js">`)
+			if meta < 0 || boot < 0 || meta > boot {
+				t.Errorf("default language must precede synchronous boot.js on %s: %s", path, body)
+			}
 		}
 	}
 	set["default_lang"] = ""

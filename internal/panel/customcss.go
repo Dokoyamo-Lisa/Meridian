@@ -122,7 +122,12 @@ func (p *Panel) withLang(page *staticFile) *staticFile {
 		return c
 	}
 	meta := fmt.Sprintf(`<meta name="meridian-lang" content="%s">`, lang)
-	c := newStaticFile("index.html", injectBefore(page.body, "</head>", meta))
+	// boot.js is synchronous: it must see the default before it chooses a language.
+	before := "</head>"
+	if bytes.Contains(page.body, []byte("<script")) {
+		before = "<script"
+	}
+	c := newStaticFile("index.html", injectBefore(page.body, before, meta))
 	if len(p.css.pages) > 16 {
 		p.css.pages = map[string]*staticFile{}
 	}
