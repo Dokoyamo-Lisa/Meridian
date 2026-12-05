@@ -38,6 +38,7 @@ import (
 	"meridian/internal/agent/realm"
 	"meridian/internal/agent/scan"
 	"meridian/internal/agent/service"
+	"meridian/internal/agent/sniff"
 	"meridian/internal/agent/solo"
 	"meridian/internal/agent/sshd"
 	"meridian/internal/agent/sys"
@@ -155,6 +156,7 @@ type Agent struct {
 	// the panels the server is shared with (share.go): their links, and the state the host runs -
 	// the home's with theirs laid over it - with what of theirs could not run
 	ping   *pinger         // the ping monitors (ping.go)
+	net    *sniff.Monitor  // the network monitor (sniff/): the home panel's alone
 	runCtx context.Context // lives as long as the agent runs
 
 	gmu       sync.Mutex
@@ -203,6 +205,8 @@ func New(cfg *Config) (*Agent, error) {
 	a.solo = &solo.Engine{Base: DataDir, ConfDir: filepath.Join(ConfDir, "solo"), RunDir: SoloRunDir(),
 		Events: a.event}
 	a.health = a.newHealth()
+	// recordings wait in RunDir (root's alone) until the panel has them
+	a.net = sniff.New(filepath.Join(RunDir, "netmon"), c.UploadCapture)
 	a.health.OnFinding = a.guardFinding // the security mode stops a crypto-miner at once (guard.go)
 	a.protect = &protect.Engine{Root: "/", Dir: filepath.Join(DataDir, "protect"), Own: ownPath, Trusted: a.health.TrustedSSH}
 	a.restoreBaselines()
@@ -295,6 +299,9 @@ func (a *Agent) withCerts(st *proto.State) (*proto.Xray, []proto.HyNode, []proto
 		}
 	}
 	a.certs.SetPort(st.Agent.ACMEPort)
+	if runtimeOK() {
+		a.net.Apply(st.Agent.NetMon) // the network monitor follows its settings (sniff/)
+	}
 	a.certs.Want(domains)
 	wait := func(d string) {
 		msg := "waiting for the Let's Encrypt certificate for " + d
@@ -402,7 +409,9 @@ func (a *Agent) Run(ctx context.Context) error {
 	go a.health.Run(ctx)
 	go a.watchPublic(ctx)
 	go a.watchGuard(ctx)
-	go a.watchPorts(ctx) // what listens, for the port policy (policy.go)
+	go a.watchPorts(ctx)  // what listens, for the port policy (policy.go)
+	a.net.ResumeUploads() // recordings an earlier run left (sniff/record.go)
+	defer a.net.Close()
 	a.reportLoop(ctx)
 	return nil
 }
@@ -1208,6 +1217,23 @@ func (a *Agent) runAction(ctx context.Context, st *proto.State, act proto.Action
 		}
 		b, _ := json.Marshal(checkExit(ctx, req))
 		return string(b), nil
+	case proto.ActionNetCapture: // a recording of packet headers, uploaded when it ends (sniff/record.go)
+		var req proto.NetCaptureArgs
+		if err := json.Unmarshal(act.Args, &req); err != nil {
+			return "", errors.New("the recording's settings cannot be read")
+		}
+		if !runtimeOK() {
+			return "", errors.New("recordings work on Linux only")
+		}
+		if err := a.net.StartCapture(req); err != nil {
+			return "", err
+		}
+		return "recording", nil
+	case proto.ActionNetCaptureStop:
+		var req proto.NetCaptureArgs
+		_ = json.Unmarshal(act.Args, &req)
+		a.net.StopCapture(req.ID)
+		return "stopping", nil
 	}
 	return "", fmt.Errorf("unknown action %q", act.Kind)
 }
@@ -1414,6 +1440,9 @@ func (a *Agent) report(ctx context.Context) {
 	live.Fwds = a.nft.FwdStates() // how the users' forwarding rules run (nft/userfwd.go)
 	live.Usage = a.facts.use()    // what the agent and the cores take of the host (slowfacts.go)
 	live.Outbox = a.out.statsNow()
+	if runtimeOK() {
+		live.Net = a.net.Live() // the network monitor now (sniff/)
+	}
 	var traffic []proto.UserTraffic
 	var ips []proto.IPSeen
 	var dests []proto.DestSeen
@@ -1477,6 +1506,7 @@ func (a *Agent) report(ctx context.Context) {
 	// Xray's state are every panel's
 	host := *live
 	host.Online, host.Certs, host.Cores = nil, nil, map[string]proto.CoreStatus{}
+	host.Net = nil // what crosses the host's network is the home panel's alone
 	if xs, ok := live.Cores["xray"]; ok {
 		host.Cores["xray"] = xs
 	}
@@ -1577,6 +1607,7 @@ func (a *Agent) report(ctx context.Context) {
 	caps.PortPolicy = true  // reports what listens and keeps the host to the port policy (policy.go)
 	// runs users' forwarding rules, which need nftables (nft/userfwd.go)
 	caps.UserForwards = caps.Nftables
+	caps.NetMon = runtimeOK() // the network monitor (sniff/)
 	addrs := sys.LocalAddrs()
 	// the host's name servers changed: the users' servers' account may ask the new ones (nft solo_out)
 	if a.resolvers != nil && !slices.Equal(a.resolvers, sys.Resolvers()) {
@@ -1589,6 +1620,9 @@ func (a *Agent) report(ctx context.Context) {
 	geoDrops := a.nft.TakeGeoDrops()
 	a.out.add(traffic, fwds, ips, dests, proto.NICDelta{RX: rx, TX: tx}, events, geoDrops, &Baselines{Boot: a.boot,
 		WG: a.wg.Baseline(), NFT: a.nft.Baseline(), Xray: a.xray.LogPos(), Hy: a.hy.LogPos()})
+	if runtimeOK() {
+		a.out.addNet(a.net.TakeBatch()) // what the network monitor counted, counted once like traffic
+	}
 	a.mu.Lock()
 	mergeErrs := a.mergeErrs
 	a.mu.Unlock()

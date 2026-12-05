@@ -294,6 +294,9 @@ func (p *Panel) retention(ctx context.Context) {
 		if _, err := tx.Exec(`DELETE FROM actions WHERE status != 'pending' AND done_at < ?`, now()-30*86400); err != nil {
 			return err
 		}
+		if err := netRetention(tx, set, p.dayKey); err != nil { // the network monitor's history (netmon.go)
+			return err
+		}
 		return auditRetention(tx, set) // the change log, revisions, gaps, health history (audit.go)
 	})
 	logErr("retention", err)

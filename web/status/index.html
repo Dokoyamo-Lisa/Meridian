@@ -234,68 +234,112 @@
   </section>
 
   <!-- ================================================================ the user's own page -->
+  <!-- who they are and whether they can connect, what needs saying, and the page in plain sections
+       (#/me/<section>). Only the shared parts (.panel, .btn, .seg, .note-box, .kv) are used, so
+       every look styles it. -->
   <section class="view page" id="v-me" data-view="me" aria-labelledby="hMe" hidden>
     <header class="page-h me-h">
-      <div>
+      <div class="me-who">
         <h1 id="hMe" data-i18n="Your usage">Your usage</h1>
         <p id="meSub"></p>
       </div>
-      <div class="me-actions">
-        <button class="btn" type="button" id="pwBtn"><svg class="ic sm"><use href="#i-key"/></svg><span data-i18n="Change password">Change password</span></button>
-        <button class="btn" type="button" id="logoutBtn"><svg class="ic sm"><use href="#i-logout"/></svg><span data-i18n="Sign out">Sign out</span></button>
-      </div>
+      <span class="chip me-state" id="meState"></span>
     </header>
-    <form class="panel pw-panel hidden" id="pwForm">
-      <header class="ph"><h2 data-i18n="Change your password">Change your password</h2><span class="pm" data-i18n="at least 10 characters · your other signed-in browsers are signed out">at least 10 characters · your other signed-in browsers are signed out</span></header>
-      <input type="text" name="username" autocomplete="username" hidden>
-      <div class="pw-fields">
-        <label class="field"><span data-i18n="Current password">Current password</span><input name="current" type="password" autocomplete="current-password" maxlength="128" required></label>
-        <label class="field"><span data-i18n="New password">New password</span><input name="new" type="password" autocomplete="new-password" minlength="10" maxlength="72" required></label>
-        <label class="field"><span data-i18n="New password again">New password again</span><input name="again" type="password" autocomplete="new-password" minlength="10" maxlength="72" required></label>
-      </div>
-      <p class="err" id="pwErr" role="alert"></p>
-      <div class="row-end">
-        <button type="button" class="btn ghost" id="pwCancel" data-i18n="Cancel">Cancel</button>
-        <button type="submit" class="btn primary" id="pwSubmit" data-i18n="Change password">Change password</button>
-      </div>
-    </form>
     <div class="me-flags" id="meFlags"></div>
-    <div class="me-grid">
-      <section class="panel me-cycle">
-        <header class="ph"><h2 data-i18n="Data left">Data left</h2><span class="pm" id="cycleMeta"></span></header>
-        <div class="pb" id="meCycle"></div>
-      </section>
+    <div class="me-tabs-wrap">
+      <div class="seg me-tabs" id="meTabs" role="tablist" aria-label="Your page" data-i18n-aria="Your page">
+        <button type="button" role="tab" data-v="home" aria-selected="true" aria-controls="meP-home" data-i18n="Overview">Overview</button>
+        <button type="button" role="tab" data-v="connect" aria-selected="false" aria-controls="meP-connect" data-i18n="Connect">Connect</button>
+        <button type="button" role="tab" data-v="usage" aria-selected="false" aria-controls="meP-usage" data-i18n="Usage">Usage</button>
+        <button type="button" role="tab" data-v="devices" aria-selected="false" aria-controls="meP-devices"><span data-i18n="Devices">Devices</span> <span class="me-count" id="meTabDev"></span></button>
+        <button type="button" role="tab" data-v="forwarding" aria-selected="false" aria-controls="meP-forwarding" hidden data-i18n="Port forwarding">Port forwarding</button>
+        <button type="button" role="tab" data-v="account" aria-selected="false" aria-controls="meP-account" data-i18n="Account">Account</button>
+        <span class="ind" aria-hidden="true"></span>
+      </div>
+    </div>
+
+    <div class="me-pane" id="meP-home" data-pane="home" role="tabpanel">
+      <div class="me-grid">
+        <section class="panel me-cycle">
+          <header class="ph"><h2 data-i18n="Your data">Your data</h2><span class="pm" id="cycleMeta"></span></header>
+          <div class="pb" id="meCycle"></div>
+        </section>
+        <section class="panel me-quick">
+          <header class="ph"><h2 data-i18n="Connect">Connect</h2></header>
+          <div class="pb" id="meQuick"></div>
+        </section>
+      </div>
+    </div>
+
+    <div class="me-pane" id="meP-connect" data-pane="connect" role="tabpanel" hidden>
       <section class="panel me-link">
-        <header class="ph"><h2 data-i18n="Your link">Your link</h2><span class="pm" data-i18n="for your apps">for your apps</span></header>
+        <header class="ph"><h2 data-i18n="Set up your app">Set up your app</h2><span class="pm" data-i18n="once per device">once per device</span></header>
+        <ol class="me-steps">
+          <li data-i18n="Install one of the apps below on your phone or computer.">Install one of the apps below on your phone or computer.</li>
+          <li data-i18n="Tap “Add to app” next to it - or copy your link and add it in the app as a subscription.">Tap “Add to app” next to it - or copy your link and add it in the app as a subscription.</li>
+          <li data-i18n="Turn the connection on in the app. It keeps your servers up to date by itself.">Turn the connection on in the app. It keeps your servers up to date by itself.</li>
+        </ol>
         <div class="pb" id="meLink"></div>
       </section>
     </div>
-    <div class="me-grid">
-      <section class="panel">
-        <header class="ph"><h2 data-i18n="Connected now">Connected now</h2><span class="pm" id="meDevMeta"></span></header>
-        <div class="pb"><div class="mini-list" id="meDevices"></div></div>
-      </section>
-      <section class="panel hidden" id="meRegPanel">
-        <header class="ph"><h2 data-i18n="Your addresses">Your addresses</h2><span class="pm" id="meRegMeta"></span></header>
-        <div class="pb" id="meReg"></div>
-      </section>
+
+    <div class="me-pane" id="meP-usage" data-pane="usage" role="tabpanel" hidden>
       <section class="panel">
         <header class="ph"><h2 data-i18n="Last 30 days">Last 30 days</h2><span class="pm" id="meDaysMeta"></span></header>
-        <div class="pb"><div class="bars me-bars" id="meDays"></div></div>
+        <div class="pb"><div class="kv-grid me-used" id="meUsed"></div><div class="bars me-bars" id="meDays"></div></div>
+      </section>
+      <section class="panel">
+        <header class="ph"><h2 data-i18n="By server">By server</h2><span class="pm" id="meSrvMeta"></span></header>
+        <div class="pb"><div class="tbl-wrap" id="meServers"></div></div>
       </section>
     </div>
-    <section class="panel hidden" id="meFwdPanel">
-      <header class="ph"><h2 data-i18n="Port forwarding">Port forwarding</h2><span class="pm" id="meFwdMeta"></span></header>
-      <div class="pb" id="meFwd"></div>
-    </section>
-    <section class="panel">
-      <header class="ph"><h2 data-i18n="By server">By server</h2><span class="pm" id="meSrvMeta"></span></header>
-      <div class="pb"><div class="tbl-wrap" id="meServers"></div></div>
-    </section>
-    <section class="panel hidden" id="meTelegram">
-      <header class="ph"><h2>Telegram</h2><span class="pm"></span></header>
-      <div class="pb"></div>
-    </section>
+
+    <div class="me-pane" id="meP-devices" data-pane="devices" role="tabpanel" hidden>
+      <div class="me-grid">
+        <section class="panel">
+          <header class="ph"><h2 data-i18n="Connected now">Connected now</h2><span class="pm" id="meDevMeta"></span></header>
+          <div class="pb"><div class="mini-list" id="meDevices"></div></div>
+        </section>
+        <section class="panel hidden" id="meRegPanel">
+          <header class="ph"><h2 data-i18n="Your addresses">Your addresses</h2><span class="pm" id="meRegMeta"></span></header>
+          <div class="pb" id="meReg"></div>
+        </section>
+      </div>
+    </div>
+
+    <div class="me-pane" id="meP-forwarding" data-pane="forwarding" role="tabpanel" hidden>
+      <section class="panel hidden" id="meFwdPanel">
+        <header class="ph"><h2 data-i18n="Port forwarding">Port forwarding</h2><span class="pm" id="meFwdMeta"></span></header>
+        <div class="pb" id="meFwd"></div>
+      </section>
+    </div>
+
+    <div class="me-pane" id="meP-account" data-pane="account" role="tabpanel" hidden>
+      <form class="panel pw-panel" id="pwForm">
+        <header class="ph"><h2 data-i18n="Change your password">Change your password</h2></header>
+        <p class="hint-p me-note" data-i18n="At least 10 characters. Your other signed-in browsers are signed out.">At least 10 characters. Your other signed-in browsers are signed out.</p>
+        <input type="text" name="username" autocomplete="username" hidden>
+        <div class="pw-fields">
+          <label class="field"><span data-i18n="Current password">Current password</span><input name="current" type="password" autocomplete="current-password" maxlength="128" required></label>
+          <label class="field"><span data-i18n="New password">New password</span><input name="new" type="password" autocomplete="new-password" minlength="10" maxlength="72" required></label>
+          <label class="field"><span data-i18n="New password again">New password again</span><input name="again" type="password" autocomplete="new-password" minlength="10" maxlength="72" required></label>
+        </div>
+        <p class="err" id="pwErr" role="alert"></p>
+        <div class="row-end">
+          <button type="button" class="btn ghost" id="pwCancel" data-i18n="Clear">Clear</button>
+          <button type="submit" class="btn primary" id="pwSubmit" data-i18n="Change password">Change password</button>
+        </div>
+      </form>
+      <section class="panel hidden" id="meTelegram">
+        <header class="ph"><h2>Telegram</h2><span class="pm"></span></header>
+        <div class="pb"></div>
+      </section>
+      <section class="panel">
+        <header class="ph"><h2 data-i18n="Sign out">Sign out</h2></header>
+        <p class="hint-p me-note" id="meSignedIn"></p>
+        <div class="row-end"><button class="btn" type="button" id="logoutBtn"><svg class="ic sm"><use href="#i-logout"/></svg><span data-i18n="Sign out">Sign out</span></button></div>
+      </section>
+    </div>
   </section>
 </main>
 

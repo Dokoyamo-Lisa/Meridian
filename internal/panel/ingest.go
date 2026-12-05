@@ -274,6 +274,14 @@ func (p *Panel) ingest(ctx context.Context, srv *Server, rep *proto.Report) (int
 		if old := p.live.get(srv.ID); old != nil {
 			before = old.Live.Policy
 		}
+		// the network monitor's part lives in its own store, not with every page's live data (netmon.go)
+		if nl := rep.Live.Net; nl != nil {
+			sanitizeNetLive(nl)
+			rep.Live.Net = nil
+			p.mon.put(srv.ID, nl, time.Now())
+			p.mon.noteCaptures(ctx, p, srv, nl.Captures)
+			p.netAlerts(ctx, srv) // the supervisor's alert rules (netmon.go)
+		}
 		p.live.put(srv.ID, *rep.Live)
 		p.policyEvents(srv, before, rep.Live.Policy) // the port policy not applied, an approved port closed (serveraccess.go)
 		p.checkLimitsSoon(ctx, srv.AccountID)        // at most every 2 seconds per account, the last report always (perf.go)
@@ -466,6 +474,9 @@ func (p *Panel) applyBatchNotes(tx *sql.Tx, srv *Server, b *proto.Batch, set Set
 		return err
 	}
 	day := p.dayKey(time.Unix(ts, 0))
+	if err := storeNetBatch(tx, srv, b.Net, day, ts); err != nil { // the network monitor's history (netmon.go)
+		return err
+	}
 
 	// which subscriptions and nodes this server may report on, and when each user's cycle began - only
 	// the users the batch names are read, however many the account has

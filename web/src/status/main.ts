@@ -1809,8 +1809,26 @@ function updateMe() {
   if (!m || S.view !== 'me') return
   setText($('#hMe'), m.name ? t('Hello, {name}', { name: m.name }) : t('Your usage'))
   const ended = !!m.expires_at && m.expires_at <= now()
-  const state = [m.status === 'paused' ? t('paused') : m.status === 'out_of_data' ? t('out of data') : '', ended ? t('access ended') : ''].filter(Boolean)
-  setText($('#meSub'), t('Signed in as {user}', { user: m.username }) + state.map((x) => ' · ' + x).join(''))
+  setText($('#meSub'), t('Signed in as {user}', { user: m.username }))
+  setText($('#meSignedIn'), t('Signed in as {user}. Signing out here does not affect your apps.', { user: m.username }))
+  const fl = new Set(m.flags || [])
+  const [stCls, stText] =
+    m.status === 'paused'
+      ? ['crit', t('Paused')]
+      : ended
+        ? ['crit', t('Access ended')]
+        : m.status === 'out_of_data'
+          ? ['crit', t('Out of data')]
+          : fl.has('near_quota')
+            ? ['warn', t('Data running low')]
+            : fl.has('expiring')
+              ? ['warn', t('Ends soon')]
+              : fl.has('over_ip_limit')
+                ? ['warn', t('Too many devices')]
+                : ['good', t('Ready to use')]
+  const st = $('#meState')
+  st.className = `chip me-state ${stCls}`
+  st.textContent = stText
 
   // notes: paused, over quota, expiry ...
   const flags = clear($('#meFlags'))
@@ -1850,35 +1868,125 @@ function updateMe() {
       'div.left-hero',
       { cls: pct == null ? '' : severity(pct) },
       (gaugeXL = h('div.r-g.xl', svg, c) as HTMLElement),
-      h('div.left-v', big, h('span.of', left != null ? t('left of {quota} · {used} used this cycle', { quota: size(m.quota), used: bytes(used) }) : t('{used} used this cycle', { used: bytes(used) }))),
+      h('div.left-v', big, h('span.of', left != null ? t('left of {quota} · {used} used so far', { quota: size(m.quota), used: bytes(used) }) : t('{used} used so far', { used: bytes(used) }))),
     ),
   )
   drawUsage(gaugeXL, svg, val, m, pct == null ? (limLeft != null ? limLeft / 100 : 1) : (100 - Math.min(100, pct)) / 100)
   const lim = limitList(m)
   if (lim) cyc.append(lim)
-  const kvItem = (label: string, value: string, cls?: string) => h('div.kv', h('small', label), h('b', { cls }, value))
+  const kvItem = (label: string, value: string, cls?: string, sub?: string) => h('div.kv', h('small', label), h('b', { cls }, value), sub ? h('span.kv-sub', sub) : null)
+  const lim2 = [m.ip_limit, m.self_ip_limit].filter((n) => n > 0)
+  const allowed = lim2.length ? Math.min(...lim2) : 0
   cyc.append(
     h(
-      'div.kv-grid',
-      kvItem(m.count_mode === 'down' ? t('Uploaded (not counted)') : t('Uploaded'), bytes(m.used.up)),
-      kvItem(m.count_mode === 'up' ? t('Downloaded (not counted)') : t('Downloaded'), bytes(m.used.down)),
-      kvItem(t('Cycle started'), m.cycle_start ? isoDate(m.cycle_start) : '—'),
-      kvItem(t('Starts over'), m.next_reset ? `${isoDate(m.next_reset)} · ${inDays(daysUntil(m.next_reset))}` : t('Never')),
+      'div.kv-grid.me-facts',
+      kvItem(t('Data renews'), m.next_reset ? isoDate(m.next_reset) : t('Never'), undefined, m.next_reset ? inDays(daysUntil(m.next_reset)) : undefined),
       ended
         ? kvItem(t('Access ended'), isoDate(m.expires_at), 'crit')
-        : kvItem(t('Access until'), m.expires_at ? isoDate(m.expires_at) : t('No end date'), m.expires_at && m.expires_at - now() < 3 * 86400 ? 'warn' : undefined),
-      kvItem(t('Devices now'), m.ip_limit ? t('{used} of {limit}', { used: m.devices.length, limit: m.ip_limit }) : String(m.devices.length), m.ip_limit && m.devices.length > m.ip_limit ? 'warn' : undefined),
-      kvItem(t('In total'), bytes(m.total.up + m.total.down)),
+        : kvItem(
+            t('Access ends'),
+            m.expires_at ? isoDate(m.expires_at) : t('No end date'),
+            m.expires_at && m.expires_at - now() < 3 * 86400 ? 'warn' : undefined,
+            m.expires_at ? inDays(daysUntil(m.expires_at)) : undefined,
+          ),
+      kvItem(t('Devices online'), allowed ? t('{used} of {limit}', { used: m.devices.length, limit: allowed }) : String(m.devices.length), allowed && m.devices.length > allowed ? 'warn' : undefined),
     ),
   )
-  setText($('#cycleMeta'), m.next_reset ? t('starts over {when}', { when: inDays(daysUntil(m.next_reset)) }) : '')
+  setText($('#cycleMeta'), '')
+  // the usage section: how the data went, up and down
+  clear($('#meUsed')).append(
+    kvItem(m.count_mode === 'down' ? t('Uploaded (not counted)') : t('Uploaded'), bytes(m.used.up)),
+    kvItem(m.count_mode === 'up' ? t('Downloaded (not counted)') : t('Downloaded'), bytes(m.used.down)),
+    kvItem(t('Counted since'), m.cycle_start ? isoDate(m.cycle_start) : '—'),
+    kvItem(t('Since you started'), bytes(m.total.up + m.total.down)),
+  )
 
+  renderQuick(m)
   renderLink(m)
   renderMyServers(m)
   renderMyDays(m)
   renderDevices(m)
+  syncMeTabs()
   void loadRegistered()
   void loadForwards({ toast, copy: (txt, done) => void copyText(txt, done) }) // port forwarding (forwards.ts)
+}
+
+// ---------------------------------------------------------------- the page's sections and its facts
+
+// The users' page is in sections - data and link, usage, devices, port forwarding (when they have
+// any), account - picked from the tabs and kept in the address (#/me/<section>), with four facts above
+// them that stay in sight whichever is open.
+type MeSection = 'home' | 'connect' | 'usage' | 'devices' | 'forwarding' | 'account'
+const ME_SECTIONS: MeSection[] = ['home', 'connect', 'usage', 'devices', 'forwarding', 'account']
+let meSection: MeSection = 'home'
+let meTabs: Segment | null = null
+
+const meTab = (v: MeSection) => $<HTMLButtonElement>(`#meTabs [data-v="${v}"]`)
+
+function sectionOfHash(): MeSection {
+  const v = (/^#\/me\/(\w+)/.exec(location.hash) || [])[1] as MeSection | undefined
+  return v && ME_SECTIONS.includes(v) ? v : 'home'
+}
+
+function setMeSection(v: MeSection, keepAddress = false) {
+  if (meTab(v)?.hidden) v = 'home'
+  meSection = v
+  $$('#v-me .me-pane').forEach((el) => (el.hidden = el.dataset.pane !== v))
+  meTabs?.select(v, false)
+  if (!keepAddress && S.view === 'me') {
+    // a section opens at its start: the tabs come back into view under the bar
+    const wrap = $('#v-me .me-tabs-wrap')
+    const bar = $('#top').getBoundingClientRect().bottom
+    if (wrap.getBoundingClientRect().top < bar) scrollTo({ top: wrap.getBoundingClientRect().top + scrollY - bar - 8, behavior: motion.reduced ? 'auto' : 'smooth' })
+    const hash = v === 'home' ? (onMePath() ? '' : '#/me') : `#/me/${v}`
+    if (location.hash !== hash) history.replaceState(history.state, '', location.pathname + location.search + hash)
+  }
+}
+
+// syncMeTabs shows the port forwarding tab only to someone who has any, and counts the devices.
+function syncMeTabs() {
+  const fwd = meTab('forwarding')
+  if (fwd) fwd.hidden = $('#meFwdPanel').classList.contains('hidden')
+  setText($('#meTabDev'), S.me && S.me.devices.length ? String(S.me.devices.length) : '')
+  if (fwd?.hidden && meSection === 'forwarding') setMeSection('home')
+  meTabs?.place(false)
+}
+
+function initMeTabs() {
+  meTabs = segment($('#meTabs'), (v) => setMeSection(v as MeSection))
+  // the arrow keys move between the tabs, as in any tab list
+  $('#meTabs').addEventListener('keydown', (e) => {
+    if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return
+    const tabs = $$<HTMLButtonElement>('#meTabs [role="tab"]').filter((b) => !b.hidden)
+    const i = tabs.findIndex((b) => b.dataset.v === meSection)
+    const next = tabs[(i + (e.key === 'ArrowRight' ? 1 : tabs.length - 1)) % tabs.length]
+    if (!next) return
+    e.preventDefault()
+    setMeSection(next.dataset.v as MeSection)
+    next.focus()
+  })
+  // port forwarding appears when forwards.ts finds the user has some
+  new MutationObserver(syncMeTabs).observe($('#meFwdPanel'), { attributes: true, attributeFilter: ['class'] })
+}
+
+// renderQuick: the one thing to do on the overview - put the link in an app - in three buttons.
+function renderQuick(m: PortalMe) {
+  const host = $('#meQuick')
+  const key = [currentLang(), m.link, (m.clients || []).length].join('|')
+  if (host.dataset.key === key && host.children.length) return
+  host.dataset.key = key
+  const qr = h('div.qr-inline.hidden', h('div.qr-box'), h('p', t("Open your app's “add subscription” or “scan” screen and point it here.")))
+  clear(host).append(
+    h('p.hint-p.me-lead', t('Add your link to an app once. The app then connects you and keeps your servers up to date by itself.')),
+    h(
+      'div.me-btns',
+      h('button.btn.primary', { type: 'button', onclick: () => copyText(m.link, t('Link copied')) }, icon('copy', 'sm'), t('Copy my link')),
+      h('button.btn', { type: 'button', 'aria-expanded': 'false', onclick: (e: Event) => toggleQRIn(e.currentTarget as HTMLElement, qr, m.link, t('QR code of your link')) }, icon('qr', 'sm'), t('QR code')),
+      h('button.btn', { type: 'button', onclick: () => setMeSection('connect') }, t('Choose an app')),
+    ),
+    qr,
+    h('p.hint-p', t('Keep the link private - anyone who has it can use your data.')),
+  )
 }
 
 // ---------------------------------------------------------------- the user's registered addresses
@@ -2760,6 +2868,7 @@ function initAuth() {
     S.meState = 'none'
     meDaysFirst = true
     clear($('#meLink'))
+    clear($('#meQuick'))
     toast(t('Signed out'))
     renderAuth()
     go('#/')
@@ -2785,19 +2894,14 @@ function initAuth() {
     go('#/')
   })
 
-  // the password change opens in place, above the page's panels
+  // the password change is in the account section; the button in the header goes there
   const pwForm = $('#pwForm') as HTMLFormElement
-  const pwShow = (on: boolean) => {
-    pwForm.classList.toggle('hidden', !on)
-    $('#pwBtn').setAttribute('aria-expanded', String(on))
-    if (!on) return
+  const pwClear = () => {
     pwForm.reset()
     setText($('#pwErr'), '')
     ;($('input[name=username]', pwForm) as HTMLInputElement).value = S.me?.username || ''
-    ;($('input[name=current]', pwForm) as HTMLInputElement).focus()
   }
-  $('#pwBtn').addEventListener('click', () => pwShow(pwForm.classList.contains('hidden')))
-  $('#pwCancel').addEventListener('click', () => pwShow(false))
+  $('#pwCancel').addEventListener('click', pwClear)
   pwForm.addEventListener('submit', async (e) => {
     e.preventDefault()
     const fd = new FormData(pwForm)
@@ -2810,7 +2914,7 @@ function initAuth() {
     btn.disabled = true
     try {
       await api('/api/portal/password', { current: String(fd.get('current') || ''), new: next })
-      pwShow(false)
+      pwClear()
       toast(t('Password changed'))
     } catch (err) {
       setText($('#pwErr'), err instanceof Error ? err.message : t('Could not change the password'))
@@ -3003,6 +3107,7 @@ function route() {
   // the parts the supervisor keeps to themselves
   if ((v === 'overview' && !overviewOn()) || (v === 'events' && !eventsOn())) v = defaultView()
   showView(v)
+  if (v === 'me') setMeSection(sectionOfHash(), true)
 }
 
 function showView(v: View) {
@@ -3370,6 +3475,7 @@ async function init() {
   initFlow()
   initFolds()
   initDrawer()
+  initMeTabs()
   initAuth()
   // a display, not a document: copying is off outside form fields and the user's own page
   for (const evName of ['copy', 'cut']) {

@@ -2,6 +2,23 @@
 
 Last updated 2026-12-05 (version 1.6.1).
 
+## Tested for the network monitor (1.6.3)
+
+- **Packets and connections** (`internal/netmon`): IPv4 TCP, IPv6 UDP cut short, a VLAN-tagged
+  Ethernet frame and a cut header; the flow table's counts, series and limit; address sets and lists;
+  filters; a PCAP file written, read back and imported with directions guessed; the IANA registry
+  loaded (over 10,000 services).
+- **Capture** (`internal/agent/sniff`, in a network namespace with `unshare -rn`): TCP and UDP on the
+  loopback counted through the TPACKET_V3 ring, and a short recording written; skipped without the
+  right to capture.
+- **Panel** (`TestNetMonitor`, `TestNetListsAndFavorites`, `TestNetCapturesAndImports`): live reports
+  sanitized and served per account, history counted once for a resent batch, per-server settings
+  checked and sent to the agent, alert rules raising events with their cool-down, blocklists and
+  favourites marking connections, recordings uploaded in pieces with wrong offsets refused and the
+  file checked as PCAP, imports analysed; user sessions and read-only tokens refused.
+- **Not tested yet**: real agents in the e2e VM, a busy host's drop counts, a recording resumed
+  after an agent restart, other byte orders and link types in imports.
+
 ## Tested for audit and performance (1.6.1)
 
 - **Change log** (`TestChangeLog`, `TestRedact`): browser, token and failed changes logged with who and

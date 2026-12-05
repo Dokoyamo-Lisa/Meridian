@@ -35,10 +35,11 @@ var notifyGroups = map[string][]string{
 	"certificates": {"cert_expiring"},
 	"security": {"login_failed", "login", "password_changed", "totp_disabled", "token_created", "console_opened", "telegram_panel_linked",
 		"signin_blocked", "passkey_added", "passkey_removed"},
-	"health": {"risk_critical", "risk_high"}, // health checks' high and critical findings (health.go)
+	"health":  {"risk_critical", "risk_high"}, // health checks' high and critical findings (health.go)
+	"network": {"net_alert"},                  // the network monitor's alert rules (netmon.go)
 }
 
-var defaultNotifyGroups = []string{"servers", "users", "certificates", "health"}
+var defaultNotifyGroups = []string{"servers", "users", "certificates", "health", "network"}
 
 // notifyConfig is stored on its own (settings key "notify"), never in the panel settings that
 // read-only tokens can fetch: the bot token and a webhook URL are secrets.
@@ -68,7 +69,7 @@ type notifyView struct {
 	TelegramToken string   `json:"telegram_token" doc:"The bot token, masked (its bot id and last characters); empty when none is set"`
 	TelegramChat  string   `json:"telegram_chat" doc:"The Telegram chat notifications go to"`
 	WebhookURL    string   `json:"webhook_url" doc:"The webhook, masked (scheme and host); empty when none is set"`
-	Groups        []string `json:"groups" doc:"What is sent: servers (offline, back online, rebooted, failed to apply, crashed cores, keeps losing the panel, moved to a relay, backups failed or restored, a subscription link that cannot be read, a port policy not applied or an approved port closed), users (quota used up, a protocol's limit used up, access ended or ending, over the device limit), certificates (shared certificates, and those pasted into a protocol, expiring), security (sign-ins, failed sign-ins, password and two-factor changes, new API tokens), health (high and critical health risks)"`
+	Groups        []string `json:"groups" doc:"What is sent: servers (offline, back online, rebooted, failed to apply, crashed cores, keeps losing the panel, moved to a relay, backups failed or restored, a subscription link that cannot be read, a port policy not applied or an approved port closed), users (quota used up, a protocol's limit used up, access ended or ending, over the device limit), certificates (shared certificates, and those pasted into a protocol, expiring), security (sign-ins, failed sign-ins, password and two-factor changes, new API tokens), health (high and critical health risks), network (the network monitor's alert rules)"`
 	Active        bool     `json:"active" doc:"Whether a channel is set up"`
 	LastSentAt    int64    `json:"last_sent_at" doc:"When a notification was last delivered (Unix seconds)"`
 	LastError     string   `json:"last_error" doc:"Why the last attempt failed, if it did"`
@@ -79,7 +80,7 @@ type notifyInput struct {
 	TelegramToken *string   `json:"telegram_token" doc:"The bot's token from @BotFather; omit to keep the current one, empty to remove it"`
 	TelegramChat  *string   `json:"telegram_chat" doc:"The chat to write to: a numeric id (a group's is negative) or @channelname"`
 	WebhookURL    *string   `json:"webhook_url" doc:"An HTTPS address that receives a JSON POST ({text, content, events}) per batch; omit to keep the current one, empty to remove it"`
-	Groups        *[]string `json:"groups" doc:"What to send: servers, users, certificates, security, health"`
+	Groups        *[]string `json:"groups" doc:"What to send: servers, users, certificates, security, health, network"`
 	botInput
 }
 

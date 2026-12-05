@@ -620,7 +620,7 @@ export function dailyBars(host: HTMLElement, o: BarOpts) {
   const bw = Math.min(14, Math.max(2, band * 0.62))
   const Y = (v: number) => pt + (1 - v / max) * (H - pt - pb)
   const root = s('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': o.label })
-  for (const v of ticks) {
+  for (const v of ticks.filter(Number.isInteger)) { // bytes: no half-byte line that reads "1 B" twice
     const y = Math.round(Y(v)) + 0.5
     root.append(s('line', { class: v === 0 ? 'base-l' : 'grid-l', x1: pl, x2: W - pr, y1: y, y2: y }))
     root.append(s('text', { class: 'ax', x: pl - 8, y: y + 4, 'text-anchor': 'end' }, v === 0 ? '0' : bytesShort(v)))

@@ -217,6 +217,22 @@ func (c *Client) GeoList(ctx context.Context, want string) ([]byte, error) {
 
 var hexRE = regexp.MustCompile(`^[0-9a-f]{64}$`)
 
+// UploadCapture sends one piece of a network monitor recording (sniff/record.go).
+func (c *Client) UploadCapture(ctx context.Context, id string, off int64, data []byte, end bool) error {
+	q := url.Values{"id": {id}, "off": {strconv.FormatInt(off, 10)}}
+	if end {
+		q.Set("end", "1")
+	}
+	code, body, err := c.do(ctx, http.MethodPost, proto.NetCapturePath+"?"+q.Encode(), data)
+	if err != nil {
+		return err
+	}
+	if code != http.StatusOK {
+		return fmt.Errorf("the panel answered %d: %s", code, strings.TrimSpace(string(body)))
+	}
+	return nil
+}
+
 // Report sends a report and returns the acknowledged batch sequence.
 func (c *Client) Report(ctx context.Context, rep *proto.Report) (int64, error) {
 	plain, err := json.Marshal(rep)

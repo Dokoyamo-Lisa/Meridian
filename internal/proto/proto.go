@@ -306,6 +306,8 @@ type AgentSettings struct {
 	// Transport is how the agent talks to the panel: "" = over its WebSocket (WSPath, falling back to
 	// HTTP by itself while that cannot be opened), "http" = HTTP requests only (1.0 and later).
 	Transport string `json:"transport,omitempty"`
+	// NetMon: the network monitor (Caps.NetMon; 1.6.3 and later)
+	NetMon NetMonSettings `json:"netmon"`
 }
 
 // Cores pins the versions the agent runs. Upgrades happen only through an explicit action.
@@ -715,6 +717,9 @@ type Caps struct {
 	// UserForwards: the agent runs users' port forwarding rules (Forward.Group, State.FwdGroups) and
 	// reports how each runs (Live.Fwds); it needs nftables (1.6.1).
 	UserForwards bool `json:"user_forwards,omitempty"`
+	// NetMon: the agent runs the network monitor (AgentSettings.NetMon, Live.Net, Batch.Net,
+	// ActionNetCapture; 1.6.3)
+	NetMon bool `json:"netmon,omitempty"`
 }
 
 // The console's WebSocket: the agent dials ConsolePath + the session's id; every message starts with
@@ -745,6 +750,8 @@ type Batch struct {
 	// Dropped: records the agent could not keep while this batch accumulated - over its limits (1.6.1;
 	// keys DropIPs, DropDests, DropEvents, DropPings). Traffic and forward bytes are never dropped.
 	Dropped map[string]int64 `json:"dropped,omitempty"`
+	// Net: what the network monitor counted (Caps.NetMon)
+	Net *NetBatch `json:"net,omitempty"`
 }
 
 // What a Batch may have dropped.
@@ -852,6 +859,8 @@ type Live struct {
 	// the reports on disk cost since the agent started
 	Usage  []ProcUsage  `json:"usage,omitempty"`
 	Outbox *OutboxStats `json:"outbox,omitempty"`
+	// Net: the network monitor now (Caps.NetMon)
+	Net *NetLive `json:"net,omitempty"`
 }
 
 // ProcUsage is one program's share of the host: processor (percent of one core, averaged since the

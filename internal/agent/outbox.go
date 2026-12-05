@@ -236,6 +236,80 @@ func (o *outbox) add(traffic []proto.UserTraffic, fwds []proto.FwdTraffic, ips [
 	}
 }
 
+// addNet adds what the network monitor counted to the accumulating batch: minutes and the hosts,
+// services, programs and protocols, each summed (the most hosts a batch carries is proto.NetMaxHosts,
+// the rest summed too).
+func (o *outbox) addNet(b *proto.NetBatch) {
+	if b == nil {
+		return
+	}
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	o.dirty, o.material = true, true
+	a := o.Accum
+	if a == nil {
+		a = &proto.Batch{From: time.Now().Unix()}
+		o.Accum = a
+	}
+	if a.Net == nil {
+		a.Net = &proto.NetBatch{}
+	}
+	mergeNet(a.Net, b)
+}
+
+func mergeNet(a, b *proto.NetBatch) {
+	mi := map[int64]int{}
+	for i, m := range a.Minutes {
+		mi[m.T] = i
+	}
+	for _, m := range b.Minutes {
+		if i, ok := mi[m.T]; ok {
+			a.Minutes[i].Add(m.NetCounts)
+		} else if len(a.Minutes) < 24*60 {
+			mi[m.T] = len(a.Minutes)
+			a.Minutes = append(a.Minutes, m)
+		}
+	}
+	a.Rest.Add(b.Rest)
+	hi := map[string]int{}
+	for i, h := range a.Hosts {
+		hi[h.IP] = i
+	}
+	for _, h := range b.Hosts {
+		if i, ok := hi[h.IP]; ok {
+			a.Hosts[i].Add(h.NetCounts)
+			a.Hosts[i].Conns += h.Conns
+			if a.Hosts[i].Name == "" {
+				a.Hosts[i].Name = h.Name
+			}
+		} else if len(a.Hosts) < proto.NetMaxHosts {
+			hi[h.IP] = len(a.Hosts)
+			a.Hosts = append(a.Hosts, h)
+		} else {
+			a.Rest.Add(h.NetCounts)
+		}
+	}
+	merge := func(dst []proto.NetUse, src []proto.NetUse, max int) []proto.NetUse {
+		idx := map[string]int{}
+		for i, u := range dst {
+			idx[u.Key] = i
+		}
+		for _, u := range src {
+			if i, ok := idx[u.Key]; ok {
+				dst[i].Add(u.NetCounts)
+				dst[i].Conns += u.Conns
+			} else if len(dst) < max {
+				idx[u.Key] = len(dst)
+				dst = append(dst, u)
+			}
+		}
+		return dst
+	}
+	a.Services = merge(a.Services, b.Services, 2000)
+	a.Programs = merge(a.Programs, b.Programs, 500)
+	a.Protos = merge(a.Protos, b.Protos, 32)
+}
+
 // addPings adds rounds of the ping monitors to the accumulating batch.
 func (o *outbox) addPings(rs []proto.PingResult) {
 	if len(rs) == 0 {

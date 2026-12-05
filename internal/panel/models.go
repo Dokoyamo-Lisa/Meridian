@@ -70,6 +70,13 @@ type Settings struct {
 	QuotaMode     string `json:"quota_mode" doc:"When a user's data runs out, on every protocol: strict (the default) = everything they have open is cut at once and new connections are refused; loose = new connections are refused at once, and what they have open may go on until quota_grace_min minutes have passed or quota_grace_gb GB more were used, whichever comes first - then it is cut. Cutting what is open needs agents 1.3 or later (older ones only refuse new connections); WireGuard devices are cut at once in both modes"`
 	QuotaGraceMin int    `json:"quota_grace_min" doc:"Loose mode: minutes what is open may go on (1-1440, default 10)"`
 	QuotaGraceGB  int    `json:"quota_grace_gb" doc:"Loose mode: GB more what is open may use (1-1000, default 5)"`
+
+	// the network monitor (netmon.go)
+	NetMonitor   bool `json:"net_monitor" doc:"Watch every server's network: the agent reads the headers of every packet on the server's interfaces (never their content) and reports connections, hosts, services and programs (agents 1.6.3 and later). A server can be left out on its own Monitor settings"`
+	NetRetention int  `json:"net_retention" doc:"Days to keep the network monitor's history: traffic per minute, per remote address, service and program (1-400, default 30)"`
+	NetNames     bool `json:"net_names" doc:"Look up the names of the addresses servers talk to (reverse DNS, through each server's own resolver)"`
+	NetPrograms  bool `json:"net_programs" doc:"Find which program on the server owns each connection"`
+	NetFlows     int  `json:"net_flows" doc:"The most connections one live report carries, the busiest first (100-5000, default 500); what the rest carried is counted together"`
 }
 
 func defaultSettings() Settings {
@@ -79,6 +86,11 @@ func defaultSettings() Settings {
 		ConnLog:          true,
 		DestLog:          true,
 		LogRetention:     30,
+		NetMonitor:       true,
+		NetRetention:     30,
+		NetNames:         true,
+		NetPrograms:      true,
+		NetFlows:         proto.NetDefaultFlows,
 		AuditChanges:     true,
 		AuditBodies:      true,
 		AuditRetention:   180,
@@ -155,6 +167,14 @@ func (s *Settings) normalize() {
 	if s.LogRetention > 400 {
 		s.LogRetention = 400
 	}
+	if s.NetRetention < 1 {
+		s.NetRetention = d.NetRetention
+	}
+	s.NetRetention = min(s.NetRetention, 400)
+	if s.NetFlows < 100 {
+		s.NetFlows = d.NetFlows
+	}
+	s.NetFlows = min(s.NetFlows, proto.NetMaxFlows)
 	if s.AuditRetention < 7 {
 		s.AuditRetention = d.AuditRetention
 	}

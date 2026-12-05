@@ -85,6 +85,8 @@ func (p *Panel) agentWSRequest(ctx context.Context, up *http.Request, serverID i
 		h = p.handleAgentReport
 	case in.Method == http.MethodGet && strings.HasPrefix(path, "/agent/v1/geo/"):
 		h = p.handleAgentGeo
+	case in.Method == http.MethodPost && path == proto.NetCapturePath:
+		h = p.handleAgentCapture
 	default:
 		ans.Status = http.StatusNotFound
 		return ans, []byte("not over the WebSocket - send it as an HTTP request")

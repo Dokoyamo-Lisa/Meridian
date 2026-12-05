@@ -842,6 +842,52 @@ var mcpTools = []mcpTool{
 			}
 			return v, err
 		}},
+	{Name: "network_now", Title: "What crosses the servers' networks now",
+		Description: "The network monitor's overview: per server whether it watches and how busy it is, the last ten minutes second by second (bytes and packets in and out), and the busiest remote hosts, services, programs, countries and protocols now.",
+		Props:       map[string]any{"server_id": pInt("Only this server")},
+		Run: func(c *mcpCall, a map[string]any) (any, error) {
+			srv, _ := argInt(a, "server_id")
+			return c.api("GET", "/api/net/overview"+qs("server", srv), nil)
+		}},
+	{Name: "network_connections", Title: "Connections on the servers",
+		Description: "The servers' connections of the last hour as their network monitor sees them: protocol, both sides, service, country and network, the program on the server, the other side's name, bytes and speed now, blocklist and favourite marks. At most 200.",
+		Props: map[string]any{
+			"server_id": pInt("Only this server"),
+			"query":     pStr("Part of an address, name, network, program or service"),
+			"flag":      pStr("blocklist, favorite or suspicious: only those"),
+			"active":    map[string]any{"type": "boolean", "description": "Only connections carrying something now"},
+			"sort":      pStr("rate (default), bytes, packets, first or last"),
+		},
+		Run: func(c *mcpCall, a map[string]any) (any, error) {
+			srv, _ := argInt(a, "server_id")
+			q, _ := argStr(a, "query")
+			flag, _ := argStr(a, "flag")
+			sort, _ := argStr(a, "sort")
+			act := ""
+			if v, ok := a["active"].(bool); ok && v {
+				act = "1"
+			}
+			return c.api("GET", "/api/net/flows"+qs("server", srv, "q", q, "flag", flag, "sort", sort, "active", act, "limit", int64(200)), nil)
+		}},
+	{Name: "network_history", Title: "Network traffic history",
+		Description: "What the servers' networks carried over past days, grouped by hosts, countries, asns (networks), services, programs or protos.",
+		Props: map[string]any{
+			"server_id": pInt("Only this server"),
+			"days":      pInt("How many days back (default 1)"),
+			"by":        pStr("hosts (default), countries, asns, services, programs or protos"),
+		},
+		Run: func(c *mcpCall, a map[string]any) (any, error) {
+			srv, _ := argInt(a, "server_id")
+			days, _ := argInt(a, "days")
+			by, _ := argStr(a, "by")
+			v, err := c.api("GET", "/api/net/history"+qs("server", srv, "days", days, "by", by), nil)
+			if m, ok := v.(map[string]any); ok {
+				if rows, ok := m["rows"].([]any); ok && len(rows) > 100 {
+					m["rows"] = rows[:100]
+				}
+			}
+			return v, err
+		}},
 	{Name: "user_traffic", Title: "User traffic",
 		Description: "Daily download/upload of one user and the totals per server and protocol.",
 		Props:       map[string]any{"user_id": pInt("User id"), "days": pInt("How many days (default 30)")},

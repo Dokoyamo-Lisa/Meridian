@@ -839,6 +839,7 @@ func (p *Panel) apiDeleteServer(w http.ResponseWriter, r *http.Request, a *Accou
 	p.touchServers(append(append(entries, exits...), id)...)
 	p.touchRoutes(r.Context(), s.AccountID) // rules elsewhere sent traffic to its protocols, or applied to it
 	p.live.drop(id)
+	p.mon.drop(id)
 	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 	return nil
 }

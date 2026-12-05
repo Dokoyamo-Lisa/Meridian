@@ -84,17 +84,20 @@ type Panel struct {
 	backupMu     sync.Mutex // one backup at a time (backups.go)
 	backupNameMu sync.Mutex // backupName: each name later than the last
 	backupLast   time.Time
-	nets         netStore    // the servers' network profiles (netprofile.go)
-	startedAt    int64       // when this panel started: a server's silence counts from then (markOffline)
-	console      consoleHub  // the supervisor's consoles (console.go)
-	sourceMu     sync.Mutex  // one subscription link refresh at a time (extsources.go)
-	sourcesBusy  atomic.Bool // the scheduled refreshes are running
-	dyn          dynState    // dynamic DNS names, Cloudflare and the panel's own address (ddns.go)
-	tg           tgState     // codes that link Telegram accounts (tglink.go)
+	nets         netStore      // the servers' network profiles (netprofile.go)
+	mon          *monStore     // the network monitor's live view (netmon.go)
+	monLists     netListCache  // its blocklists, parsed (netmon.go)
+	analyses     analysisCache // recordings and imported PCAP files lately read (netmon_capture.go)
+	startedAt    int64         // when this panel started: a server's silence counts from then (markOffline)
+	console      consoleHub    // the supervisor's consoles (console.go)
+	sourceMu     sync.Mutex    // one subscription link refresh at a time (extsources.go)
+	sourcesBusy  atomic.Bool   // the scheduled refreshes are running
+	dyn          dynState      // dynamic DNS names, Cloudflare and the panel's own address (ddns.go)
+	tg           tgState       // codes that link Telegram accounts (tglink.go)
 }
 
 func New(cfg Config, d *db.DB) (*Panel, error) {
-	p := &Panel{cfg: cfg, db: d, hub: newHub(), live: newLiveStore(), limiter: newRateLimiter(), notify: newNotifier(), upd: &updater{},
+	p := &Panel{cfg: cfg, db: d, hub: newHub(), live: newLiveStore(), mon: newMonStore(), limiter: newRateLimiter(), notify: newNotifier(), upd: &updater{},
 		nonces: newNonceCache(), digests: newDigestCache(),
 		agentSums: agentSums{at: map[string]time.Time{}, sums: map[string]string{}}, startedAt: now()}
 	if err := p.loadSettings(); err != nil {
@@ -327,8 +330,11 @@ func writeErr(w http.ResponseWriter, err error) {
 	}
 }
 
-func readJSON(r *http.Request, v any) error {
-	dec := json.NewDecoder(http.MaxBytesReader(nil, r.Body, 1<<20))
+func readJSON(r *http.Request, v any) error { return readJSONMax(r, v, 1<<20) }
+
+// readJSONMax is readJSON for bodies that may be larger (a blocklist's text).
+func readJSONMax(r *http.Request, v any, limit int64) error {
+	dec := json.NewDecoder(http.MaxBytesReader(nil, r.Body, limit))
 	if err := dec.Decode(v); err != nil {
 		return errStatus(http.StatusBadRequest, "invalid JSON: "+err.Error())
 	}

@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Rosélune API",
-    "version": "1.6.2",
+    "version": "1.6.3",
     "description": "Everything the web panel does, as JSON over HTTP. Authenticate with an API token (Authorization: Bearer mrd_...) or the supervisor's browser session. Users who sign in to their own page reach only the User page operations. Errors are {\"error\": \"...\"} with a 4xx/5xx status."
   },
   "tags": [
@@ -1074,6 +1074,1220 @@
                     "$ref": "#/components/schemas/Destination"
                   },
                   "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        }
+      }
+    },
+    "/api/net/overview": {
+      "get": {
+        "tags": [
+          "Network monitor"
+        ],
+        "summary": "What crosses the servers' networks now",
+        "description": "Each server's monitor (watching, interfaces, connections tracked, packets lost by the capture), the last ten minutes second by second, and the busiest hosts, services, programs, countries and protocols of the connections in the live view. Without server: all servers together.",
+        "operationId": "getNetOverview",
+        "parameters": [
+          {
+            "description": "Only this server",
+            "in": "query",
+            "name": "server",
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NetOverview"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        }
+      }
+    },
+    "/api/net/flows": {
+      "get": {
+        "tags": [
+          "Network monitor"
+        ],
+        "summary": "Connections",
+        "description": "The connections of the last hour, named: service (IANA's registry), country and network, the server's program, the other side's name, blocklists and favourites. q searches addresses, names, networks, programs and services.",
+        "operationId": "getNetFlows",
+        "parameters": [
+          {
+            "description": "Only this server",
+            "in": "query",
+            "name": "server",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Search text",
+            "in": "query",
+            "name": "q",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "tcp, udp, icmp, icmpv6, arp ...",
+            "in": "query",
+            "name": "proto",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "",
+            "in": "query",
+            "name": "scope",
+            "schema": {
+              "enum": [
+                "public",
+                "local",
+                "loopback",
+                "multicast"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "",
+            "in": "query",
+            "name": "program",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "A service's name, like https",
+            "in": "query",
+            "name": "service",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "ISO code",
+            "in": "query",
+            "name": "country",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Either side's port",
+            "in": "query",
+            "name": "port",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "description": "1 = only those carrying something now",
+            "in": "query",
+            "name": "active",
+            "schema": {
+              "enum": [
+                "1"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "",
+            "in": "query",
+            "name": "flag",
+            "schema": {
+              "enum": [
+                "blocklist",
+                "favorite",
+                "suspicious"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "",
+            "in": "query",
+            "name": "sort",
+            "schema": {
+              "enum": [
+                "rate",
+                "bytes",
+                "packets",
+                "first",
+                "last"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "1-5000, default 500",
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NetConnections"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        }
+      }
+    },
+    "/api/net/history": {
+      "get": {
+        "tags": [
+          "Network monitor"
+        ],
+        "summary": "Traffic history by host, service, program, protocol, country or network",
+        "operationId": "getNetHistory",
+        "parameters": [
+          {
+            "description": "Only this server",
+            "in": "query",
+            "name": "server",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "description": "How many days back",
+            "in": "query",
+            "name": "days",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Search text",
+            "in": "query",
+            "name": "q",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "",
+            "in": "query",
+            "name": "by",
+            "schema": {
+              "enum": [
+                "hosts",
+                "countries",
+                "asns",
+                "services",
+                "programs",
+                "protos"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NetHistory"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        }
+      }
+    },
+    "/api/net/minutes": {
+      "get": {
+        "tags": [
+          "Network monitor"
+        ],
+        "summary": "Traffic over time, for a chart",
+        "description": "Per minute, or per larger step for long periods (at most about 720 points).",
+        "operationId": "getNetMinutes",
+        "parameters": [
+          {
+            "description": "Only this server",
+            "in": "query",
+            "name": "server",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "description": "How many hours back (default 24)",
+            "in": "query",
+            "name": "hours",
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NetMinutes"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        }
+      }
+    },
+    "/api/servers/{id}/netmon": {
+      "put": {
+        "tags": [
+          "Network monitor"
+        ],
+        "summary": "A server's monitor settings",
+        "description": "Leave the server out, choose its interfaces, or count only some traffic. Applied live: nothing restarts.",
+        "operationId": "putServersIdNetmon",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NetServerSettings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NetServerSettings"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        }
+      }
+    },
+    "/api/net/lists": {
+      "get": {
+        "tags": [
+          "Network monitor"
+        ],
+        "summary": "Blocklists",
+        "operationId": "getNetLists",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/NetBlocklist"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Network monitor"
+        ],
+        "summary": "Add a blocklist",
+        "description": "Connections to its addresses are marked, and can raise alerts (a blocklist rule). Nothing is blocked by it: the server's IP blocks do that.",
+        "operationId": "postNetLists",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NetBlocklistInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NetBlocklistResult"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        }
+      }
+    },
+    "/api/net/lists/{id}": {
+      "patch": {
+        "tags": [
+          "Network monitor"
+        ],
+        "summary": "Rename, replace, turn on or off a blocklist",
+        "operationId": "patchNetListsId",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NetBlocklistInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NetBlocklistResult"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Network monitor"
+        ],
+        "summary": "Remove a blocklist",
+        "operationId": "deleteNetListsId",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkResult"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        }
+      }
+    },
+    "/api/net/favorites": {
+      "get": {
+        "tags": [
+          "Network monitor"
+        ],
+        "summary": "Favourite hosts, services and programs",
+        "operationId": "getNetFavorites",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/NetFavorite"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Network monitor"
+        ],
+        "summary": "Add a favourite",
+        "operationId": "postNetFavorites",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NetFavorite"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NetFavorite"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        }
+      }
+    },
+    "/api/net/favorites/{id}": {
+      "delete": {
+        "tags": [
+          "Network monitor"
+        ],
+        "summary": "Remove a favourite",
+        "operationId": "deleteNetFavoritesId",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkResult"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        }
+      }
+    },
+    "/api/net/rules": {
+      "get": {
+        "tags": [
+          "Network monitor"
+        ],
+        "summary": "Alert rules",
+        "operationId": "getNetRules",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/NetAlertRule"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Network monitor"
+        ],
+        "summary": "Add an alert rule",
+        "description": "An alert goes to the timeline and to notifications (the network group). Alerts only tell: nothing is blocked or stopped.",
+        "operationId": "postNetRules",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NetAlertRule"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NetAlertRule"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        }
+      }
+    },
+    "/api/net/rules/{id}": {
+      "patch": {
+        "tags": [
+          "Network monitor"
+        ],
+        "summary": "Change an alert rule",
+        "operationId": "patchNetRulesId",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NetAlertRule"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NetAlertRule"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Network monitor"
+        ],
+        "summary": "Remove an alert rule",
+        "operationId": "deleteNetRulesId",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkResult"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        }
+      }
+    },
+    "/api/net/captures": {
+      "get": {
+        "tags": [
+          "Network monitor"
+        ],
+        "summary": "Recordings",
+        "operationId": "getNetCaptures",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/NetRecording"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Network monitor"
+        ],
+        "summary": "Record packet headers on a server",
+        "description": "The server writes the headers of the packets that match (never their content) to a PCAP file and sends it to the panel when the time is up or the file is full.",
+        "operationId": "postNetCaptures",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NetRecordingInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NetRecording"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        }
+      }
+    },
+    "/api/net/captures/{id}/stop": {
+      "post": {
+        "tags": [
+          "Network monitor"
+        ],
+        "summary": "End a recording early (what it has comes to the panel)",
+        "operationId": "postNetCapturesIdStop",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkResult"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        }
+      }
+    },
+    "/api/net/captures/{id}/file": {
+      "get": {
+        "tags": [
+          "Network monitor"
+        ],
+        "summary": "Download a recording (PCAP)",
+        "description": "Browser sessions and full-access tokens only: it holds addresses.",
+        "operationId": "getNetCapturesIdFile",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/vnd.tcpdump.pcap": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        }
+      }
+    },
+    "/api/net/captures/{id}/analysis": {
+      "get": {
+        "tags": [
+          "Network monitor"
+        ],
+        "summary": "Open a recording: its connections, hosts, services and protocols",
+        "operationId": "getNetCapturesIdAnalysis",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NetAnalysis"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        }
+      }
+    },
+    "/api/net/captures/{id}": {
+      "delete": {
+        "tags": [
+          "Network monitor"
+        ],
+        "summary": "Remove a recording",
+        "operationId": "deleteNetCapturesId",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkResult"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        }
+      }
+    },
+    "/api/net/imports": {
+      "get": {
+        "tags": [
+          "Network monitor"
+        ],
+        "summary": "Imported PCAP files",
+        "operationId": "getNetImports",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/NetImport"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Network monitor"
+        ],
+        "summary": "Import a PCAP file",
+        "description": "The body is the file (classic PCAP, Ethernet, raw IP or Linux cooked capture; at most 256 MB). It is read at once.",
+        "operationId": "postNetImports",
+        "parameters": [
+          {
+            "description": "The file's name",
+            "in": "query",
+            "name": "name",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/vnd.tcpdump.pcap": {
+              "schema": {
+                "format": "binary",
+                "type": "string"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NetImport"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        }
+      }
+    },
+    "/api/net/imports/{id}": {
+      "get": {
+        "tags": [
+          "Network monitor"
+        ],
+        "summary": "Open an imported file",
+        "operationId": "getNetImportsId",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NetAnalysis"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Network monitor"
+        ],
+        "summary": "Remove an imported file",
+        "operationId": "deleteNetImportsId",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkResult"
                 }
               }
             },
@@ -10715,6 +11929,843 @@
           }
         }
       },
+      "NetOverview": {
+        "type": "object",
+        "properties": {
+          "servers": {
+            "items": {
+              "$ref": "#/components/schemas/NetServerState"
+            },
+            "type": "array"
+          },
+          "series": {
+            "description": "The last ten minutes, second by second, of the servers asked for together",
+            "items": {
+              "$ref": "#/components/schemas/AgentNetPoint"
+            },
+            "type": "array"
+          },
+          "total": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AgentNetCounts"
+              }
+            ],
+            "description": "What the series holds"
+          },
+          "hosts": {
+            "description": "The busiest remote addresses of the connections in the live view",
+            "items": {
+              "$ref": "#/components/schemas/NetUse"
+            },
+            "type": "array"
+          },
+          "services": {
+            "items": {
+              "$ref": "#/components/schemas/NetUse"
+            },
+            "type": "array"
+          },
+          "programs": {
+            "items": {
+              "$ref": "#/components/schemas/NetUse"
+            },
+            "type": "array"
+          },
+          "countries": {
+            "items": {
+              "$ref": "#/components/schemas/NetUse"
+            },
+            "type": "array"
+          },
+          "protos": {
+            "items": {
+              "$ref": "#/components/schemas/NetUse"
+            },
+            "type": "array"
+          },
+          "scopes": {
+            "description": "public, local, loopback, multicast",
+            "items": {
+              "$ref": "#/components/schemas/NetUse"
+            },
+            "type": "array"
+          },
+          "flagged": {
+            "description": "Connections to blocklisted addresses now",
+            "type": "integer"
+          }
+        }
+      },
+      "NetServerState": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "online": {
+            "type": "boolean"
+          },
+          "supported": {
+            "description": "Its agent runs the network monitor (1.6.3 and later)",
+            "type": "boolean"
+          },
+          "on": {
+            "description": "The monitor watches this server",
+            "type": "boolean"
+          },
+          "error": {
+            "description": "Why it does not watch, in plain words",
+            "type": "string"
+          },
+          "ifaces": {
+            "items": {
+              "$ref": "#/components/schemas/AgentNetIface"
+            },
+            "type": "array"
+          },
+          "open": {
+            "description": "Connections the server tracks now",
+            "type": "integer"
+          },
+          "packets": {
+            "description": "Packets read since the monitor started",
+            "format": "int64",
+            "type": "integer"
+          },
+          "drops": {
+            "description": "Packets the capture lost because the server was busy - the traffic itself is never touched",
+            "format": "int64",
+            "type": "integer"
+          },
+          "since": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "memory": {
+            "description": "About how much memory its connection table takes",
+            "format": "int64",
+            "type": "integer"
+          },
+          "at": {
+            "description": "When it last reported (Unix seconds)",
+            "format": "int64",
+            "type": "integer"
+          },
+          "rate_in": {
+            "description": "Bytes per second to the server now",
+            "type": "number"
+          },
+          "rate_out": {
+            "type": "number"
+          },
+          "conf": {
+            "$ref": "#/components/schemas/NetServerSettings"
+          }
+        }
+      },
+      "AgentNetIface": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "up": {
+            "type": "boolean"
+          },
+          "watched": {
+            "type": "boolean"
+          },
+          "uplink": {
+            "type": "boolean"
+          },
+          "addrs": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "kind": {
+            "type": "string"
+          }
+        }
+      },
+      "NetServerSettings": {
+        "type": "object",
+        "properties": {
+          "off": {
+            "description": "Leave this server out of the network monitor",
+            "type": "boolean"
+          },
+          "ifaces": {
+            "description": "The interfaces to watch by name; empty = those with a route to the Internet",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "filter": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AgentNetFilter"
+              }
+            ],
+            "description": "What to count: ip (4 or 6), protos (tcp, udp, icmp, icmpv6, arp, gre, esp, sctp), ports (443 or 8000-8100), hosts (addresses or ranges), not (count what does NOT match). Empty: everything"
+          }
+        }
+      },
+      "AgentNetFilter": {
+        "type": "object",
+        "properties": {
+          "ip": {
+            "type": "integer"
+          },
+          "protos": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "ports": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "hosts": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "not": {
+            "type": "boolean"
+          }
+        }
+      },
+      "AgentNetPoint": {
+        "type": "object",
+        "properties": {
+          "t": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "bi": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "bo": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "pi": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "po": {
+            "format": "int64",
+            "type": "integer"
+          }
+        }
+      },
+      "AgentNetCounts": {
+        "type": "object",
+        "properties": {
+          "bi": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "bo": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "pi": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "po": {
+            "format": "int64",
+            "type": "integer"
+          }
+        }
+      },
+      "NetUse": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "description": "The address, service (tcp/443), program, protocol, country code or network number",
+            "type": "string"
+          },
+          "label": {
+            "description": "What to call it: a name, a service's name, a country's or a network owner's",
+            "type": "string"
+          },
+          "conns": {
+            "description": "Connections that started",
+            "format": "int64",
+            "type": "integer"
+          },
+          "in": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "out": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "pkt_in": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "pkt_out": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "country": {
+            "type": "string"
+          },
+          "flag": {
+            "description": "blocklist name, or favorite",
+            "type": "string"
+          }
+        }
+      },
+      "NetConnections": {
+        "type": "object",
+        "properties": {
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/NetConnection"
+            },
+            "type": "array"
+          },
+          "total": {
+            "description": "Connections that match, before limit",
+            "type": "integer"
+          }
+        }
+      },
+      "NetConnection": {
+        "type": "object",
+        "properties": {
+          "server_id": {
+            "description": "The server it crossed",
+            "format": "int64",
+            "type": "integer"
+          },
+          "server": {
+            "description": "The server's name",
+            "type": "string"
+          },
+          "proto": {
+            "description": "tcp | udp | icmp | icmpv6 | arp | gre | esp | sctp | ip",
+            "type": "string"
+          },
+          "local": {
+            "description": "The server's side: address:port",
+            "type": "string"
+          },
+          "remote": {
+            "description": "The other side: address:port",
+            "type": "string"
+          },
+          "remote_ip": {
+            "description": "The other side's address",
+            "type": "string"
+          },
+          "remote_port": {
+            "description": "The other side's port (0 without ports)",
+            "type": "integer"
+          },
+          "local_port": {
+            "description": "The server's port (0 without ports)",
+            "type": "integer"
+          },
+          "service": {
+            "description": "What it is for, from IANA's port registry (https, ssh ...); empty when not known",
+            "type": "string"
+          },
+          "service_port": {
+            "description": "The port the service was named from",
+            "type": "integer"
+          },
+          "suspicious": {
+            "description": "IANA lists unauthorized use of that port (malware known to use it)",
+            "type": "boolean"
+          },
+          "scope": {
+            "description": "public (the Internet) | local (a private or link-local network) | loopback | multicast",
+            "type": "string"
+          },
+          "country": {
+            "description": "The other side's country (ISO code)",
+            "type": "string"
+          },
+          "city": {
+            "type": "string"
+          },
+          "asn": {
+            "description": "The other side's network (autonomous system number)",
+            "type": "integer"
+          },
+          "org": {
+            "description": "The network's owner",
+            "type": "string"
+          },
+          "name": {
+            "description": "The other side's name, by reverse DNS",
+            "type": "string"
+          },
+          "program": {
+            "description": "The program on the server that owns it; kernel for traffic the server forwards",
+            "type": "string"
+          },
+          "opened_by": {
+            "description": "server | remote | empty when not known",
+            "type": "string"
+          },
+          "in": {
+            "description": "Bytes to the server, since it started",
+            "format": "int64",
+            "type": "integer"
+          },
+          "out": {
+            "description": "Bytes from the server",
+            "format": "int64",
+            "type": "integer"
+          },
+          "pkt_in": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "pkt_out": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "rate_in": {
+            "description": "Bytes per second to the server now",
+            "type": "number"
+          },
+          "rate_out": {
+            "description": "Bytes per second from the server now",
+            "type": "number"
+          },
+          "first": {
+            "description": "When it started (Unix milliseconds)",
+            "format": "int64",
+            "type": "integer"
+          },
+          "last": {
+            "description": "When it last carried something (Unix milliseconds)",
+            "format": "int64",
+            "type": "integer"
+          },
+          "flags": {
+            "description": "TCP flags seen: SYN, ACK, FIN, RST",
+            "type": "string"
+          },
+          "ended": {
+            "description": "A TCP connection that closed (FIN or RST seen)",
+            "type": "boolean"
+          },
+          "icmp": {
+            "description": "The last ICMP type (ARP: 1 request, 2 reply)",
+            "type": "integer"
+          },
+          "blocklist": {
+            "description": "The blocklist the other side's address is on",
+            "type": "string"
+          },
+          "favorite": {
+            "description": "The address, service or program is a favourite",
+            "type": "boolean"
+          }
+        }
+      },
+      "NetHistory": {
+        "type": "object",
+        "properties": {
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/NetUse"
+            },
+            "type": "array"
+          },
+          "total": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AgentNetCounts"
+              }
+            ],
+            "description": "Everything in the period (from the per-minute counts)"
+          }
+        }
+      },
+      "NetMinutes": {
+        "type": "object",
+        "properties": {
+          "step": {
+            "description": "Seconds per point",
+            "format": "int64",
+            "type": "integer"
+          },
+          "points": {
+            "items": {
+              "$ref": "#/components/schemas/AgentNetPoint"
+            },
+            "type": "array"
+          }
+        }
+      },
+      "NetBlocklist": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "count": {
+            "description": "Address ranges in the list",
+            "type": "integer"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "created_at": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "updated_at": {
+            "format": "int64",
+            "type": "integer"
+          }
+        }
+      },
+      "NetBlocklistInput": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "description": "What to call it",
+            "type": "string"
+          },
+          "text": {
+            "description": "The list: one address, CIDR range or first-last range per line; # and ; start comments (published blocklists can be pasted as they are). Replaces what the list held",
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          }
+        }
+      },
+      "NetBlocklistResult": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "count": {
+            "description": "Address ranges in the list",
+            "type": "integer"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "created_at": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "updated_at": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "skipped": {
+            "description": "Lines that held no address",
+            "type": "integer"
+          }
+        }
+      },
+      "NetFavorite": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "kind": {
+            "description": "host (an address or range) | service (a service's name, like https) | program",
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          },
+          "created_at": {
+            "format": "int64",
+            "type": "integer"
+          }
+        }
+      },
+      "NetAlertRule": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "name": {
+            "description": "What the alert says it is",
+            "type": "string"
+          },
+          "kind": {
+            "description": "rate (bytes per second over threshold) | packets (packets per second) | data (bytes in a day) | blocklist (an address on an enabled blocklist) | favorite (a favourite host, service or program is active) | suspicious (a port IANA lists unauthorized use of)",
+            "type": "string"
+          },
+          "server_id": {
+            "description": "Only this server; 0 = every server",
+            "format": "int64",
+            "type": "integer"
+          },
+          "threshold": {
+            "description": "rate: bytes per second; packets: packets per second; data: bytes per day",
+            "format": "int64",
+            "type": "integer"
+          },
+          "dir": {
+            "description": "in | out | both: which traffic counts",
+            "type": "string"
+          },
+          "seconds": {
+            "description": "rate and packets: the average over this many seconds (1-600)",
+            "type": "integer"
+          },
+          "cooldown": {
+            "description": "Seconds before the same alert may come again (60-86400)",
+            "type": "integer"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "last_fired": {
+            "description": "When it last fired (Unix seconds)",
+            "format": "int64",
+            "type": "integer"
+          },
+          "created_at": {
+            "format": "int64",
+            "type": "integer"
+          }
+        }
+      },
+      "NetRecording": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "server_id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "server": {
+            "type": "string"
+          },
+          "created_at": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "seconds": {
+            "description": "How long it records at most",
+            "type": "integer"
+          },
+          "max_bytes": {
+            "description": "How large the file may grow",
+            "format": "int64",
+            "type": "integer"
+          },
+          "snap": {
+            "description": "Bytes kept of each packet: the headers",
+            "type": "integer"
+          },
+          "filter": {
+            "$ref": "#/components/schemas/AgentNetFilter"
+          },
+          "note": {
+            "type": "string"
+          },
+          "state": {
+            "description": "asked (the server has not started yet) | recording | uploading | done | failed",
+            "type": "string"
+          },
+          "packets": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "bytes": {
+            "description": "The file's size on the server",
+            "format": "int64",
+            "type": "integer"
+          },
+          "received": {
+            "description": "How much of it the panel has",
+            "format": "int64",
+            "type": "integer"
+          },
+          "error": {
+            "type": "string"
+          },
+          "ended_at": {
+            "format": "int64",
+            "type": "integer"
+          }
+        }
+      },
+      "NetRecordingInput": {
+        "type": "object",
+        "properties": {
+          "server_id": {
+            "description": "The server to record on",
+            "format": "int64",
+            "type": "integer"
+          },
+          "seconds": {
+            "description": "How long to record (1-600, default 60)",
+            "type": "integer"
+          },
+          "max_mb": {
+            "description": "The largest file, in MB (1-256, default 32)",
+            "type": "integer"
+          },
+          "snap": {
+            "description": "Bytes kept of each packet (64-256, default 128): the headers, never the content",
+            "type": "integer"
+          },
+          "filter": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AgentNetFilter"
+              }
+            ],
+            "description": "What to record (as a server's monitor filter); empty = everything"
+          },
+          "note": {
+            "description": "Why it was made",
+            "type": "string"
+          }
+        }
+      },
+      "NetAnalysis": {
+        "type": "object",
+        "properties": {
+          "packets": {
+            "type": "integer"
+          },
+          "skipped": {
+            "description": "Packets of kinds the monitor does not read",
+            "type": "integer"
+          },
+          "cut": {
+            "description": "Only the first packets were read",
+            "type": "boolean"
+          },
+          "from": {
+            "description": "The first packet (Unix milliseconds)",
+            "format": "int64",
+            "type": "integer"
+          },
+          "to": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "total": {
+            "$ref": "#/components/schemas/AgentNetCounts"
+          },
+          "flow_count": {
+            "type": "integer"
+          },
+          "series": {
+            "description": "Traffic per step of step seconds",
+            "items": {
+              "$ref": "#/components/schemas/AgentNetPoint"
+            },
+            "type": "array"
+          },
+          "step": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "flows": {
+            "description": "The busiest 2000 connections",
+            "items": {
+              "$ref": "#/components/schemas/NetConnection"
+            },
+            "type": "array"
+          },
+          "hosts": {
+            "items": {
+              "$ref": "#/components/schemas/NetUse"
+            },
+            "type": "array"
+          },
+          "services": {
+            "items": {
+              "$ref": "#/components/schemas/NetUse"
+            },
+            "type": "array"
+          },
+          "protos": {
+            "items": {
+              "$ref": "#/components/schemas/NetUse"
+            },
+            "type": "array"
+          },
+          "countries": {
+            "items": {
+              "$ref": "#/components/schemas/NetUse"
+            },
+            "type": "array"
+          }
+        }
+      },
+      "NetImport": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "created_at": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "size": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "packets": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "flows": {
+            "format": "int64",
+            "type": "integer"
+          }
+        }
+      },
       "Event": {
         "type": "object",
         "properties": {
@@ -11804,6 +13855,9 @@
             "type": "boolean"
           },
           "user_forwards": {
+            "type": "boolean"
+          },
+          "netmon": {
             "type": "boolean"
           }
         }
@@ -18481,6 +20535,26 @@
           "quota_grace_gb": {
             "description": "Loose mode: GB more what is open may use (1-1000, default 5)",
             "type": "integer"
+          },
+          "net_monitor": {
+            "description": "Watch every server's network: the agent reads the headers of every packet on the server's interfaces (never their content) and reports connections, hosts, services and programs (agents 1.6.3 and later). A server can be left out on its own Monitor settings",
+            "type": "boolean"
+          },
+          "net_retention": {
+            "description": "Days to keep the network monitor's history: traffic per minute, per remote address, service and program (1-400, default 30)",
+            "type": "integer"
+          },
+          "net_names": {
+            "description": "Look up the names of the addresses servers talk to (reverse DNS, through each server's own resolver)",
+            "type": "boolean"
+          },
+          "net_programs": {
+            "description": "Find which program on the server owns each connection",
+            "type": "boolean"
+          },
+          "net_flows": {
+            "description": "The most connections one live report carries, the busiest first (100-5000, default 500); what the rest carried is counted together",
+            "type": "integer"
           }
         }
       },
@@ -18521,7 +20595,7 @@
             "type": "string"
           },
           "groups": {
-            "description": "What is sent: servers (offline, back online, rebooted, failed to apply, crashed cores, keeps losing the panel, moved to a relay, backups failed or restored, a subscription link that cannot be read, a port policy not applied or an approved port closed), users (quota used up, a protocol's limit used up, access ended or ending, over the device limit), certificates (shared certificates, and those pasted into a protocol, expiring), security (sign-ins, failed sign-ins, password and two-factor changes, new API tokens), health (high and critical health risks)",
+            "description": "What is sent: servers (offline, back online, rebooted, failed to apply, crashed cores, keeps losing the panel, moved to a relay, backups failed or restored, a subscription link that cannot be read, a port policy not applied or an approved port closed), users (quota used up, a protocol's limit used up, access ended or ending, over the device limit), certificates (shared certificates, and those pasted into a protocol, expiring), security (sign-ins, failed sign-ins, password and two-factor changes, new API tokens), health (high and critical health risks), network (the network monitor's alert rules)",
             "items": {
               "type": "string"
             },
@@ -18607,7 +20681,7 @@
             "type": "string"
           },
           "groups": {
-            "description": "What to send: servers, users, certificates, security, health",
+            "description": "What to send: servers, users, certificates, security, health, network",
             "items": {
               "type": "string"
             },

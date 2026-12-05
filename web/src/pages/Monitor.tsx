@@ -9,6 +9,7 @@ import { useLivePace } from '../session'
 import { HealthTab } from './Health'
 import { PingTab } from './Ping'
 import { LiveGraph, LiveRow } from './LiveGraph'
+import { AlertsTab, NetworkTab, RecordingsTab } from './Network'
 
 // ---------------------------------------------------------------- shared pieces
 
@@ -116,51 +117,58 @@ export function BlockIPModal(props: { ip?: string; onClose: () => void; onSaved?
 
 // ---------------------------------------------------------------- page
 
-// Five tabs: who is on now and how fast (Live), what was seen before (History: addresses,
-// destinations, blocked addresses), Events, Health and Ping. Old links (?tab=speed, ips, dests,
-// blocks) land where those went.
-type Tab = 'live' | 'history' | 'events' | 'health' | 'ping'
-type View = 'ips' | 'dests' | 'blocks'
+// Seven tabs: what crosses the servers' networks (Network: now, connections, history - read from
+// packet headers), the people on them (Users: live, addresses, destinations, blocked), the network
+// alerts (rules, blocklists, favourites), Recordings (PCAP), Events, Health and Ping. Old links
+// (?tab=live, speed, history, ips, dests, blocks) land where those went.
+type Tab = 'network' | 'users' | 'alerts' | 'recordings' | 'events' | 'health' | 'ping'
+type View = 'live' | 'ips' | 'dests' | 'blocks'
+
+const oldTabs: Record<string, View> = { live: 'live', speed: 'live', history: 'ips', ips: 'ips', dests: 'dests', blocks: 'blocks' }
 
 export function Monitor() {
   const loc = useLocation()
-  const raw = loc.query.get('tab') || 'live'
-  const old = raw === 'ips' || raw === 'dests' || raw === 'blocks'
-  const tab = (old ? 'history' : raw === 'speed' ? 'live' : raw) as Tab
-  const view = (old ? raw : loc.query.get('view') || 'ips') as View
+  const raw = loc.query.get('tab') || 'network'
+  const old = oldTabs[raw]
+  const tab = (old ? 'users' : raw) as Tab
+  // an old ?tab=history keeps its ?view=dests; ?tab=dests becomes the users' destinations
+  const view = (raw === 'history' ? loc.query.get('view') || 'ips' : old || loc.query.get('view') || 'live') as View
   const subs = useAsync(() => get<User[]>('/api/users'))
   const servers = useAsync(() => get<Server[]>('/api/servers'))
   const subName = useMemo(() => new Map((subs.data || []).map((s) => [s.id, s])), [subs.data])
   const srvName = useMemo(() => new Map((servers.data || []).map((s) => [s.id, s.name])), [servers.data])
+  const go = (next: Tab, v?: View) => {
+    const q = new URLSearchParams()
+    if (next !== 'network') q.set('tab', next)
+    if (v && v !== 'live') q.set('view', v)
+    const s = q.toString()
+    navigate(location.pathname + (s ? `?${s}` : ''), { replace: true })
+  }
   return (
     <>
-      <PageHead title={t('Monitor')} sub={t('Who is on now and how fast, what they reached, and how the servers are.')} />
+      <PageHead title={t('Monitor')} sub={t('What crosses the servers’ networks, who is on them, what they reached, and how the servers are.')} />
       <Tabs<Tab>
         value={tab}
-        onChange={(next) => setQuery('tab', next === 'live' ? null : next)}
+        onChange={(next) => go(next)}
         tabs={[
-          ['live', t('Live')],
-          ['history', t('History')],
+          ['network', t('Network')],
+          ['users', t('Users')],
+          ['alerts', t('Alerts')],
+          ['recordings', t('Recordings')],
           ['events', t('Events')],
           ['health', t('Health')],
           ['ping', t('Ping')],
         ]}
       />
-      {tab === 'live' && <LiveTab servers={servers.data || []} />}
-      {tab === 'history' && (
+      {tab === 'network' && <NetworkTab servers={servers.data || []} />}
+      {tab === 'users' && (
         <>
           <div class="row wrap" style="margin-bottom:14px">
             <Seg<View>
               value={view}
-              onChange={(v) => {
-                // an old link's ?tab=dests becomes tab=history&view=…
-                const q = new URLSearchParams(location.search)
-                q.set('tab', 'history')
-                if (v === 'ips') q.delete('view')
-                else q.set('view', v)
-                navigate(`${location.pathname}?${q}`, { replace: true })
-              }}
+              onChange={(v) => go('users', v)}
               options={[
+                ['live', t('Online now')],
                 ['ips', t('Addresses')],
                 ['dests', t('Destinations')],
                 ['blocks', t('Blocked')],
@@ -168,18 +176,20 @@ export function Monitor() {
               label={t('Show')}
             />
           </div>
+          {view === 'live' && <LiveTab servers={servers.data || []} />}
           {view === 'ips' && <IPsTab subName={subName} srvName={srvName} servers={servers.data || []} />}
           {view === 'dests' && <DestsTab subName={subName} subs={subs.data || []} servers={servers.data || []} />}
           {view === 'blocks' && <BlocksTab />}
         </>
       )}
+      {tab === 'alerts' && <AlertsTab servers={servers.data || []} />}
+      {tab === 'recordings' && <RecordingsTab servers={servers.data || []} />}
       {tab === 'events' && <EventsTab servers={servers.data || []} />}
       {tab === 'health' && <HealthTab servers={servers.data || []} />}
       {tab === 'ping' && <PingTab servers={servers.data || []} />}
     </>
   )
 }
-
 
 // LiveNow is the part of /api/overview the Live tab shows: what all servers' network carries now.
 interface LiveNow {

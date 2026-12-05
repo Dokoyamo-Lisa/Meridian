@@ -896,6 +896,11 @@ export interface Settings {
   conn_log: boolean
   dest_log: boolean
   log_retention: number
+  net_monitor: boolean
+  net_retention: number
+  net_names: boolean
+  net_programs: boolean
+  net_flows: number
   report_interval: number
   xray_version: string
   hysteria_version: string

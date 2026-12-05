@@ -420,6 +420,26 @@ function General() {
           </Field>
         </div>
         <PanelLinkSettings v={v} set={set} />
+        <Check
+          checked={v.net_monitor}
+          onChange={(x) => set('net_monitor', x)}
+          label={t('Watch the servers’ networks')}
+          hint={t('Each server reads the headers of the packets on its network (never their content) for Monitor › Network: connections, hosts, services and programs. Applied live; a server can be left out on its own.')}
+        />
+        {v.net_monitor && (
+          <>
+            <Check checked={v.net_names} onChange={(x) => set('net_names', x)} label={t('Look up the names of addresses')} hint={t('Reverse DNS, through each server’s own resolver.')} />
+            <Check checked={v.net_programs} onChange={(x) => set('net_programs', x)} label={t('Find the program behind each connection')} />
+            <div class="inline-fields" style="margin-top:8px">
+              <Field label={t('Keep network history for (days)')} hint="1-400">
+                <input class="input" inputMode="numeric" value={String(v.net_retention)} onInput={(e) => set('net_retention', Number(e.currentTarget.value.replace(/[^0-9]/g, '')) || 0)} />
+              </Field>
+              <Field label={t('Connections in each live report')} hint={t('100-5000, the busiest first')}>
+                <input class="input" inputMode="numeric" value={String(v.net_flows)} onInput={(e) => set('net_flows', Number(e.currentTarget.value.replace(/[^0-9]/g, '')) || 0)} />
+              </Field>
+            </div>
+          </>
+        )}
       </section>
 
       <section class="panel">

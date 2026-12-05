@@ -1,5 +1,43 @@
 # Changelog
 
+## 1.6.3 - 2026-12-05
+
+A **network monitor** on every server: what crosses its network, connection by connection, read from
+packet headers by the agent - the ideas of [Sniffnet](https://github.com/GyulyVGC/sniffnet) rewritten
+for many servers at once. It needs agents 1.6.3 (servers with older agents say so and keep working).
+
+- **Monitor › Network › Now**: traffic in and out per second for the last 10 minutes, in bytes or
+  packets; the busiest hosts with their country and network, services named from IANA's port
+  registry, programs on the servers, countries, protocols and where the traffic goes (Internet,
+  local network, the server itself, multicast). Each server's interfaces, packets read and packets
+  the capture could not keep up with.
+- **Connections**: every connection of the last hour with both ends, the reverse-DNS name, country,
+  network, service, the program that owns it, who opened it, bytes and packets each way, speed now,
+  TCP flags - filtered by protocol, where, marks or free text, sorted five ways.
+- **History**: traffic per minute for up to 30 days (per hour or day beyond), and per host, country,
+  network, service, program and protocol (Settings › Monitoring: kept 30 days by default).
+- **Alerts** (notification group "Network"): rules on speed, packet rate, a day's data, an address on
+  a blocklist, an active favourite or a port with reported misuse. **Blocklists** pasted or read from a
+  file (addresses, CIDR and first-last ranges); **favourites** for hosts, services and programs. Alerts
+  only tell - nothing is blocked by them.
+- **Recordings**: a server records packet headers (never their content) for up to 10 minutes to a PCAP
+  file you can download for Wireshark or open in the panel; **import** your own PCAP files and read
+  them the same way.
+- **Per server** (the gear on Network › Now): leave a server out, choose its interfaces, and count
+  only some traffic (protocols, ports, addresses, IP version, or everything except them). Applied
+  live - nothing restarts and nobody is disconnected; reading packets never touches the traffic.
+- **The users' view** of Monitor (online now, addresses, destinations, blocked) moved to Monitor ›
+  Users; old links still land there.
+- **The users' own page, redesigned to be read at a glance**: a greeting with one word on whether
+  they can connect (ready to use, data running low, ends soon, paused ...), then plain sections -
+  overview (data left, when it renews, when access ends, devices online, and the link in one tap),
+  connect (three steps and the apps), usage, devices, port forwarding (only for users who have it)
+  and account (password, Telegram, sign out). Nothing is said twice, plain words replace "cycle",
+  each section has its own address (`/me#/me/connect`), and it fits phones and all eleven looks;
+  the bar no longer shows the page through it, and a menu of one page is left out.
+- **API and MCP**: `/api/net/*` (overview, connections, history, minutes, lists, favourites, rules,
+  recordings, imports) and the tools `network_now`, `network_connections` and `network_history`.
+
 ## 1.6.2 - 2026-12-05
 
 Rosélune now speaks **English, Simplified Chinese and Traditional Chinese**. Choose a language

@@ -954,7 +954,42 @@ a.btn { text-decoration: none; }
 .note-box.crit { background: var(--crit-soft); box-shadow: none; }
 .note-box.crit .ic { color: var(--crit); }
 .me-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 40px; margin-bottom: 34px; }
-#v-me > .panel { margin-bottom: 34px; }
+/* the users' page: a greeting with one word on whether they can connect, then sections. Only theme
+   variables here - each look styles the shared parts (.panel, .btn, .seg, .chip, .kv) its own way. */
+.me-who { min-width: 0; }
+.me-state { font-size: 12.5px; padding: 3px 10px; border-radius: 999px; }
+.me-state:empty { display: none; }
+.me-tabs-wrap { margin: 0 0 26px; overflow-x: auto; scrollbar-width: none; }
+.me-tabs-wrap::-webkit-scrollbar { display: none; }
+.me-tabs button { padding: 7px 14px; font-size: 13px; }
+.me-tabs button[hidden] { display: none; }
+.me-count { display: inline-block; min-width: 1.6em; padding: 0 5px; border-radius: 9px; font-size: 10.5px; line-height: 16px; text-align: center; color: var(--accent-ink); background: var(--accent-soft); }
+.me-count:empty { display: none; }
+.me-pane[hidden] { display: none; }
+#v-me .kv small { font-size: 12px; }
+#v-me .kv b { font-size: 15px; font-weight: 500; }
+#v-me .kv-sub { display: block; margin-top: 3px; font-size: 12px; color: var(--ink-3); }
+#v-me .kv-grid.me-facts { grid-template-columns: repeat(3, minmax(0, 1fr)); margin-top: 22px; }
+#v-me .kv-grid.me-used { grid-template-columns: repeat(4, minmax(0, 1fr)); margin: 0 0 18px; }
+#v-me .me-lead { margin: 0 0 16px; font-size: 14px; line-height: 1.6; color: var(--ink-2); }
+.me-btns { display: flex; flex-wrap: wrap; gap: 8px; }
+.me-btns .btn { height: 36px; padding: 0 14px; font-size: 13px; }
+.me-quick .qr-inline { margin-top: 14px; }
+.me-steps { margin: 0 0 18px; padding-left: 1.4em; display: flex; flex-direction: column; gap: 6px; font-size: 13.5px; line-height: 1.6; color: var(--ink-2); }
+.me-steps li::marker { color: var(--accent-ink); font-weight: 600; }
+.me-note { margin: 0 0 12px; }
+#v-me .hint-p { font-size: 13px; line-height: 1.6; }
+/* on the users' page the bar stays solid (no text shows through it), and a menu of one page is no menu */
+body[data-view="me"] .top { background: var(--page); }
+.mnav:not(:has(a:not(.hidden) ~ a:not(.hidden))), .nav:not(:has(a:not(.hidden) ~ a:not(.hidden))) { display: none; }
+#v-me .me-pane > .panel { margin-bottom: 34px; }
+@media (max-width: 860px) {
+  #v-me .kv-grid.me-used { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 560px) {
+  #v-me .kv-grid.me-facts { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  .me-btns .btn { flex: 1 1 auto; justify-content: center; }
+}
 #v-me .kv-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .link-row { display: flex; gap: 8px; align-items: center; }
 .link-in { flex: 1; min-width: 0; height: 34px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--line-2); background: var(--page); color: var(--ink); font: 12px var(--mono); outline: 0; }
@@ -1053,7 +1088,7 @@ body[data-view="signin"] .foot { display: none; }
 .gate-mark { min-height: 78px; }
 
 /* the password change and the QR code open in place */
-.pw-panel { margin: -6px 0 30px; }
+.pw-panel { margin: 0 0 34px; }
 .pw-fields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
 .pw-panel .row-end { margin-top: 4px; }
 .qr-inline { display: flex; align-items: center; gap: 18px; margin-top: 14px; }
@@ -1278,3 +1313,6 @@ body[data-view="signin"] .signin-btn { display: none; }
 .nr-home .nr-asn { fill: var(--accent-ink); }
 .net-src { margin: 14px 0 0; font-size: 11px; line-height: 1.5; color: var(--ink-3); }
 @media (max-width: 560px) { .net-legend { grid-template-columns: minmax(0, 1fr); } }
+#v-me .own-limit select { height: 32px; padding: 0 8px; border-radius: 8px; border: 1px solid var(--line-2); background: var(--page); color: var(--ink); }
+#v-me .pw-panel .me-note { margin-bottom: 16px; }
+#v-me .me-grid:not(:has(> .panel:not(.hidden) ~ .panel:not(.hidden))) { grid-template-columns: minmax(0, 1fr); }

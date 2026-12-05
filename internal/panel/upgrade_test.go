@@ -77,7 +77,8 @@ func TestUpgradeFrom074(t *testing.T) {
 
 // normState leaves out what changes with every version by design: the revision and the version
 // agents are told is the newest (their own upgrade is separate), the cores' download digests, and
-// when each pending action was made (1.3.2 and later: it only tells the agent which action it is).
+// when each pending action was made (1.3.2 and later: it only tells the agent which action it is), and
+// the network monitor's settings (1.7): new by design, applied live, they never touch traffic.
 func normState(t *testing.T, raw []byte) map[string]any {
 	t.Helper()
 	var m map[string]any
@@ -87,6 +88,7 @@ func normState(t *testing.T, raw []byte) map[string]any {
 	delete(m, "rev")
 	if a, ok := m["agent"].(map[string]any); ok {
 		delete(a, "latest_version")
+		delete(a, "netmon")
 	}
 	if c, ok := m["cores"].(map[string]any); ok {
 		delete(c, "digests")

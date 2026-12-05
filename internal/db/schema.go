@@ -1025,6 +1025,113 @@ ALTER TABLE dest_log ADD COLUMN node_id INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE dest_log ADD COLUMN ip TEXT NOT NULL DEFAULT '';
 ALTER TABLE dest_log ADD COLUMN names TEXT NOT NULL DEFAULT '';
 `,
+	// 1.7: the network monitor (netmon.go) - traffic per minute, per remote address, service and program
+	// as the servers' agents count it from packet headers; blocklists, favourites, alert rules,
+	// recordings (PCAP files) and imported PCAP files
+	`
+CREATE TABLE net_minutes (
+  server_id INTEGER NOT NULL,
+  t         INTEGER NOT NULL,
+  bi        INTEGER NOT NULL DEFAULT 0,
+  bo        INTEGER NOT NULL DEFAULT 0,
+  pi        INTEGER NOT NULL DEFAULT 0,
+  po        INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (server_id, t)
+);
+CREATE INDEX net_minutes_t ON net_minutes(t);
+CREATE TABLE net_hosts (
+  day        TEXT    NOT NULL,
+  server_id  INTEGER NOT NULL,
+  ip         TEXT    NOT NULL,
+  name       TEXT    NOT NULL DEFAULT '',
+  conns      INTEGER NOT NULL DEFAULT 0,
+  bi         INTEGER NOT NULL DEFAULT 0,
+  bo         INTEGER NOT NULL DEFAULT 0,
+  pi         INTEGER NOT NULL DEFAULT 0,
+  po         INTEGER NOT NULL DEFAULT 0,
+  first_seen INTEGER NOT NULL DEFAULT 0,
+  last_seen  INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (day, server_id, ip)
+);
+CREATE INDEX net_hosts_server ON net_hosts(server_id, day);
+CREATE TABLE net_use (
+  day       TEXT    NOT NULL,
+  server_id INTEGER NOT NULL,
+  kind      TEXT    NOT NULL,
+  key       TEXT    NOT NULL,
+  conns     INTEGER NOT NULL DEFAULT 0,
+  bi        INTEGER NOT NULL DEFAULT 0,
+  bo        INTEGER NOT NULL DEFAULT 0,
+  pi        INTEGER NOT NULL DEFAULT 0,
+  po        INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (day, server_id, kind, key)
+);
+CREATE INDEX net_use_server ON net_use(server_id, day);
+CREATE TABLE net_servers (
+  server_id INTEGER PRIMARY KEY,
+  conf      TEXT    NOT NULL DEFAULT '{}'
+);
+CREATE TABLE net_lists (
+  id         INTEGER PRIMARY KEY,
+  account_id INTEGER NOT NULL,
+  name       TEXT    NOT NULL,
+  entries    TEXT    NOT NULL DEFAULT '',
+  count      INTEGER NOT NULL DEFAULT 0,
+  enabled    INTEGER NOT NULL DEFAULT 1,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+CREATE TABLE net_favorites (
+  id         INTEGER PRIMARY KEY,
+  account_id INTEGER NOT NULL,
+  kind       TEXT    NOT NULL,
+  value      TEXT    NOT NULL,
+  note       TEXT    NOT NULL DEFAULT '',
+  created_at INTEGER NOT NULL,
+  UNIQUE (account_id, kind, value)
+);
+CREATE TABLE net_rules (
+  id         INTEGER PRIMARY KEY,
+  account_id INTEGER NOT NULL,
+  name       TEXT    NOT NULL,
+  kind       TEXT    NOT NULL,
+  server_id  INTEGER NOT NULL DEFAULT 0,
+  threshold  INTEGER NOT NULL DEFAULT 0,
+  dir        TEXT    NOT NULL DEFAULT 'both',
+  seconds    INTEGER NOT NULL DEFAULT 10,
+  cooldown   INTEGER NOT NULL DEFAULT 600,
+  enabled    INTEGER NOT NULL DEFAULT 1,
+  last_fired INTEGER NOT NULL DEFAULT 0,
+  created_at INTEGER NOT NULL
+);
+CREATE TABLE net_captures (
+  id         TEXT    PRIMARY KEY,
+  account_id INTEGER NOT NULL,
+  server_id  INTEGER NOT NULL,
+  created_at INTEGER NOT NULL,
+  seconds    INTEGER NOT NULL,
+  max_bytes  INTEGER NOT NULL,
+  snap       INTEGER NOT NULL,
+  filter     TEXT    NOT NULL DEFAULT '{}',
+  note       TEXT    NOT NULL DEFAULT '',
+  state      TEXT    NOT NULL DEFAULT 'asked',
+  packets    INTEGER NOT NULL DEFAULT 0,
+  bytes      INTEGER NOT NULL DEFAULT 0,
+  received   INTEGER NOT NULL DEFAULT 0,
+  error      TEXT    NOT NULL DEFAULT '',
+  ended_at   INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX net_captures_server ON net_captures(server_id);
+CREATE TABLE net_imports (
+  id         TEXT    PRIMARY KEY,
+  account_id INTEGER NOT NULL,
+  name       TEXT    NOT NULL,
+  created_at INTEGER NOT NULL,
+  size       INTEGER NOT NULL DEFAULT 0,
+  packets    INTEGER NOT NULL DEFAULT 0,
+  flows      INTEGER NOT NULL DEFAULT 0
+);
+`,
 }
 
 // NextID is an SQL expression for the id of a new row of nodes or subs: above every id the table

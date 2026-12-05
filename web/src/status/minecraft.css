@@ -394,3 +394,14 @@
 @media (orientation: landscape) and (min-width: 1280px) {
   :root[data-theme="minecraft"] .dash { height: calc(100vh - var(--top) - 22px); }
 }
+
+/* the users' page: tabs and the one-word state over the world, as the other controls are */
+:root[data-theme="minecraft"] #v-me .me-tabs { background: rgba(0, 0, 0, .62); box-shadow: 0 0 0 2px #000; }
+:root[data-theme="minecraft"] #v-me .me-tabs button:not([aria-selected="true"]) { color: #e0e0e0; text-shadow: 1.5px 1.5px 0 #2c2c2c; }
+:root[data-theme="minecraft"] #v-me .me-state { background: rgba(0, 0, 0, .62); box-shadow: none; text-shadow: 1.5px 1.5px 0 #2c2c2c; }
+:root[data-theme="minecraft"] #v-me .me-state.good { color: #55ff55; }
+:root[data-theme="minecraft"] #v-me .me-state.warn { color: #ffff55; }
+:root[data-theme="minecraft"] #v-me .me-state.crit { color: #ff5555; }
+:root[data-theme="minecraft"] #v-me .me-tabs-wrap { display: flex; justify-content: center; }
+/* a menu of one page is no menu */
+:root[data-theme="minecraft"] .top-l .nav:not(:has(a:not(.hidden) ~ a:not(.hidden))) { display: none; }
