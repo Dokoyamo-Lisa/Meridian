@@ -7,6 +7,7 @@ import { BlockIPModal, DestTable, EventList, IPTable, Where } from './Monitor'
 import { NewUsers, UserForm, UserStatus } from './Users'
 import { ApplyPlan, countName } from './Plans'
 import { userURL } from '../session'
+import { UserForwards } from './UserForwards'
 
 interface ProtocolUsage {
   node_id: number
@@ -95,7 +96,7 @@ function UsageByProtocol(props: { usage: ProtocolUsage[]; countMode?: CountMode 
   )
 }
 
-type Tab = 'online' | 'ips' | 'dests' | 'traffic' | 'endpoints' | 'activity' | 'preview'
+type Tab = 'online' | 'ips' | 'dests' | 'traffic' | 'endpoints' | 'forwarding' | 'activity' | 'preview'
 
 export function UserPage(props: { id: number }) {
   const loc = useLocation()
@@ -354,6 +355,7 @@ export function UserPage(props: { id: number }) {
           ['dests', 'Destinations'],
           ['traffic', 'Traffic'],
           ['endpoints', 'Endpoints', res.data.endpoints.length],
+          ['forwarding', 'Port forwarding'],
           ['activity', 'Activity'],
           ['preview', 'Config preview'],
         ]}
@@ -363,6 +365,7 @@ export function UserPage(props: { id: number }) {
       {tab === 'dests' && <SubDests sub={sub} />}
       {tab === 'traffic' && <SubTraffic sub={sub} />}
       {tab === 'endpoints' && <Endpoints sub={sub} endpoints={res.data.endpoints} />}
+      {tab === 'forwarding' && <UserForwards sub={sub} />}
       {tab === 'activity' && <SubEvents sub={sub} />}
       {tab === 'preview' && <Preview sub={sub} />}
 

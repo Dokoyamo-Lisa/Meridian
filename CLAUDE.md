@@ -16,7 +16,9 @@ step-by-step procedures.
 - **Nothing pauses on its own.** Expiry and IP limits raise alerts; only a person pauses or resumes.
   The one exception, by the owner's decision: a user who uses up their quota is out of data - no
   server serves them until it starts over (next reset, higher quota, reset usage), then they are back
-  by themselves (`outofdata.go`). Servers and protocols never stop on their own.
+  by themselves (`outofdata.go`). Likewise users' port forwarding: an authorization's end date or
+  used-up data stops its rules, and they run again by themselves once it is back (`fwdgrants.go`).
+  Servers and protocols never stop on their own.
 - **No needless restarts.** Apply changes through live APIs (Xray HandlerService, Hysteria HTTP auth,
   wgctrl, atomic nftables). Anything that would restart a core becomes "pending restart" and waits
   for an explicit click (one server's, or **Restart everything**). Agent restarts and upgrades must
@@ -37,7 +39,9 @@ step-by-step procedures.
   (`/api/status`) is public only while the status page shows the servers to everyone, has IP
   addresses only while the page shows those (off by default; then for nobody, the supervisor
   included) and never contains users, ports, protocols, keys or prices; a server's network profile
-  (`netprofile.go`) holds and serves only the masked address and never sends the address out; no
+  (`netprofile.go`) holds and serves only the masked address and never sends the address out; the
+  change log (`audit.go`) records every write with secret-named values redacted - name new secret
+  fields so `secretName` catches them (password, token, key, secret ...); no
   subscription format ever turns certificate checks off; keep `make check` clean.
 - **Only working protocol combinations**: `xraySettings.check` refuses anything that would not work
   on the server or in the listed apps, and app support is computed by the subscription renderers.

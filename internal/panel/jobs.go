@@ -43,6 +43,7 @@ func (p *Panel) jobs(ctx context.Context) {
 			lastMinute = time.Now()
 			p.sampleUptime(ctx)
 			p.resetCycles(ctx)      // each minute: a user whose data was used up is back right as it starts over
+			p.fwdGrantJob(ctx)      // ...and users' port forwarding: new cycles, end dates (fwdgrants.go)
 			p.autoUpdate(ctx)       // a night-time install, when automatic updates are on
 			p.coreAutoUpgrade(ctx)  // cores that upgrade themselves at night, when turned on (coreupgrades.go)
 			p.agentAutoUpgrade(ctx) // agents that follow the panel by themselves (agentupgrades.go)
@@ -290,8 +291,10 @@ func (p *Panel) retention(ctx context.Context) {
 		if _, err := tx.Exec(`DELETE FROM events WHERE ts < ?`, now()-180*86400); err != nil {
 			return err
 		}
-		_, err := tx.Exec(`DELETE FROM actions WHERE status != 'pending' AND done_at < ?`, now()-30*86400)
-		return err
+		if _, err := tx.Exec(`DELETE FROM actions WHERE status != 'pending' AND done_at < ?`, now()-30*86400); err != nil {
+			return err
+		}
+		return auditRetention(tx, set) // the change log, revisions, gaps, health history (audit.go)
 	})
 	logErr("retention", err)
 }

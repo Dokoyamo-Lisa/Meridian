@@ -261,6 +261,36 @@ var apiOps = []opDoc{
 	{Method: "PATCH", Path: "/api/forwards/{id}", Tag: "Forwards", Summary: "Change a port forward", Body: forwardInput{}, Resp: Forward{}},
 	{Method: "DELETE", Path: "/api/forwards/{id}", Tag: "Forwards", Summary: "Remove a port forward", Resp: okResult{}},
 
+	// audit
+	{Method: "GET", Path: "/api/audit/changes", Tag: "Audit", Summary: "The change log: every change made through the API, by whom, how, and what became of it on each server",
+		Desc: "Newest first. Filter with from/to (Unix seconds; the last 30 days by default), channel (browser, token, plugin, mcp, user), server_id, user_id, node_id, forward_id, rev (the changes a revision carried), outcome (ok, failed) and q (text in the path, actor, request or error); page with before=<id> and limit (100, at most 500). Secret values are redacted; tokens are named, never shown.",
+		Resp: []changeView{}},
+	{Method: "GET", Path: "/api/audit/changes/{id}", Tag: "Audit", Summary: "One change, with the revision that carried it to each server and the agent's answer", Resp: changeView{}},
+	{Method: "GET", Path: "/api/audit/gaps", Tag: "Audit", Summary: "Gaps in what was collected: records the agents left out, reports that never came, health scans that did not come",
+		Desc: "Filter with from/to, server_id and kind. A gap is something that happened but was not recorded - unlike a measured zero. 'off' lists what your settings do not collect at all.",
+		Resp: gapsView{}},
+	{Method: "GET", Path: "/api/servers/{id}/revisions", Tag: "Audit", Summary: "A server's configuration revisions: when each was compiled, what the agent said, and the changes each carried", Resp: []revRow{}},
+	{Method: "GET", Path: "/api/servers/{id}/health/history", Tag: "Audit", Summary: "The history of a server's health findings: each report with its evidence, decisions, protective steps and whether the condition went after them",
+		Desc: "Filter with risk_id (0 = the server's own: new baselines, scans that did not come, findings left out) and from/to (the last 90 days by default).",
+		Resp: []riskEventRow{}},
+	{Method: "GET", Path: "/api/forward-usage", Tag: "User forwarding", Summary: "Users' forwarding traffic per day and rule, with the user and authorization of the day, to set against each authorization's count",
+		Desc: "Filter with user_id, grant_id, from_day and to_day (YYYY-MM-DD, the last 30 days by default). Removed rules keep what they were.",
+		Resp: fwdUsageView{}},
+
+	// users' port forwarding
+	{Method: "GET", Path: "/api/forward-grants", Tag: "User forwarding", Summary: "Users' port forwarding authorizations, with their rules and usage",
+		Desc: "Filter with ?user_id= and ?server_id=. An authorization lets one user forward ports on one server, apart from their proxy access and plan.",
+		Resp: []fwdGrantView{}},
+	{Method: "POST", Path: "/api/forward-grants", Tag: "User forwarding", Summary: "Let a user forward ports on a server",
+		Desc: "One authorization per user and server. Its rules share its data (upload plus download) and speed; they stop by themselves when it is turned off, ends, or its data is used up, and run again once it is back. The server needs nftables.",
+		Body: fwdGrantInput{}, Resp: fwdGrantView{}, Status: 201},
+	{Method: "GET", Path: "/api/forward-grants/{id}", Tag: "User forwarding", Summary: "One authorization, with its rules and 30 days of traffic", Resp: fwdGrantView{}},
+	{Method: "PATCH", Path: "/api/forward-grants/{id}", Tag: "User forwarding", Summary: "Change an authorization",
+		Desc: "Applied live. Rules outside new networks or ports stop until the user moves them; turning it off stops every rule and ends their connections.",
+		Body: fwdGrantInput{}, Resp: fwdGrantView{}},
+	{Method: "DELETE", Path: "/api/forward-grants/{id}", Tag: "User forwarding", Summary: "Revoke an authorization: its rules are removed and their connections end", Resp: okResult{}},
+	{Method: "POST", Path: "/api/forward-grants/{id}/reset-usage", Tag: "User forwarding", Summary: "Start an authorization's data over: rules stopped for data run again", Resp: fwdGrantView{}},
+
 	// shared certificates
 	{Method: "GET", Path: "/api/certs", Tag: "Certificates", Summary: "List shared certificates, the protocols using each and where each server stands with it", Resp: []certView{}},
 	{Method: "POST", Path: "/api/certs", Tag: "Certificates", Summary: "Add a shared certificate", Body: certInput{}, Resp: certView{}, Status: 201},
@@ -304,6 +334,15 @@ var apiOps = []opDoc{
 	{Method: "POST", Path: "/api/portal/ip-limit", Tag: "User page", Scope: "user", Summary: "The user limits how many devices use their account at once",
 		Desc: "Their own choice, for their account alone: beyond limit devices (addresses, on all servers together) are turned away - the first ones to connect keep working - until one goes offline, as a device limit in refuse mode does. It can be lower than the supervisor's limit (self_ip_max), never higher; 0 removes it. Nobody else's devices are affected, even behind the same address.",
 		Body: portalIPLimitInput{}, Resp: portalIPLimitOutput{}},
+	{Method: "GET", Path: "/api/portal/forwards", Tag: "User page", Scope: "user", Summary: "The user's port forwarding: the servers they may forward on, what is left, and their rules",
+		Resp: portalForwards{}},
+	{Method: "POST", Path: "/api/portal/forwards", Tag: "User page", Scope: "user", Summary: "The user adds a forwarding rule",
+		Desc: "From an entry port of the server (picked when missing, within the allowed range) to a public host and port. The server itself and private, link-local and reserved networks are refused unless the administrator allowed them.",
+		Body: fwdRuleInput{}, Resp: fwdRuleView{}, Status: 201},
+	{Method: "PATCH", Path: "/api/portal/forwards/{id}", Tag: "User page", Scope: "user", Summary: "The user changes, turns off or on one of their rules",
+		Desc: "A rule the user turns off stays off until they turn it on; one the administrator turned off only the administrator turns on.",
+		Body: fwdRuleInput{}, Resp: fwdRuleView{}},
+	{Method: "DELETE", Path: "/api/portal/forwards/{id}", Tag: "User page", Scope: "user", Summary: "The user removes one of their rules (the data it used stays counted)", Resp: okResult{}},
 	{Method: "GET", Path: "/api/portal/ips", Tag: "User page", Scope: "user", Summary: "The addresses the user registered",
 		Desc: "For the servers that let in registered addresses only (po0's way): the user's addresses, the newest first, how many they may register, which of their servers need it, their personal key and the links of the Loon plugin and the Surge / Shadowrocket module that register the address by themselves when the network changes.",
 		Resp: userIPsView{}},
@@ -687,6 +726,8 @@ func (o *ordered) MarshalJSON() ([]byte, error) {
 }
 
 var schemaNames = map[string]string{
+	"fwdGrantInput": "ForwardGrantInput", "fwdGrantView": "ForwardGrant", "fwdRuleView": "UserForwardRule", "fwdRuleInput": "UserForwardRuleInput",
+	"portalForwards": "UserForwarding", "fwdDay": "UserForwardDay",
 	"policyView": "PortPolicy", "policyPortView": "PortPolicyPort", "policyEntryView": "PortPolicyEntry",
 	"policyOnInput": "PortPolicyOnInput", "policyOutput": "PortPolicyResult", "policyKeepInput": "PortPolicyKeepInput",
 	"policyPortInput": "PortPolicyPortInput", "policyEntryInput": "PortPolicyEntryInput", "policyEntryOutput": "PortPolicyEntryResult",

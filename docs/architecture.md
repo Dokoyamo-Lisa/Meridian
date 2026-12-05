@@ -352,6 +352,80 @@ a TLS handshake checked against its server name for TLS and REALITY nodes - from
 reports whether it worked and how long it took; it refuses loopback, link-local and multicast
 addresses on the address it actually connects to.
 
+## Users' port forwarding
+
+Apart from their proxy access and plan, a user can be allowed to forward ports on a server
+(`fwd_grants`, `internal/panel/fwdgrants.go`): which networks (TCP, UDP) and entry ports, how many
+rules, a data allowance (upload plus download) with an optional monthly reset, a speed limit, an end
+date, and - only when the supervisor lists them - networks the rules may lead to that are refused
+otherwise. On their own page (`/api/portal/forwards`) the user adds rules from an entry port (picked
+in the range when left empty) to a host and port, and turns them off, changes or removes them. They
+see only their own authorizations and rules; nothing of the server's administration.
+
+A user's rule is a row of `forwards` with `grant_id`, so it shares the port checks (`portConflict`:
+protocols, other forwards, what listens on the host, the provider's port mapping) and the counters
+with the supervisor's forwards. It runs while its authorization is on, not ended, has data left,
+the user is not paused, the rule is within the authorization's networks and ports, and neither the
+user (`enabled`) nor the supervisor (`locked`, which only the supervisor lifts) turned it off. Each
+of those that changes recompiles the server and is applied live.
+
+The agent runs users' rules as kernel forwards only (`Caps.UserForwards`; agents 1.6.1 with
+nftables), with what `agent/nft/userfwd.go` adds:
+
+- **Where a rule may lead** is checked by the panel (the address or name as written) and by the agent
+  on the addresses a name resolves to now (re-resolved at most every five minutes): never the host's
+  own addresses, loopback, private, carrier-grade NAT, link-local (cloud metadata), reserved or
+  multicast networks, except the networks in `Forward.Allow` (`self` for the host). A rule left with
+  no address runs nowhere and reports why (`Live.Fwds`); a packet of a user's rule that would still
+  be delivered to the host is dropped in the input hook.
+- **Shared speed**: named limits `fwdg<id>_up` / `fwdg<id>_dn` per authorization (`State.FwdGroups`),
+  ahead of the counters, so dropped bytes are not counted.
+- **Who may connect**: a rule's `sources` become address sets checked before NAT; connections already
+  open from an address taken off stop too.
+- **Open connections end** when a forward is removed, turned off or now leads elsewhere: the agent
+  deletes the conntrack entries of forward marks that are no longer in the table or whose target
+  changed (`flushForwards`) - for the supervisor's forwards as well. Without that the kernel would keep
+  forwarding them by their NAT mapping.
+
+Usage counts on the authorization (`used` this cycle, `used_total` all time), from the per-rule
+counters of each batch, so removing a rule, restarting the agent or the server never gives data
+back. A removed rule is remembered in `fwd_gone` for what the server still reports for it, and
+forward ids are never handed out again (`id_floor`), with low 16 bits (the connection mark) unique per
+server. 80% and all of the data raise events (`fwd_quota_near`, `fwd_quota_reached`); an end date
+passing raises `fwd_expired` (both in the "users" notification group).
+
+## Audit records
+
+All in the database, kept `Settings.AuditRetention` days (180 by default; each server's last 20
+revisions always), readable by the supervisor and read-only tokens (`/api/audit/*`, the Audit page).
+
+- **The change log** (`audit_changes`, `audit.go`): every request that may change something, once
+  answered - the channel (browser, token, plugin, mcp, user; the assistant's calls are marked through
+  the request context, which no client can set), the actor, the route and the resources its path
+  names, the request with every value whose name says it is secret replaced, the status and error.
+  Turning it off takes a browser session.
+- **Revisions** (`server_revs`, `audit_revs.go`): every "this server needs an update" mark is numbered
+  (per panel run, `hub.boot`); the compile records the newest mark it covered; the agent's applied
+  report sets the outcome. A change records the marks it made, so it leads to exactly the revision that
+  carried it - or to none, said as not known, when the panel restarted in between.
+- **Gaps** (`collection_gaps`): `Batch.Dropped` (records an agent left out over its limits), a jump in
+  a report's sequence, health scans more than 15 minutes apart.
+- **Health history** (`risk_events`, `audit_health.go`): written where findings, scans, decisions and
+  protective steps already are.
+- **Attribution**: `forward_daily` keeps a user's rule's user and authorization of the day, `fwd_gone`
+  what a removed rule was; `dest_log` the protocol a destination was seen through and, for WireGuard,
+  the address beside a name from DNS (`DestSeen.IP`) or the names an address shared (`DestSeen.Names`).
+
+## Keeping the panel and the agents light
+
+`perf.go`: the overview and live traffic are answers shared for half a report interval (at most a
+second) - viewers asking at once wait for one computation; the overview's history is computed once a
+minute; device limits are checked at most every 2 seconds per account, the last report always; a
+batch reads only the users it names. The agent (`slowfacts.go`, `outbox.go`): the listening ports and
+the host's capabilities every 10 seconds, per-program processor and memory every 30 (`Live.Usage`); the
+outbox is written only when something worth keeping changed, and interface counters alone make a batch
+at most once a minute (a batch's number must be on disk before it is sent).
+
 ## Subscriptions
 
 `/s/<token>` resolves the user's endpoints (every enabled protocol on the servers in their scope,

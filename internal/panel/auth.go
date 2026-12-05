@@ -43,6 +43,7 @@ type authInfo struct {
 	Token   bool   // an API token, not a browser session
 	Scope   string // token scope: read | full
 	TokenID int64
+	Plugin  string // a plugin's program, by its id (plugins_hooks.go)
 }
 
 func authOf(r *http.Request) authInfo {
@@ -131,9 +132,12 @@ func (p *Panel) auth(h handlerFunc, o authOpts) http.HandlerFunc {
 		ctx := context.WithValue(r.Context(), accountKey, a)
 		ctx = context.WithValue(ctx, authKey, ai)
 		r = r.WithContext(ctx)
-		if err := h(w, r, a); err != nil {
-			writeErr(w, err)
-		}
+		// a change goes in the change log once answered (audit.go)
+		p.audited(w, r, p.actorOf(r, a, ai), func(w http.ResponseWriter, r *http.Request) {
+			if err := h(w, r, a); err != nil {
+				writeErr(w, err)
+			}
+		})
 	}
 }
 

@@ -143,6 +143,7 @@ Romance is Rosélune's own: rose and blush, a serif that takes its time. Umbrell
 | **Snell** | snell-server 5 | one port and process per user |
 | **AnyTLS** | sing-box | one port and process per user, any certificate |
 | **Port forwards** | nftables or realm | TCP and UDP relays with exact byte counts |
+| **Users' port forwarding** | nftables | users forward a server's ports themselves, within what you allow: ports, rules, data, speed, end date |
 
 **Works with** Clash Verge, FlClash, mihomo, Stash, sing-box, Shadowrocket, Surge, Quantumult X, Hiddify, Loon, v2rayN, v2rayNG, v2Box, NekoBox, Karing and the official WireGuard apps.
 

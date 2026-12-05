@@ -1009,6 +1009,9 @@ func (p *Panel) apiDeleteSub(w http.ResponseWriter, r *http.Request, a *Account)
 	if err != nil {
 		return err
 	}
+	if _, err := p.revokeGrants(r.Context(), `sub_id = ?`, id); err != nil { // their port forwarding and its rules (fwdgrants.go)
+		return err
+	}
 	if _, err := p.db.Exec1(`DELETE FROM subs WHERE id = ?`, id); err != nil {
 		return err
 	}
@@ -1122,6 +1125,11 @@ type destRow struct {
 	Last    int64   `json:"last"`
 	Subs    []int64 `json:"users,omitempty"`
 	Servers []int64 `json:"servers,omitempty"`
+	// where the record comes from, and what it can and cannot say (1.6.1)
+	IP       string `json:"ip,omitempty" doc:"The address the connection went to, when host is a name from a DNS answer - the name never replaces it"`
+	Names    string `json:"shared_by,omitempty" doc:"Several names were valid for this address when the connection started (a shared address, a CDN): which one the device meant is not known"`
+	Evidence string `json:"evidence" doc:"proxy_request: the destination as the device asked the proxy for it (connections counted, no bytes per destination) | observed_connection: a connection the server's kernel saw (bytes measured; a name only from a DNS answer valid when it started) | mixed | unknown (recorded before 1.6.1)"`
+	nodes    []int64
 }
 
 // destinations are where traffic went, by visits (connections): every protocol counts those, while
@@ -1129,7 +1137,7 @@ type destRow struct {
 // above every other, and a table of bytes left the rest without a figure.
 func (p *Panel) destinations(ctx context.Context, where string, args []any, limit int) ([]destRow, error) {
 	rows, err := p.db.QueryContext(ctx, `SELECT host, port, network, SUM(conns), SUM(bytes), MAX(last_seen),
-		GROUP_CONCAT(DISTINCT sub_id), GROUP_CONCAT(DISTINCT server_id) FROM dest_log WHERE `+where+`
+		GROUP_CONCAT(DISTINCT sub_id), GROUP_CONCAT(DISTINCT server_id), MAX(ip), MAX(names), GROUP_CONCAT(DISTINCT node_id) FROM dest_log WHERE `+where+`
 		GROUP BY host, port, network ORDER BY SUM(conns) DESC, MAX(last_seen) DESC LIMIT ?`, append(args, limit)...)
 	if err != nil {
 		return nil, err
@@ -1138,14 +1146,18 @@ func (p *Panel) destinations(ctx context.Context, where string, args []any, limi
 	out := []destRow{}
 	for rows.Next() {
 		var x destRow
-		var subs, srv sql.NullString
-		if err := rows.Scan(&x.Host, &x.Port, &x.Network, &x.Conns, &x.Bytes, &x.Last, &subs, &srv); err != nil {
+		var subs, srv, ip, names, nodes sql.NullString
+		if err := rows.Scan(&x.Host, &x.Port, &x.Network, &x.Conns, &x.Bytes, &x.Last, &subs, &srv, &ip, &names, &nodes); err != nil {
 			return nil, err
 		}
-		x.Subs, x.Servers = splitIDs(subs.String), splitIDs(srv.String)
+		x.Subs, x.Servers, x.IP, x.Names, x.nodes = splitIDs(subs.String), splitIDs(srv.String), ip.String, names.String, splitIDs(nodes.String)
 		out = append(out, x)
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	p.destEvidence(ctx, out) // audit_api.go
+	return out, nil
 }
 
 func (p *Panel) apiSubDests(w http.ResponseWriter, r *http.Request, a *Account) error {

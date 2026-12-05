@@ -21,13 +21,20 @@ type resolver struct {
 	udp, tcp *dns.Server
 
 	mu      sync.Mutex
-	answers map[netip.Addr]map[netip.Addr]nameEntry
+	answers map[netip.Addr]map[netip.Addr][]nameEntry
 }
 
+// nameEntry is one answer: a name that led a device to an address, when the answer came and until
+// when it was valid (its TTL). Answers are kept half an hour, for connections that start later.
 type nameEntry struct {
-	name string
-	exp  time.Time
+	name   string
+	at     time.Time
+	valid  time.Time
+	forget time.Time
 }
+
+// nameSlack allows for the time between an answer and the connection the device opens with it.
+const nameSlack = 2 * time.Second
 
 func upstreams(self string) []string {
 	var out []string
@@ -51,7 +58,7 @@ func upstreams(self string) []string {
 }
 
 func startResolver(addr string) (*resolver, error) {
-	r := &resolver{addr: addr, upstream: upstreams(addr), answers: map[netip.Addr]map[netip.Addr]nameEntry{}}
+	r := &resolver{addr: addr, upstream: upstreams(addr), answers: map[netip.Addr]map[netip.Addr][]nameEntry{}}
 	listen := net.JoinHostPort(addr, "53")
 	pc, err := net.ListenPacket("udp", listen)
 	if err != nil {
@@ -115,7 +122,7 @@ func (r *resolver) record(client netip.Addr, name string, rrs []dns.RR) {
 	defer r.mu.Unlock()
 	m := r.answers[client]
 	if m == nil {
-		m = map[netip.Addr]nameEntry{}
+		m = map[netip.Addr][]nameEntry{}
 		r.answers[client] = m
 	}
 	for _, rr := range rrs {
@@ -133,26 +140,42 @@ func (r *resolver) record(client netip.Addr, name string, rrs []dns.RR) {
 		if !ok {
 			continue
 		}
-		// keep names well past the TTL: connections often outlive it
-		keep := max(time.Duration(ttl)*time.Second, 30*time.Minute)
-		m[a.Unmap()] = nameEntry{name: name, exp: now.Add(keep)}
+		// an answer counts for connections that start while it is valid (its TTL, at least 5 seconds);
+		// it is kept half an hour, and a newer answer never changes what an earlier connection was named
+		valid := now.Add(max(time.Duration(ttl)*time.Second, 5*time.Second))
+		k := a.Unmap()
+		list := m[k][:0:0]
+		for _, e := range m[k] {
+			if e.forget.After(now) && e.name != name {
+				list = append(list, e)
+			}
+		}
+		if len(list) >= 8 {
+			list = list[1:]
+		}
+		m[k] = append(list, nameEntry{name: name, at: now, valid: valid, forget: now.Add(max(time.Until(valid), 30*time.Minute))})
 	}
 	if len(m) > 20000 {
-		for k, v := range m {
-			if v.exp.Before(now) {
+		for k, list := range m {
+			if len(list) == 0 || list[len(list)-1].forget.Before(now) {
 				delete(m, k)
 			}
 		}
 	}
 }
 
-func (r *resolver) nameFor(client, dst netip.Addr) string {
+// namesFor are the names a device had for dst when a connection to it started: the answers that
+// were valid then (several: the address is shared - a CDN - and the name is not known).
+func (r *resolver) namesFor(client, dst netip.Addr, started time.Time) []string {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	var out []string
 	if m := r.answers[client]; m != nil {
-		if e, ok := m[dst]; ok {
-			return e.name
+		for _, e := range m[dst] {
+			if !e.at.After(started.Add(nameSlack)) && !started.After(e.valid) {
+				out = append(out, e.name)
+			}
 		}
 	}
-	return ""
+	return out
 }

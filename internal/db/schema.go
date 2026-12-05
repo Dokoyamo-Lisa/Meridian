@@ -887,6 +887,144 @@ CREATE TABLE policy_entries (
 );
 CREATE INDEX policy_entries_token ON policy_entries(token_hash);
 `,
+	// 37 (1.6.1): users' port forwarding (internal/panel/fwdgrants.go). An authorization lets one user
+	// forward on one server: the networks and ports they may use, how many rules, their data (up plus
+	// down, shared by all the rules; 'used' this cycle, 'used_total' all time - neither goes back when
+	// a rule is removed), the shared speed limit, an end date, and the networks the supervisor lets
+	// their rules lead to that are refused otherwise (private ones, this server: JSON). A user's rule
+	// is a forward with grant_id; 'locked' = the supervisor turned it off and only they turn it on
+	// again; 'sources' = the addresses that may connect (JSON; [] = everyone). fwd_gone remembers the
+	// rules removed, so traffic the server still reports for one counts against its authorization.
+	`
+CREATE TABLE fwd_grants (
+  id            INTEGER PRIMARY KEY,
+  account_id    INTEGER NOT NULL,
+  sub_id        INTEGER NOT NULL REFERENCES subs(id) ON DELETE CASCADE,
+  server_id     INTEGER NOT NULL REFERENCES servers(id) ON DELETE CASCADE,
+  network       TEXT    NOT NULL DEFAULT 'tcp+udp',
+  port_from     INTEGER NOT NULL DEFAULT 0,
+  port_to       INTEGER NOT NULL DEFAULT 0,
+  max_rules     INTEGER NOT NULL DEFAULT 5,
+  quota         INTEGER NOT NULL DEFAULT 0,
+  used          INTEGER NOT NULL DEFAULT 0,
+  used_total    INTEGER NOT NULL DEFAULT 0,
+  reset_day     INTEGER NOT NULL DEFAULT 0,
+  cycle_start   INTEGER NOT NULL DEFAULT 0,
+  mbps          INTEGER NOT NULL DEFAULT 0,
+  expires_at    INTEGER NOT NULL DEFAULT 0,
+  enabled       INTEGER NOT NULL DEFAULT 1,
+  allow_targets TEXT    NOT NULL DEFAULT '[]',
+  note          TEXT    NOT NULL DEFAULT '',
+  alerted       INTEGER NOT NULL DEFAULT 0,
+  created_at    INTEGER NOT NULL,
+  updated_at    INTEGER NOT NULL,
+  UNIQUE (sub_id, server_id)
+);
+CREATE INDEX fwd_grants_server ON fwd_grants(server_id);
+ALTER TABLE forwards ADD COLUMN grant_id INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE forwards ADD COLUMN sources TEXT NOT NULL DEFAULT '[]';
+ALTER TABLE forwards ADD COLUMN locked INTEGER NOT NULL DEFAULT 0;
+CREATE INDEX forwards_grant ON forwards(grant_id);
+CREATE TABLE fwd_gone (
+  forward_id INTEGER PRIMARY KEY,
+  grant_id   INTEGER NOT NULL,
+  server_id  INTEGER NOT NULL,
+  at         INTEGER NOT NULL
+);
+`,
+	// 38 (1.6.1): audit records (internal/panel/audit*.go).
+	//   audit_changes: every change made through the API - who (account, token, plugin, MCP, a user on
+	//     their own page; never a credential), how, what (route, the resources named in the path, the
+	//     request with secrets redacted), the answer, and the servers it marked for an update with the
+	//     mark each got (audit_change_servers), so the revision that carried it can be found.
+	//   server_revs: each desired state a server was given (its revision), the newest mark it covers, and
+	//     what the agent said about it: applied, with errors, waiting for a restart, or superseded.
+	//   collection_gaps: data a server could not count or keep - what, when, how much, and why.
+	//   risk_events: a health finding's history - each time it was found (with its evidence), when it
+	//     stopped or held again, decisions, protective steps and whether the condition was gone after one;
+	//     and the server's own: new baselines, scans that did not come, findings left out.
+	//   forward_daily keeps the user and authorization of a user's rule at the time of use; fwd_gone what
+	//     a removed rule was; dest_log the protocol a destination was seen through and, where the name came
+	//     from a DNS answer, the address the connection really went to.
+	`
+CREATE TABLE audit_changes (
+  id          INTEGER PRIMARY KEY,
+  ts          INTEGER NOT NULL,
+  account_id  INTEGER NOT NULL DEFAULT 0,
+  channel     TEXT    NOT NULL,
+  actor       TEXT    NOT NULL DEFAULT '',
+  token_id    INTEGER NOT NULL DEFAULT 0,
+  sub_id      INTEGER NOT NULL DEFAULT 0,
+  ip          TEXT    NOT NULL DEFAULT '',
+  method      TEXT    NOT NULL,
+  route       TEXT    NOT NULL,
+  path        TEXT    NOT NULL,
+  resources   TEXT    NOT NULL DEFAULT '{}',
+  body        TEXT    NOT NULL DEFAULT '',
+  status      INTEGER NOT NULL,
+  error       TEXT    NOT NULL DEFAULT '',
+  ms          INTEGER NOT NULL DEFAULT 0,
+  boot        TEXT    NOT NULL DEFAULT ''
+);
+CREATE INDEX audit_changes_ts ON audit_changes(ts);
+CREATE INDEX audit_changes_route ON audit_changes(route, ts);
+CREATE TABLE audit_change_servers (
+  change_id INTEGER NOT NULL,
+  server_id INTEGER NOT NULL,
+  mark      INTEGER NOT NULL,
+  PRIMARY KEY (change_id, server_id)
+);
+CREATE INDEX audit_change_servers_server ON audit_change_servers(server_id, mark);
+CREATE TABLE server_revs (
+  id          INTEGER PRIMARY KEY,
+  server_id   INTEGER NOT NULL,
+  rev         TEXT    NOT NULL,
+  mark        INTEGER NOT NULL DEFAULT 0,
+  boot        TEXT    NOT NULL DEFAULT '',
+  compiled_at INTEGER NOT NULL,
+  outcome     TEXT    NOT NULL DEFAULT 'sent',
+  applied_at  INTEGER NOT NULL DEFAULT 0,
+  errors      TEXT    NOT NULL DEFAULT '',
+  pending     TEXT    NOT NULL DEFAULT '',
+  ended_at    INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX server_revs_server ON server_revs(server_id, id);
+CREATE INDEX server_revs_mark ON server_revs(server_id, boot, mark);
+CREATE TABLE collection_gaps (
+  id         INTEGER PRIMARY KEY,
+  server_id  INTEGER NOT NULL,
+  kind       TEXT    NOT NULL,
+  reason     TEXT    NOT NULL,
+  from_ts    INTEGER NOT NULL,
+  to_ts      INTEGER NOT NULL,
+  lost       INTEGER NOT NULL DEFAULT 0,
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX collection_gaps_server ON collection_gaps(server_id, to_ts);
+CREATE INDEX collection_gaps_ts ON collection_gaps(to_ts);
+CREATE TABLE risk_events (
+  id         INTEGER PRIMARY KEY,
+  server_id  INTEGER NOT NULL,
+  risk_id    INTEGER NOT NULL DEFAULT 0,
+  ts         INTEGER NOT NULL,
+  kind       TEXT    NOT NULL,
+  actor      TEXT    NOT NULL DEFAULT '',
+  detail     TEXT    NOT NULL DEFAULT '',
+  evidence   TEXT    NOT NULL DEFAULT '',
+  ref_id     INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX risk_events_risk ON risk_events(risk_id, ts);
+CREATE INDEX risk_events_server ON risk_events(server_id, ts);
+ALTER TABLE forward_daily ADD COLUMN sub_id INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE forward_daily ADD COLUMN grant_id INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE fwd_gone ADD COLUMN sub_id INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE fwd_gone ADD COLUMN name TEXT NOT NULL DEFAULT '';
+ALTER TABLE fwd_gone ADD COLUMN listen_port INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE fwd_gone ADD COLUMN target TEXT NOT NULL DEFAULT '';
+ALTER TABLE dest_log ADD COLUMN node_id INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE dest_log ADD COLUMN ip TEXT NOT NULL DEFAULT '';
+ALTER TABLE dest_log ADD COLUMN names TEXT NOT NULL DEFAULT '';
+`,
 }
 
 // NextID is an SQL expression for the id of a new row of nodes or subs: above every id the table

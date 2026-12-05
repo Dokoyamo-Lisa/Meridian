@@ -185,6 +185,67 @@ export interface NodeView {
   public_port?: number
 }
 
+/** A user's port forwarding rule, with how it runs. */
+export interface UserForwardRule {
+  id: number
+  grant_id: number
+  server_id: number
+  name: string
+  listen_port: number
+  public_port?: number
+  address: string
+  network: string
+  target: string
+  sources: string[]
+  enabled: boolean
+  locked: boolean
+  status: 'running' | 'starting' | 'error' | 'offline' | 'off' | 'stopped'
+  message: string
+  resolved: string[]
+  up: number
+  down: number
+  today: number
+  conns_today: number
+  created_at: number
+}
+
+/** A user's authorization to forward ports on one server. */
+export interface ForwardGrant {
+  id: number
+  user_id: number
+  server_id: number
+  network: string
+  port_from: number
+  port_to: number
+  max_rules: number
+  quota: number
+  used: number
+  used_total: number
+  reset_day: number
+  cycle_start: number
+  mbps: number
+  expires_at: number
+  enabled: boolean
+  allow_targets: string[]
+  note: string
+  created_at: number
+  updated_at: number
+  user: string
+  server: string
+  country: string
+  online: boolean
+  host: string
+  state: 'active' | 'disabled' | 'expired' | 'out_of_data' | 'user_paused' | 'server_gone' | 'unsupported'
+  message: string
+  left: number
+  next_reset: number
+  rules: UserForwardRule[]
+  rules_left: number
+  ports: string
+  days: { day: string; bytes: number; conns: number }[]
+  can_add: boolean
+}
+
 export interface Forward {
   id: number
   server_id: number
@@ -199,6 +260,13 @@ export interface Forward {
   down_total: number
   /** The port devices connect to, when the server's provider forwards it under another number. */
   public_port?: number
+  /** A user's rule: their port forwarding authorization (0 = your own forward). */
+  grant_id?: number
+  /** A user's rule you turned off: only you turn it on again. */
+  locked?: boolean
+  /** A user's rule: the user's name. */
+  owner?: string
+  sources?: string[]
 }
 
 /** A panel a server is shared with, as its agent reports it. */

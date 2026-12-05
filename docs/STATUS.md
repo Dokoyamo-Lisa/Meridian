@@ -1,6 +1,84 @@
 # Meridian status
 
-Last updated 2026-11-29 (version 1.6.0).
+Last updated 2026-12-05 (version 1.6.1).
+
+## Tested for audit and performance (1.6.1)
+
+- **Change log** (`TestChangeLog`, `TestRedact`): browser, token and failed changes logged with who and
+  how, reads not; passwords and the token itself never in the log; a change followed to the revision
+  that carried it and the agent's answer (waiting for a restart); a revision listing its changes;
+  search by channel and result; a token cannot turn the log off, a browser can, and that change is
+  logged; nothing logged while off.
+- **Gaps** (`TestCollectionGaps`): records an agent left out and reports that never came are gaps, a
+  resent report adds none, unknown kinds are ignored; what the settings do not collect is listed.
+- **Health history** (`TestHealthHistory`): a finding with its evidence, its condition stopping and
+  holding again, a decision, a new baseline and scans that did not come.
+- **Forwarding attribution** (`TestForwardAttribution`): a removed rule's traffic keeps its user,
+  authorization and what it was, the late report included.
+- **Agent**: the outbox is written when counts, a batch in flight or baselines changed and not for an
+  idle report or an acknowledgement, a restart resends an acknowledged batch under its number, records
+  over the limits are counted as dropped (`TestOutboxWrites`); WireGuard names only from answers valid
+  when the connection started, never relabelled, ambiguous when shared (`TestNamesAtStart`).
+- **Shared answers** (`TestSharedAnswers`): 8 viewers at once compute once; a stale answer is not
+  served.
+- **Measured** (`BenchmarkIngestReport`, `BenchmarkOverviewViewers` in `perf_bench_test.go`, run
+  against 1.6.0 in a worktree; `TestOutboxWriteVolume`): see the changelog. `BenchmarkListeningPorts`:
+  0.45 ms per read with 340 sockets here - read up to twice a second before, every 10 seconds now.
+- **In a browser** (a local panel on data migrated from the previous build): the Audit page's five
+  tabs, a redacted password, a change linked to its revision.
+- **A simulated fleet** (`TestFleetLoad`, `MERIDIAN_FLEET=1`; the same file run against 1.6.0 in a
+  worktree): 200 servers reporting every 10 seconds over HTTP, sealed and signed like agents, each
+  report with 25 users online, their traffic, addresses and destinations; 10,000 users; 16 people
+  with the overview and live traffic open; 2 minutes, on one 5-core arm64 machine. 1.6.0 → 1.6.1:
+  processor 2.37 → 0.30 cores; heap at the peak 354 → 77 MB; reports p95 386 → 14 ms (p99 766 →
+  19 ms); overview p95 338 → 51 ms, live traffic p95 247 → 51 ms. Database writes unchanged:
+  about 246 KB per report under this load (16.5 GB an hour), against 80 KB when reports come one at a
+  time - not explained yet. Telemetry: 8.4 KB per report, about 3 MB an hour per server.
+- **Real agents** (`test/e2e/agent-measure.sh`: a panel and an agent in private
+  user, network and mount namespaces, the agent's files on an overlay, no systemd; a server with two
+  kernel forwards and no protocols; 5 minutes after 30 seconds' settling). 1.6.0 → 1.6.1: processor
+  0.14% → 0.14% of a core; memory 14.0 → 14.9 MB on average, 16.8 → 15.2 MB at most; disk writes
+  3.5 → 0.7 MB an hour; agent ↔ panel traffic 975 → 955 KB an hour. An idle server: what the agent
+  saves on a busy host (socket tables read every 10 seconds, not with every live report) is not in
+  these figures.
+- **Not measured**: a real fleet of machines, recovery after a long outage.
+
+## Tested for users' port forwarding (1.6.1)
+
+- **Panel** (`TestUserForwarding`, `TestUserForwardingNeedsAgent`, `TestUserTargetChecks`): only the
+  supervisor gives authorizations (a user session and a read-only token are refused); one per user
+  and server; users see and change only their own rules; destinations on the server itself, private,
+  link-local, metadata and local names refused unless allowed; the port range, networks and rule count
+  held; a user's port refused to the supervisor's forwards; usage counted up plus down on the
+  authorization, kept when a rule is removed (and counting what the server still reports for it); 80%
+  and 100% events; out of data, ended, turned off, user paused and ports narrowed each stop the rules
+  and the way back brings them back; a rule turned off by the supervisor stays off for the user;
+  reset usage; revoking and deleting the user remove the rules; an agent without the capability gets
+  none.
+- **Agent** (`TestUserForwards`, `TestCutStale`): the nftables rules - shared limits, source sets,
+  DNAT only to allowed addresses, the input guard, a state with the reason for each rule that can't
+  run; and which forwards' connections are forgotten.
+- **Port policy** (`TestUserForwardsInPortPolicy`): users' running rules are approved as kernel
+  forwards in a server's port policy.
+- **Both pages in a browser** (a local panel, a server marked as connected, no real agent): the
+  user's Port forwarding section (rules, data meter, a private destination refused with its message)
+  and the supervisor's tab (authorization, rules, turning a rule off through the confirmation, the
+  server page naming the rule's owner).
+- **Real traffic** (`TestForwardingNetns`, `MERIDIAN_NETNS=1` under `unshare -rnm`: the panel's
+  rules compiled through the hub, applied by the agent's nftables engine, TCP and UDP between three
+  network namespaces, the agent's counters reported back; passed 3 times in a row): TCP and UDP
+  forwarded; usage within +0.2% (upload) and +1.9% (download) of what the client moved - the IP and
+  TCP headers; the shared 16 Mbit/s limit holds at 99-102% of 2,000,000 bytes/s for one download, two
+  together, an upload, and an upload and a download at once (each way on its own) - the kernel's
+  limiter lets the first second or so through at about 1.5 times the rate (its bucket starts full;
+  the users' own speed limits since 1.5 do the same); sources; open connections end within 50 ms
+  when the user turns a rule off, the authorization ends or is turned off, a private network is
+  taken back, and as soon as the allowance is used up (3 MB allowance: the download ended at
+  3.05 MB, 0.1 MB counted past it, reports every 0.5 s); a rule the user turned off stays off when
+  the authorization is turned off and on; reset usage brings the rules back; a rule to an address of
+  the server the panel does not know is refused by the agent with its reason, and runs once "self"
+  is allowed; a removed rule's last traffic counts; a supervisor's forward runs beside them.
+- **Not run**: a name re-resolving to a private address on a real server.
 
 ## Tested for 1.6.0
 

@@ -41,9 +41,12 @@ func (p *Panel) portal(h portalFunc) http.HandlerFunc {
 			writeErr(w, errStatus(http.StatusUnauthorized, "sign in required"))
 			return
 		}
-		if err := h(w, r, s); err != nil {
-			writeErr(w, err)
-		}
+		// a user's change goes in the change log too (audit.go)
+		p.audited(w, r, changeActor{account: s.AccountID, channel: "user", name: s.Name, sub: s.ID}, func(w http.ResponseWriter, r *http.Request) {
+			if err := h(w, r, s); err != nil {
+				writeErr(w, err)
+			}
+		})
 	}
 }
 

@@ -37,11 +37,19 @@ type hub struct {
 	kick    chan struct{}
 	looping bool // the compile loop runs (see settle)
 	busy    bool // it compiles servers it took from dirty
+	// marks (audit_revs.go): every mark for an update is numbered; a compile records the newest mark it
+	// covers, so a change can be followed to the revision that carried it. boot tells this run's
+	// numbers apart from an earlier run's.
+	boot   string
+	seq    int64
+	marked map[int64]int64 // server -> its newest mark
+	taken  map[int64]int64 // server -> the newest mark its compile in progress covers
+	recent []markRec       // the latest marks, for the change log
 }
 
 func newHub() *hub {
 	return &hub{states: map[int64]*compiled{}, waiters: map[int64]chan struct{}{}, dirty: map[int64]bool{},
-		kick: make(chan struct{}, 1)}
+		kick: make(chan struct{}, 1), boot: randHex(12), marked: map[int64]int64{}, taken: map[int64]int64{}}
 }
 
 func (h *hub) get(id int64) *compiled {
@@ -104,6 +112,12 @@ func (h *hub) markDirty(ids ...int64) {
 	h.mu.Lock()
 	for _, id := range ids {
 		h.dirty[id] = true
+		h.seq++
+		h.marked[id] = h.seq
+		h.recent = append(h.recent, markRec{seq: h.seq, server: id})
+	}
+	if len(h.recent) > maxRecentMarks {
+		h.recent = append(h.recent[:0:0], h.recent[len(h.recent)-maxRecentMarks/2:]...)
 	}
 	h.mu.Unlock()
 	select {
@@ -253,7 +267,9 @@ func (p *Panel) recompile(ctx context.Context, id int64) error {
 	if err != nil {
 		return err
 	}
+	old := p.hub.get(id)
 	p.hub.set(id, &compiled{state: st, body: body})
+	p.recordRev(ctx, id, old, st.Rev) // the revision and the marks it covers (audit_revs.go)
 	return nil
 }
 
@@ -579,16 +595,32 @@ func (p *Panel) compileServer(ctx context.Context, id int64) (*proto.State, erro
 	if err != nil {
 		return nil, err
 	}
+	userRun, groups := p.userForwardsFor(ctx, srv, acct.Enabled) // users' port forwarding (fwdgrants.go)
+	used := map[int64]bool{}
 	for _, f := range fwds {
+		if f.GrantID > 0 {
+			if g, ok := userRun(f); ok {
+				st.Forwards = append(st.Forwards, proto.Forward{ID: f.ID, ListenPort: f.ListenPort, Network: f.Network,
+					Target: f.Target, Engine: "nft", Group: g.ID, Sources: f.Sources, Allow: g.Allow})
+				used[g.ID] = true
+			}
+			continue
+		}
 		if f.Enabled {
 			st.Forwards = append(st.Forwards, proto.Forward{ID: f.ID, ListenPort: f.ListenPort, Network: f.Network,
 				Target: p.forwardTo(ctx, srv, f), Engine: f.Engine, ProxyProtocol: f.ProxyProtocol})
+		}
+	}
+	for _, g := range groups { // a limit only where a rule runs
+		if used[g.ID] {
+			st.FwdGroups = append(st.FwdGroups, g)
 		}
 	}
 	st.Ping = p.pingTargetsFor(ctx, srv)                         // the addresses it measures the way to (pingmon.go)
 	st.UserAllow = p.userAllowFor(ctx, srv, subs)                // registered users' addresses only, when turned on (userips.go)
 	st.Allow = p.allowFor(ctx, srv)                              // the IP allowlist, when the supervisor turned it on (allowlist.go)
 	st.Policy = p.policyFor(ctx, srv, subs)                      // the port policy, when the supervisor turned it on (policy.go)
+	policyUserForwards(st)                                       // users' rules run within it (fwdgrants.go)
 	st.Guard = p.guardFor(ctx, srv)                              // the security mode, when the supervisor turned it on (servguard.go)
 	if srv.SetupScript != "" && srv.caps().Setup && !srv.Guest { // the supervisor's setup script (servsetup.go)
 		shell := srv.SetupShell

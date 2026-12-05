@@ -5,6 +5,7 @@ package wg
 import (
 	"errors"
 	"net/netip"
+	"time"
 
 	"meridian/internal/proto"
 )
@@ -17,7 +18,7 @@ func newFlowMonitor() (*flowMonitor, error) { return nil, errors.New("conntrack 
 
 func (m *flowMonitor) stop() {}
 
-func (m *flowMonitor) collect(map[netip.Addr]struct{ sub, node int64 }, func(client, dst netip.Addr) string) []proto.DestSeen {
+func (m *flowMonitor) collect(map[netip.Addr]struct{ sub, node int64 }, func(client, dst netip.Addr, started time.Time) []string) []proto.DestSeen {
 	return nil
 }
 

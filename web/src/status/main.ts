@@ -66,6 +66,7 @@ import { TgSession, call as tgCall, telegramPanel, tgLaunch } from './tg'
 import { globeLayoutKey } from './globekeys'
 import { allLevel, dayLevel, downText } from './avail'
 import { PinChoice, globeMayStayOpen, pickRefresh, pickSig, pinChoice, pinStep } from './globenav'
+import { loadForwards } from './forwards'
 
 // ================================================================ state
 
@@ -1810,6 +1811,7 @@ function updateMe() {
   renderMyDays(m)
   renderDevices(m)
   void loadRegistered()
+  void loadForwards({ toast, copy: (t, done) => void copyText(t, done) }) // port forwarding (forwards.ts)
 }
 
 // ---------------------------------------------------------------- the user's registered addresses

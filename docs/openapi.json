@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Rosélune API",
-    "version": "1.6.0",
+    "version": "1.6.1",
     "description": "Everything the web panel does, as JSON over HTTP. Authenticate with an API token (Authorization: Bearer mrd_...) or the supervisor's browser session. Users who sign in to their own page reach only the User page operations. Errors are {\"error\": \"...\"} with a 4xx/5xx status."
   },
   "tags": [
@@ -2612,6 +2612,481 @@
         }
       }
     },
+    "/api/audit/changes": {
+      "get": {
+        "tags": [
+          "Audit"
+        ],
+        "summary": "The change log: every change made through the API, by whom, how, and what became of it on each server",
+        "description": "Newest first. Filter with from/to (Unix seconds; the last 30 days by default), channel (browser, token, plugin, mcp, user), server_id, user_id, node_id, forward_id, rev (the changes a revision carried), outcome (ok, failed) and q (text in the path, actor, request or error); page with before=\u003cid\u003e and limit (100, at most 500). Secret values are redacted; tokens are named, never shown.",
+        "operationId": "getAuditChanges",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ChangeView"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        }
+      }
+    },
+    "/api/audit/changes/{id}": {
+      "get": {
+        "tags": [
+          "Audit"
+        ],
+        "summary": "One change, with the revision that carried it to each server and the agent's answer",
+        "operationId": "getAuditChangesId",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChangeView"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        }
+      }
+    },
+    "/api/audit/gaps": {
+      "get": {
+        "tags": [
+          "Audit"
+        ],
+        "summary": "Gaps in what was collected: records the agents left out, reports that never came, health scans that did not come",
+        "description": "Filter with from/to, server_id and kind. A gap is something that happened but was not recorded - unlike a measured zero. 'off' lists what your settings do not collect at all.",
+        "operationId": "getAuditGaps",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GapsView"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        }
+      }
+    },
+    "/api/servers/{id}/revisions": {
+      "get": {
+        "tags": [
+          "Audit"
+        ],
+        "summary": "A server's configuration revisions: when each was compiled, what the agent said, and the changes each carried",
+        "operationId": "getServersIdRevisions",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/RevRow"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        }
+      }
+    },
+    "/api/servers/{id}/health/history": {
+      "get": {
+        "tags": [
+          "Audit"
+        ],
+        "summary": "The history of a server's health findings: each report with its evidence, decisions, protective steps and whether the condition went after them",
+        "description": "Filter with risk_id (0 = the server's own: new baselines, scans that did not come, findings left out) and from/to (the last 90 days by default).",
+        "operationId": "getServersIdHealthHistory",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/RiskEventRow"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        }
+      }
+    },
+    "/api/forward-usage": {
+      "get": {
+        "tags": [
+          "User forwarding"
+        ],
+        "summary": "Users' forwarding traffic per day and rule, with the user and authorization of the day, to set against each authorization's count",
+        "description": "Filter with user_id, grant_id, from_day and to_day (YYYY-MM-DD, the last 30 days by default). Removed rules keep what they were.",
+        "operationId": "getForwardUsage",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FwdUsageView"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        }
+      }
+    },
+    "/api/forward-grants": {
+      "get": {
+        "tags": [
+          "User forwarding"
+        ],
+        "summary": "Users' port forwarding authorizations, with their rules and usage",
+        "description": "Filter with ?user_id= and ?server_id=. An authorization lets one user forward ports on one server, apart from their proxy access and plan.",
+        "operationId": "getForwardGrants",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ForwardGrant"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "User forwarding"
+        ],
+        "summary": "Let a user forward ports on a server",
+        "description": "One authorization per user and server. Its rules share its data (upload plus download) and speed; they stop by themselves when it is turned off, ends, or its data is used up, and run again once it is back. The server needs nftables.",
+        "operationId": "postForwardGrants",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ForwardGrantInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForwardGrant"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        }
+      }
+    },
+    "/api/forward-grants/{id}": {
+      "get": {
+        "tags": [
+          "User forwarding"
+        ],
+        "summary": "One authorization, with its rules and 30 days of traffic",
+        "operationId": "getForwardGrantsId",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForwardGrant"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "User forwarding"
+        ],
+        "summary": "Change an authorization",
+        "description": "Applied live. Rules outside new networks or ports stop until the user moves them; turning it off stops every rule and ends their connections.",
+        "operationId": "patchForwardGrantsId",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ForwardGrantInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForwardGrant"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "User forwarding"
+        ],
+        "summary": "Revoke an authorization: its rules are removed and their connections end",
+        "operationId": "deleteForwardGrantsId",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkResult"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        }
+      }
+    },
+    "/api/forward-grants/{id}/reset-usage": {
+      "post": {
+        "tags": [
+          "User forwarding"
+        ],
+        "summary": "Start an authorization's data over: rules stopped for data run again",
+        "operationId": "postForwardGrantsIdResetUsage",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForwardGrant"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        }
+      }
+    },
     "/api/certs": {
       "get": {
         "tags": [
@@ -3667,6 +4142,192 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/UserDeviceLimit"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "user": []
+          }
+        ],
+        "x-scope": "user"
+      }
+    },
+    "/api/portal/forwards": {
+      "get": {
+        "tags": [
+          "User page"
+        ],
+        "summary": "The user's port forwarding: the servers they may forward on, what is left, and their rules",
+        "operationId": "getPortalForwards",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserForwarding"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "user": []
+          }
+        ],
+        "x-scope": "user"
+      },
+      "post": {
+        "tags": [
+          "User page"
+        ],
+        "summary": "The user adds a forwarding rule",
+        "description": "From an entry port of the server (picked when missing, within the allowed range) to a public host and port. The server itself and private, link-local and reserved networks are refused unless the administrator allowed them.",
+        "operationId": "postPortalForwards",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UserForwardRuleInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserForwardRule"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "user": []
+          }
+        ],
+        "x-scope": "user"
+      }
+    },
+    "/api/portal/forwards/{id}": {
+      "patch": {
+        "tags": [
+          "User page"
+        ],
+        "summary": "The user changes, turns off or on one of their rules",
+        "description": "A rule the user turns off stays off until they turn it on; one the administrator turned off only the administrator turns on.",
+        "operationId": "patchPortalForwardsId",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UserForwardRuleInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserForwardRule"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "user": []
+          }
+        ],
+        "x-scope": "user"
+      },
+      "delete": {
+        "tags": [
+          "User page"
+        ],
+        "summary": "The user removes one of their rules (the data it used stays counted)",
+        "operationId": "deletePortalForwardsId",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkResult"
                 }
               }
             },
@@ -10039,6 +10700,18 @@
               "type": "integer"
             },
             "type": "array"
+          },
+          "ip": {
+            "description": "The address the connection went to, when host is a name from a DNS answer - the name never replaces it",
+            "type": "string"
+          },
+          "shared_by": {
+            "description": "Several names were valid for this address when the connection started (a shared address, a CDN): which one the device meant is not known",
+            "type": "string"
+          },
+          "evidence": {
+            "description": "proxy_request: the destination as the device asked the proxy for it (connections counted, no bytes per destination) | observed_connection: a connection the server's kernel saw (bytes measured; a name only from a DNS answer valid when it started) | mixed | unknown (recorded before 1.6.1)",
+            "type": "string"
           }
         }
       },
@@ -10475,6 +11148,21 @@
               }
             ],
             "description": "Who may reach it, at a glance: the port policy (and whether it is applied, and what is wrong), the IP allowlist, users registering their addresses"
+          },
+          "usage": {
+            "description": "What the agent and each core take of the server now: processor (% of one core), memory, processes (agents 1.6.1; sampled every 30 seconds)",
+            "items": {
+              "$ref": "#/components/schemas/AgentProcUsage"
+            },
+            "type": "array"
+          },
+          "outbox": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AgentOutboxStats"
+              }
+            ],
+            "description": "The agent's report queue on disk since it started: writes, bytes, writes left out because nothing worth keeping changed, records in flight (agents 1.6.1)"
           },
           "panel_trouble": {
             "description": "Why the server keeps losing the panel - it went offline 3 times or more in the last 24 hours, or for more than 1% of them while it came back in between (reboots, agent restarts and drops most servers shared do not count) - in plain words; empty when it does not",
@@ -10996,6 +11684,26 @@
           "target_now": {
             "description": "Where the kernel forwards now when target names one of your servers: that server's address as its agent reports it",
             "type": "string"
+          },
+          "grant_id": {
+            "description": "The user's port forwarding authorization this rule belongs to; 0 = your own forward",
+            "format": "int64",
+            "type": "integer"
+          },
+          "sources": {
+            "description": "A user's rule: the addresses and networks that may connect ([] = everyone)",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "locked": {
+            "description": "A user's rule you turned off: only you can turn it on again",
+            "type": "boolean"
+          },
+          "owner": {
+            "description": "A user's rule: the user's name",
+            "type": "string"
           }
         }
       },
@@ -11093,6 +11801,9 @@
             "type": "boolean"
           },
           "port_policy": {
+            "type": "boolean"
+          },
+          "user_forwards": {
             "type": "boolean"
           }
         }
@@ -11308,6 +12019,45 @@
           "users": {
             "description": "Its protocols let in only the addresses users registered",
             "type": "boolean"
+          }
+        }
+      },
+      "AgentProcUsage": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "cpu": {
+            "type": "number"
+          },
+          "rss": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "procs": {
+            "type": "integer"
+          }
+        }
+      },
+      "AgentOutboxStats": {
+        "type": "object",
+        "properties": {
+          "writes": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "bytes": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "skipped": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "pending": {
+            "format": "int64",
+            "type": "integer"
           }
         }
       },
@@ -12892,6 +13642,668 @@
           }
         }
       },
+      "ChangeView": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "ts": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "channel": {
+            "description": "browser | token | plugin | mcp | user",
+            "type": "string"
+          },
+          "actor": {
+            "description": "Who: the account, 'token \u003cname\u003e', 'plugin \u003cid\u003e', 'assistant (...)', or the user's name",
+            "type": "string"
+          },
+          "token_id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "user_id": {
+            "description": "A user changing something on their own page",
+            "format": "int64",
+            "type": "integer"
+          },
+          "ip": {
+            "type": "string"
+          },
+          "method": {
+            "type": "string"
+          },
+          "route": {
+            "description": "The API route, e.g. /api/servers/{id}/nodes",
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "resources": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "What the path names: server, node, user, forward ...",
+            "type": "object"
+          },
+          "body": {
+            "description": "What it asked for, with secret values redacted (when the log keeps requests)"
+          },
+          "note": {
+            "description": "Why the request is not kept: too long, not JSON",
+            "type": "string"
+          },
+          "status": {
+            "type": "integer"
+          },
+          "error": {
+            "type": "string"
+          },
+          "ms": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "servers": {
+            "description": "The servers it marked for an update, and what became of it there",
+            "items": {
+              "$ref": "#/components/schemas/ChangeServer"
+            },
+            "type": "array"
+          }
+        }
+      },
+      "ChangeServer": {
+        "type": "object",
+        "properties": {
+          "server_id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "server": {
+            "type": "string"
+          },
+          "revision": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/RevRow"
+              }
+            ],
+            "description": "The revision that carried it; missing: not known (the panel restarted before it was compiled, or not compiled yet)"
+          },
+          "outcome": {
+            "description": "sent | applied | partial | pending | superseded | unchanged (the server's configuration was already so) | unknown",
+            "type": "string"
+          }
+        }
+      },
+      "RevRow": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "server_id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "rev": {
+            "type": "string"
+          },
+          "compiled_at": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "outcome": {
+            "description": "sent (nothing heard yet) | applied | partial (applied with errors) | pending (waits for a confirmed restart) | superseded (a newer one came before it was reported)",
+            "type": "string"
+          },
+          "applied_at": {
+            "description": "When the agent first reported it; 0 = not reported",
+            "format": "int64",
+            "type": "integer"
+          },
+          "errors": {
+            "type": "string"
+          },
+          "pending": {
+            "type": "string"
+          },
+          "ended_at": {
+            "description": "When a newer revision replaced it; 0 = in force or offered now",
+            "format": "int64",
+            "type": "integer"
+          },
+          "changes": {
+            "description": "The changes it carried (ids in the change log)",
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": "array"
+          }
+        }
+      },
+      "GapsView": {
+        "type": "object",
+        "properties": {
+          "gaps": {
+            "items": {
+              "$ref": "#/components/schemas/GapRow"
+            },
+            "type": "array"
+          },
+          "off": {
+            "description": "Data not collected now by your settings: no record exists for it, which is not the same as none happening",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        }
+      },
+      "GapRow": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "server_id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "server": {
+            "type": "string"
+          },
+          "kind": {
+            "description": "ips | dests | events | pings (records the agent left out) | batches (reports that never came) | health (scans that did not come)",
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "from": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "to": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "lost": {
+            "description": "How many records or reports; 0 = not known",
+            "format": "int64",
+            "type": "integer"
+          }
+        }
+      },
+      "RiskEventRow": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "server_id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "risk_id": {
+            "description": "0 = about the server's health checks, not one finding",
+            "format": "int64",
+            "type": "integer"
+          },
+          "ts": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "kind": {
+            "description": "found | holds | gone | decided | protect_asked | protect_done | protect_failed | resolved | still_holds | undo_asked | undone | undo_failed | baseline | scan_gap | dropped",
+            "type": "string"
+          },
+          "actor": {
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "evidence": {
+            "description": "What the agent reported, as it reported it"
+          },
+          "step_id": {
+            "description": "The protective step it is about",
+            "format": "int64",
+            "type": "integer"
+          }
+        }
+      },
+      "FwdUsageView": {
+        "type": "object",
+        "properties": {
+          "rows": {
+            "description": "Per day and rule; days follow the panel's time zone",
+            "items": {
+              "$ref": "#/components/schemas/FwdUsageRow"
+            },
+            "type": "array"
+          },
+          "grants": {
+            "items": {
+              "$ref": "#/components/schemas/FwdUsageGrant"
+            },
+            "type": "array"
+          },
+          "note": {
+            "type": "string"
+          }
+        }
+      },
+      "FwdUsageRow": {
+        "type": "object",
+        "properties": {
+          "day": {
+            "type": "string"
+          },
+          "forward_id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "rule": {
+            "description": "The rule as it is - or was, when removed",
+            "type": "string"
+          },
+          "listen_port": {
+            "type": "integer"
+          },
+          "target": {
+            "type": "string"
+          },
+          "removed": {
+            "type": "boolean"
+          },
+          "user_id": {
+            "description": "The user the rule belonged to on that day",
+            "format": "int64",
+            "type": "integer"
+          },
+          "grant_id": {
+            "description": "The authorization it counted against on that day",
+            "format": "int64",
+            "type": "integer"
+          },
+          "up": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "down": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "conns": {
+            "description": "Connections opened (TCP) or flows started (UDP) through it",
+            "format": "int64",
+            "type": "integer"
+          }
+        }
+      },
+      "FwdUsageGrant": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "user_id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "server_id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "cycle_start": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "used": {
+            "description": "Billable this cycle: upload plus download, as the quota counts it",
+            "format": "int64",
+            "type": "integer"
+          },
+          "used_total": {
+            "format": "int64",
+            "type": "integer"
+          }
+        }
+      },
+      "ForwardGrant": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "user_id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "server_id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "network": {
+            "description": "What the user's rules may forward: tcp, udp or tcp+udp",
+            "type": "string"
+          },
+          "port_from": {
+            "description": "First entry port the user may use; 0 with port_to 0 = any free port from 1024 up",
+            "type": "integer"
+          },
+          "port_to": {
+            "description": "Last entry port the user may use",
+            "type": "integer"
+          },
+          "max_rules": {
+            "description": "The most rules the user may have on this server",
+            "type": "integer"
+          },
+          "quota": {
+            "description": "Bytes (upload plus download) all the rules may use per cycle; 0 = unlimited",
+            "format": "int64",
+            "type": "integer"
+          },
+          "used": {
+            "description": "Bytes used this cycle",
+            "format": "int64",
+            "type": "integer"
+          },
+          "used_total": {
+            "description": "Bytes used since the authorization was given",
+            "format": "int64",
+            "type": "integer"
+          },
+          "reset_day": {
+            "description": "Day of the month the usage starts over (1-31); 0 = never",
+            "type": "integer"
+          },
+          "cycle_start": {
+            "description": "When this cycle began (Unix seconds)",
+            "format": "int64",
+            "type": "integer"
+          },
+          "mbps": {
+            "description": "Speed all the rules share, each way, in Mbit/s; 0 = unlimited",
+            "type": "integer"
+          },
+          "expires_at": {
+            "description": "When the rules stop (Unix seconds); 0 = never",
+            "format": "int64",
+            "type": "integer"
+          },
+          "enabled": {
+            "description": "Off: every rule stops, and the open connections through them end",
+            "type": "boolean"
+          },
+          "allow_targets": {
+            "description": "Networks the rules may lead to that are refused otherwise (private networks, link-local): addresses or CIDRs, and 'self' for the server itself",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "note": {
+            "type": "string"
+          },
+          "created_at": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "updated_at": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "user": {
+            "type": "string"
+          },
+          "server": {
+            "type": "string"
+          },
+          "country": {
+            "type": "string"
+          },
+          "city": {
+            "type": "string"
+          },
+          "online": {
+            "description": "The server is up",
+            "type": "boolean"
+          },
+          "host": {
+            "description": "The server's address devices connect to",
+            "type": "string"
+          },
+          "state": {
+            "description": "active | disabled | expired | out_of_data | user_paused | server_gone | unsupported",
+            "type": "string"
+          },
+          "message": {
+            "description": "What the state means, in plain words",
+            "type": "string"
+          },
+          "left": {
+            "description": "Bytes left this cycle; -1 = unlimited",
+            "format": "int64",
+            "type": "integer"
+          },
+          "next_reset": {
+            "description": "When the usage starts over (Unix seconds); 0 = never",
+            "format": "int64",
+            "type": "integer"
+          },
+          "rules": {
+            "items": {
+              "$ref": "#/components/schemas/UserForwardRule"
+            },
+            "type": "array"
+          },
+          "rules_left": {
+            "description": "How many more rules may be added",
+            "type": "integer"
+          },
+          "ports": {
+            "description": "The entry ports rules may use, e.g. 20000-20099",
+            "type": "string"
+          },
+          "days": {
+            "description": "The last 30 days' traffic of all the rules, removed ones included",
+            "items": {
+              "$ref": "#/components/schemas/UserForwardDay"
+            },
+            "type": "array"
+          },
+          "can_add": {
+            "description": "A new rule may be added now",
+            "type": "boolean"
+          }
+        }
+      },
+      "UserForwardRule": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "grant_id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "server_id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "listen_port": {
+            "description": "The server's port the rule takes connections on",
+            "type": "integer"
+          },
+          "public_port": {
+            "description": "The port devices connect to, when the server's provider forwards the listen port under another number",
+            "type": "integer"
+          },
+          "address": {
+            "description": "Where devices connect: the server's address and port",
+            "type": "string"
+          },
+          "network": {
+            "description": "tcp, udp or tcp+udp",
+            "type": "string"
+          },
+          "target": {
+            "description": "Where connections are forwarded: host:port",
+            "type": "string"
+          },
+          "sources": {
+            "description": "Addresses and networks that may connect ([] = everyone)",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "locked": {
+            "description": "Turned off by the administrator: only they can turn it on again",
+            "type": "boolean"
+          },
+          "status": {
+            "description": "running | starting | error | offline | off | stopped",
+            "type": "string"
+          },
+          "message": {
+            "description": "What the status means and what to do",
+            "type": "string"
+          },
+          "resolved": {
+            "description": "The addresses the destination leads to now, as the server found them",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "up": {
+            "description": "Bytes sent to the destination, all time",
+            "format": "int64",
+            "type": "integer"
+          },
+          "down": {
+            "description": "Bytes received from the destination, all time",
+            "format": "int64",
+            "type": "integer"
+          },
+          "today": {
+            "description": "Bytes today (up plus down)",
+            "format": "int64",
+            "type": "integer"
+          },
+          "conns_today": {
+            "description": "Connections opened today",
+            "format": "int64",
+            "type": "integer"
+          },
+          "created_at": {
+            "format": "int64",
+            "type": "integer"
+          }
+        }
+      },
+      "UserForwardDay": {
+        "type": "object",
+        "properties": {
+          "day": {
+            "type": "string"
+          },
+          "bytes": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "conns": {
+            "format": "int64",
+            "type": "integer"
+          }
+        }
+      },
+      "ForwardGrantInput": {
+        "type": "object",
+        "properties": {
+          "user_id": {
+            "description": "On create: the user",
+            "format": "int64",
+            "type": "integer"
+          },
+          "server_id": {
+            "description": "On create: the server",
+            "format": "int64",
+            "type": "integer"
+          },
+          "network": {
+            "description": "tcp, udp or tcp+udp (default)",
+            "type": "string"
+          },
+          "port_from": {
+            "description": "First entry port the user may use (with port_to); both 0 = any free port from 1024 up",
+            "type": "integer"
+          },
+          "port_to": {
+            "description": "Last entry port the user may use",
+            "type": "integer"
+          },
+          "max_rules": {
+            "description": "The most rules (1-1000; default 5)",
+            "type": "integer"
+          },
+          "quota": {
+            "description": "Bytes per cycle, upload plus download, for all the rules together; 0 = unlimited",
+            "format": "int64",
+            "type": "integer"
+          },
+          "mbps": {
+            "description": "Speed all the rules share, each way, in Mbit/s; 0 = unlimited",
+            "type": "integer"
+          },
+          "expires_at": {
+            "description": "When the rules stop (Unix seconds); 0 = never",
+            "format": "int64",
+            "type": "integer"
+          },
+          "reset_day": {
+            "description": "Day of the month the usage starts over (1-31); 0 = never",
+            "type": "integer"
+          },
+          "enabled": {
+            "description": "Off stops every rule and ends the connections open through them",
+            "type": "boolean"
+          },
+          "allow_targets": {
+            "description": "Networks the rules may lead to that are refused otherwise: addresses, CIDRs, 'self' for the server itself",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "note": {
+            "type": "string"
+          }
+        }
+      },
       "CertView": {
         "type": "object",
         "properties": {
@@ -13965,6 +15377,55 @@
           "self_ip_max": {
             "description": "The highest they may choose",
             "type": "integer"
+          }
+        }
+      },
+      "UserForwarding": {
+        "type": "object",
+        "properties": {
+          "grants": {
+            "description": "One per server the user may forward ports on",
+            "items": {
+              "$ref": "#/components/schemas/ForwardGrant"
+            },
+            "type": "array"
+          }
+        }
+      },
+      "UserForwardRuleInput": {
+        "type": "object",
+        "properties": {
+          "grant_id": {
+            "description": "On create: the authorization (one per server)",
+            "format": "int64",
+            "type": "integer"
+          },
+          "name": {
+            "description": "A label, up to 64 characters",
+            "type": "string"
+          },
+          "listen_port": {
+            "description": "The server's entry port; 0 or missing = pick a free one in the allowed range",
+            "type": "integer"
+          },
+          "network": {
+            "description": "tcp, udp or tcp+udp (default: what the authorization allows)",
+            "type": "string"
+          },
+          "target": {
+            "description": "host:port to forward to (a public address or name)",
+            "type": "string"
+          },
+          "sources": {
+            "description": "Only these addresses or networks may connect; empty = everyone",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "enabled": {
+            "description": "Off stops the rule (and its open connections) until the user turns it on again",
+            "type": "boolean"
           }
         }
       },
@@ -16867,6 +18328,18 @@
           },
           "log_retention": {
             "description": "Days to keep IP and destination history (1-400)",
+            "type": "integer"
+          },
+          "audit_changes": {
+            "description": "Keep the change log: every change made through the API, by whom and how, with secrets redacted",
+            "type": "boolean"
+          },
+          "audit_bodies": {
+            "description": "Keep what each change asked for (the request, secrets redacted) in the change log",
+            "type": "boolean"
+          },
+          "audit_retention": {
+            "description": "Days to keep the change log, configuration revisions, collection gaps and health history (7-1000)",
             "type": "integer"
           },
           "report_interval": {

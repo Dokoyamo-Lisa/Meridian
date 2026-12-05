@@ -4,6 +4,8 @@ package wg
 
 import (
 	"net/netip"
+	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -26,6 +28,7 @@ type flowAgg struct {
 	bytes int64
 	conns int64
 	last  int64
+	start time.Time // when the earliest of its connections was first seen
 }
 
 // flowMonitor measures bytes per destination exactly: it dumps the marked conntrack entries and
@@ -37,7 +40,7 @@ type flowMonitor struct {
 
 	mu    sync.Mutex
 	pend  map[flowKey]*flowAgg
-	known map[uint32]bool
+	known map[uint32]time.Time // conntrack id -> when the connection was first seen
 	done  chan struct{}
 }
 
@@ -46,7 +49,7 @@ func newFlowMonitor() (*flowMonitor, error) {
 	if err != nil {
 		return nil, err
 	}
-	m := &flowMonitor{dump: d, pend: map[flowKey]*flowAgg{}, known: map[uint32]bool{}, done: make(chan struct{})}
+	m := &flowMonitor{dump: d, pend: map[flowKey]*flowAgg{}, known: map[uint32]time.Time{}, done: make(chan struct{})}
 	if ev, err := conntrack.Dial(nil); err == nil {
 		m.events = ev
 		m.evCh = make(chan conntrack.Event, 4096)
@@ -73,14 +76,18 @@ func (m *flowMonitor) loop() {
 				continue
 			}
 			m.mu.Lock()
-			m.add(*e.Flow, false)
+			start, seen := m.known[e.Flow.ID]
+			if !seen {
+				start = time.Now()
+			}
+			m.add(*e.Flow, !seen, start)
 			delete(m.known, e.Flow.ID)
 			m.mu.Unlock()
 		}
 	}
 }
 
-func (m *flowMonitor) add(f conntrack.Flow, isNew bool) {
+func (m *flowMonitor) add(f conntrack.Flow, isNew bool, start time.Time) {
 	t := f.TupleOrig
 	if t.Proto.Protocol != 6 && t.Proto.Protocol != 17 {
 		return
@@ -89,8 +96,11 @@ func (m *flowMonitor) add(f conntrack.Flow, isNew bool) {
 		proto: t.Proto.Protocol}
 	a := m.pend[k]
 	if a == nil {
-		a = &flowAgg{}
+		a = &flowAgg{start: start}
 		m.pend[k] = a
+	}
+	if start.Before(a.start) {
+		a.start = start
 	}
 	a.bytes += int64(f.CountersOrig.Bytes + f.CountersReply.Bytes)
 	if isNew {
@@ -109,17 +119,21 @@ func (m *flowMonitor) stop() {
 
 // collect returns destinations since the last call. peerSub maps a device's tunnel address to its
 // subscription; name gives the DNS name a device used for an address.
-func (m *flowMonitor) collect(peerSub map[netip.Addr]struct{ sub, node int64 }, name func(client, dst netip.Addr) string) []proto.DestSeen {
+func (m *flowMonitor) collect(peerSub map[netip.Addr]struct{ sub, node int64 }, name func(client, dst netip.Addr, started time.Time) []string) []proto.DestSeen {
 	flows, err := m.dump.DumpFilter(conntrack.NewFilter().Mark(WGMark).MarkMask(0xffff0000),
 		&conntrack.DumpOptions{ZeroCounters: true})
 	m.mu.Lock()
 	if err == nil {
 		alive := map[uint32]bool{}
+		now := time.Now()
 		for _, f := range flows {
 			alive[f.ID] = true
-			isNew := !m.known[f.ID]
-			m.known[f.ID] = true
-			m.add(f, isNew)
+			start, seen := m.known[f.ID]
+			if !seen {
+				start = now
+				m.known[f.ID] = now
+			}
+			m.add(f, !seen, start)
 		}
 		for id := range m.known {
 			if !alive[id] {
@@ -143,9 +157,15 @@ func (m *flowMonitor) collect(peerSub map[netip.Addr]struct{ sub, node int64 }, 
 		if !ok || (a.bytes == 0 && a.conns == 0) {
 			continue
 		}
-		host := name(k.src, k.dst)
-		if host == "" {
-			host = k.dst.String()
+		// the name the device looked up for this address, from an answer of the server's resolver that
+		// was valid when the connection started; the address it really went to stays with it
+		// (DestSeen.IP). Several names valid then: the address is shared, the name is not known.
+		host, ip, many := k.dst.String(), "", ""
+		switch ns := uniq(name(k.src, k.dst, a.start)); {
+		case len(ns) == 1:
+			host, ip = ns[0], k.dst.String()
+		case len(ns) > 1:
+			many = strings.Join(ns, ", ")
 		}
 		nw := "tcp"
 		if k.proto == 17 {
@@ -154,7 +174,7 @@ func (m *flowMonitor) collect(peerSub map[netip.Addr]struct{ sub, node int64 }, 
 		key := dk{owner.sub, owner.node, host, int(k.port), nw}
 		d := agg[key]
 		if d == nil {
-			d = &proto.DestSeen{Sub: owner.sub, Node: owner.node, Host: host, Port: int(k.port), Net: nw}
+			d = &proto.DestSeen{Sub: owner.sub, Node: owner.node, Host: host, Port: int(k.port), Net: nw, IP: ip, Names: many}
 			agg[key] = d
 		}
 		d.Bytes += a.bytes
@@ -197,4 +217,9 @@ func dropFlows(prefixes []netip.Prefix) int {
 		}
 	}
 	return n
+}
+
+func uniq(list []string) []string {
+	slices.Sort(list)
+	return slices.Compact(list)
 }
