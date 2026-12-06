@@ -4,12 +4,15 @@ import (
 	"net/http"
 	"net/netip"
 	"sort"
+
+	"meridian/internal/proto"
 )
 
 // Speed now, per user and per client address (Monitor › Speed): what the agents measured over their
-// last report (proto.Live.Rates, IPRates). A user going through a proxy pass is counted once - where
-// they connect: the exit counts that traffic under the entry protocol's identity, which is no user's
-// - and a server's own traffic to an exit is no client address's. The servers' network rates and
+// last report (proto.Live.Rates and NodeRates - proto.SumRates - and IPRates). A user going through
+// a proxy pass is counted once - where they connect: the exit counts that traffic under the entry
+// protocol's identity, which is no user's - and a server's own traffic to an exit is no client
+// address's. The servers' network rates and
 // the bandwidth counters are not used here, and not changed.
 
 type speedView struct {
@@ -87,12 +90,13 @@ func (p *Panel) apiLiveSpeed(w http.ResponseWriter, r *http.Request, a *Account)
 		if ls == nil || ls.At < fresh {
 			continue
 		}
-		for _, x := range ls.Live.Rates {
-			if _, ours := names[x.Sub]; !ours || x.Up < 0 || x.Down < 0 {
+		// each user's speed: Rates, or the sum of their speeds per protocol where an agent leaves it out
+		for sub, x := range proto.SumRates(ls.Live.Rates, ls.Live.NodeRates) {
+			if _, ours := names[sub]; !ours {
 				continue
 			}
-			v := userRate[x.Sub]
-			userRate[x.Sub] = [2]int64{v[0] + x.Up, v[1] + x.Down}
+			v := userRate[sub]
+			userRate[sub] = [2]int64{v[0] + x[0], v[1] + x[1]}
 		}
 		for _, x := range ls.Live.NodeRates {
 			if _, ours := names[x.Sub]; ours && x.Up >= 0 && x.Down >= 0 {

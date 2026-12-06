@@ -104,13 +104,16 @@ type NetLive struct {
 	Error  string     `json:"error,omitempty"` // why it is not watching (plain English)
 	Ifaces []NetIface `json:"ifaces,omitempty"`
 	Series []NetPoint `json:"series,omitempty"` // the seconds since the last report
-	Flows  []NetFlow  `json:"flows,omitempty"`  // the busiest connections since the last report
-	Rest   NetCounts  `json:"rest"`             // what the connections not in Flows carried
-	Open   int        `json:"open"`             // connections tracked now
+	// Flows: the busiest connections since the last report - to a panel that answers ReportAck.Lean,
+	// only while it asks for them (ReportAck.NetFlows), and the first report that has them again adds
+	// the open connections that carried nothing since the last report (agents 1.6.6)
+	Flows []NetFlow `json:"flows,omitempty"`
+	Rest  NetCounts `json:"rest,omitzero"`  // what the connections not in Flows carried
+	Open  int       `json:"open,omitempty"` // connections tracked now
 	// since the monitor started: packets read, packets the capture lost because the server was too
 	// busy to read them (the traffic itself is never touched), bytes the monitor keeps in memory
-	Packets  uint64       `json:"packets"`
-	Drops    uint64       `json:"drops"`
+	Packets  uint64       `json:"packets,omitempty"`
+	Drops    uint64       `json:"drops,omitempty"`
 	Memory   int64        `json:"memory,omitempty"`
 	Since    int64        `json:"since,omitempty"`
 	Captures []NetCapture `json:"captures,omitempty"`

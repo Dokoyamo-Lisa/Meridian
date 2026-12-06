@@ -246,7 +246,9 @@ var apiOps = []opDoc{
 		Resp: []Event{}},
 
 	// servers
-	{Method: "GET", Path: "/api/servers", Tag: "Servers", Summary: "List servers", Resp: []serverView{}},
+	{Method: "GET", Path: "/api/servers", Tag: "Servers", Summary: "List servers",
+		Desc:  "With view=brief, each server as lists and pickers show it, at a fraction of the cost: id, name, address, place, status, load now (sys: cpu, memory, disk, rates), online counts, protocols (id, kind, label, port, enabled, pass_only, online), forwards (a count), access, missing cores and what needs a look (pending_restart, apply_errors) - without settings, apps, notes, code or scripts.",
+		Query: []paramDoc{{Name: "view", Type: "string", Desc: "brief = the light list described above", Enum: []string{"brief"}}}, Resp: []serverView{}},
 	{Method: "POST", Path: "/api/servers", Tag: "Servers", Summary: "Add a server",
 		Desc: "Returns the install command to run on the server. protocols lists what to set up once the agent connects.",
 		Body: serverInput{}, Resp: serverDetail{}, Status: 201},

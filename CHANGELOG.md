@@ -1,5 +1,63 @@
 # Changelog
 
+## 1.6.6 - 2026-12-06
+
+**A tidier panel that loads in steps, and leaner reports from the agents.** The panel keeps its looks;
+its pages are arranged by what you do, say each thing once, and load what is on the screen first.
+
+- **The pages in groups**: the top line reads Overview · Servers, Protocols, Routing · Users ·
+  Monitor, Audit · Access, Settings, with a hairline between the groups.
+- **Overview**: the line under the title says whether anything needs you. One traffic chart with two
+  spans (all servers, the last 30 minutes; users, 14 days) replaces the two charts. Recent activity
+  loads when it is scrolled to.
+- **Servers**: Classic and Explorer are one list. The figures on top count and filter (online,
+  offline, waiting, need a look, older agent, data 80%+, ends in 14 days), then search, group and
+  order, all kept in the address. Each server shows one note (apply error, restart needed, missing
+  software, port policy problem or older agent) and at most three protocols, the rest as +N. The
+  country chips and protocol buttons are gone: `cc:` and `kind:` in the search do the same.
+- **Users**: the same figures on top (online, need a look, paused, out of data, expiring), a search
+  and an order (most connected, busiest now, most data used, ends soonest, refreshed lately,
+  newest), kept in the address. The sign-in name is under the user's name; the addresses of the last
+  24 hours are on the user's page. Speeds are asked for only while somebody is online. Long lists
+  draw 50 rows at a time and more as you scroll.
+- **Settings**: the tabs go Panel, Security, API & MCP, Notifications, then Certificates, Dynamic
+  DNS, then Backups, Updates, Plugins.
+- **Loading in steps**: every page is its own download. The first visit fetches the frame and the
+  page it opens (about 26 KB of compressed script instead of one bundle of about 1 MB); the pages
+  people open most follow while the panel is idle, the others when a link is pointed at. The
+  console's terminal downloads with the first console. Pages share what they fetched and keep it for
+  a moment, so going back shows it at once while it refreshes. The panel asks who is signed in and
+  the site's settings at the same time, and the site's settings only once.
+- **A light server list**: `GET /api/servers?view=brief` has what lists and pickers need (names,
+  state, place, protocols, load, data used). Monitor, Audit, users' pages and the user, plan and
+  forwarding forms use it instead of the full list. On a server's page, the connected-addresses chart
+  and the activity load when they are scrolled to.
+
+**Leaner reports from the agents.** Every part of a report was checked against who reads it
+(`docs/reports-audit.md`). A typical server (3 protocols, 50 users online) now sends about 23 KB every
+5 seconds instead of 32 KB, or 74 KB with the network monitor on. Traffic accounting is unchanged,
+and so are online devices and speeds.
+
+- **The network monitor's connections only while someone looks**: an agent sends the live
+  connections while Network's overview or connection list for that server was opened in the last 2
+  minutes, or while an alert rule on blocklisted addresses, favourites or suspicious ports covers it.
+  When the view opens, the next reports carry the connections again, together with the open ones
+  that were quiet in the meantime. The seconds' traffic, the history and the other alerts don't change.
+- **More of a report goes only when it changes**: the cores' state, users' forwards, server
+  preparation, the security mode, the setup script's result (up to 16 KB, until now with every
+  report), the agent's and cores' use of the server, the outbox figures, how the agent reaches the
+  panel, and the applied configuration. Everything is still sent whole every 5 minutes.
+- **The connection log is written once a minute** for a device that stays online, instead of with
+  every report. New devices and new connections still go at once, and when a device leaves, its
+  last time goes too, so first seen, last seen and connections end up the same.
+- **Dropped what nobody read**: the report's timestamp, the monitor's live "rest" counts, each user's
+  speed where it is exactly the sum of their speeds per protocol (the panel adds those up), and the
+  panel's clock in its answer.
+- **Compatibility**: the new behaviour starts only once the panel's answer says it takes it
+  (`ReportAck.Lean`). Older panels get the reports they got before, and the panel still takes
+  reports from older agents. `proto.Version` is unchanged. Needs agents and panel 1.6.6 for the
+  full effect.
+
 ## 1.6.5 - 2026-12-06
 
 **A faster panel, and devices counted from the connections themselves.** Long lists load as you

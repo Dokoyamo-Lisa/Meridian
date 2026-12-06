@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'preact/hooks'
-import { CountMode, GB, Plan, Server, User, size, del, get, patch, post } from '../api'
+import { CountMode, GB, Plan, User, size, del, get, patch, post, ServerBrief, SERVERS_BRIEF } from '../api'
+import { cachedGet } from '../cache'
 import { t, tCount } from '../i18n.ts'
 import { Icon } from '../icons'
 import { Check, Empty, ErrorBox, Field, Loading, Modal, Seg, ask, errText, run, toast, useAsync } from '../ui'
@@ -116,7 +117,7 @@ export function limitsBody(l: Limits, storedQuota = 0) {
 }
 
 /** Quota, what counts, resets, devices, speed and limits per protocol. */
-export function LimitFields(props: { v: Limits; set: (v: Limits) => void; startHint?: string; servers?: Server[] }) {
+export function LimitFields(props: { v: Limits; set: (v: Limits) => void; startHint?: string; servers?: ServerBrief[] }) {
   const v = props.v
   const up = (p: Partial<Limits>) => props.set({ ...v, ...p })
   const num = (s: string, dec = false) => s.replace(dec ? /[^0-9.]/g : /[^0-9]/g, '')
@@ -203,7 +204,7 @@ export function LimitFields(props: { v: Limits; set: (v: Limits) => void; startH
 }
 
 /** Limits on single protocols: at most this much through one protocol each cycle. */
-function NodeQuotaFields(props: { v: Limits; set: (v: Limits) => void; servers: Server[] }) {
+function NodeQuotaFields(props: { v: Limits; set: (v: Limits) => void; servers: ServerBrief[] }) {
   const v = props.v
   const rows = v.nodeQuotas
   const protos = props.servers.flatMap((s) => s.nodes.filter((n) => !n.pass_only).map((n) => ({ s, n })))
@@ -386,13 +387,13 @@ function PlanForm(props: { plan?: Plan; onClose: () => void; onSaved: () => void
   const [price, setPrice] = useState(v?.price ? String(v.price) : '')
   const [currency, setCurrency] = useState(v?.currency || 'USD')
   const [scope, setScope] = useState<ScopeState>(scopeState(v?.scope))
-  const [servers, setServers] = useState<Server[]>([])
+  const [servers, setServers] = useState<ServerBrief[]>([])
   const [updateUsers, setUpdateUsers] = useState(false)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
 
   useEffect(() => {
-    get<Server[]>('/api/servers')
+    cachedGet<ServerBrief[]>(SERVERS_BRIEF, 30_000)
       .then(setServers)
       .catch(() => setServers([]))
   }, [])

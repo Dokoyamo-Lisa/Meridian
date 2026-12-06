@@ -4,6 +4,7 @@ import type { ComponentChildren, RefObject } from 'preact'
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
 import qrcode from 'qrcode-generator'
 import { ago, bytes, dateTime } from './api'
+import { cachedGet, onAnswer, peek } from './cache'
 import { intlLocale, t } from './i18n.ts'
 import { Icon, LogoMark } from './icons'
 
@@ -64,6 +65,97 @@ export function useAsync<T>(fn: () => Promise<T>, deps: unknown[] = []): Async<T
     void reload()
   }, deps)
   return { data, error, loading, reload, set: setData }
+}
+
+// useResource is useAsync for one API address, through the shared cache (cache.ts): a page opened
+// again draws at once what it showed before and refreshes it behind; every component asking for the
+// same address at the same time shares one request, and hears the answers the others get. fresh (ms)
+// is how old a cached answer may be before opening asks again (0: always ask). A null path loads nothing.
+export function useResource<T>(path: string | null, fresh = 0): Async<T> {
+  const [data, setData] = useState<T | undefined>(() => (path ? peek<T>(path) : undefined))
+  const [error, setError] = useState('')
+  const [loading, setLoading] = useState(!!path)
+  const cur = useRef(path)
+  cur.current = path
+  const load = useCallback(
+    async (maxAge: number) => {
+      const my = cur.current
+      if (!my) return
+      setLoading(true)
+      try {
+        const v = await cachedGet<T>(my, maxAge)
+        if (cur.current === my) {
+          setData(v)
+          setError('')
+        }
+      } catch (e) {
+        if (cur.current === my) setError(errText(e))
+      } finally {
+        if (cur.current === my) setLoading(false)
+      }
+    },
+    [],
+  )
+  useEffect(() => {
+    if (!path) return
+    setData(peek<T>(path))
+    void load(fresh)
+    return onAnswer(path, (v) => {
+      if (cur.current === path) setData(v as T)
+    })
+  }, [path])
+  const reload = useCallback(() => load(0), [load])
+  return { data, error, loading, reload, set: setData }
+}
+
+// useNear says whether an element is on the screen or close to it (margin), for sections that load
+// and refresh only when someone can see them. Once is true when it should stay true after the first time.
+export function useNear<T extends Element>(margin = '200px', once = false): [RefObject<T | null>, boolean] {
+  const ref = useRef<T>(null)
+  const [near, setNear] = useState(typeof IntersectionObserver === 'undefined')
+  useEffect(() => {
+    const el = ref.current
+    if (!el || typeof IntersectionObserver === 'undefined') return
+    const io = new IntersectionObserver(
+      (es) => {
+        const on = es.some((e) => e.isIntersecting)
+        if (on && once) {
+          setNear(true)
+          io.disconnect()
+        } else setNear(on)
+      },
+      { rootMargin: margin + ' 0px' },
+    )
+    io.observe(el)
+    return () => io.disconnect()
+  }, [margin, once])
+  return [ref, near]
+}
+
+// Defer draws its children only once they come near the screen: what is further down a page loads
+// after what is at the top (and not at all when nobody scrolls there). height keeps the place.
+export function Defer(props: { children: () => ComponentChildren; height?: number; class?: string }) {
+  const [ref, near] = useNear<HTMLDivElement>('300px', true)
+  return (
+    <div ref={ref} class={props.class} style={near ? undefined : { minHeight: (props.height ?? 160) + 'px' }}>
+      {near ? props.children() : <Skeleton lines={3} />}
+    </div>
+  )
+}
+
+// Skeleton holds the place of what is loading: grey lines in the shape of the content, not a spinner.
+export function Skeleton(props: { lines?: number; height?: number; class?: string }) {
+  const n = props.lines ?? 3
+  return (
+    <div class={'sk-wrap ' + (props.class || '')} aria-busy="true" role="status">
+      <span class="sr-only">{t('Loading')}</span>
+      {props.height ? (
+        <i class="sk" style={{ height: props.height + 'px' }} />
+      ) : (
+        Array.from({ length: n }, (_, i) => <i class="sk" style={{ width: i === n - 1 ? '62%' : i % 2 ? '86%' : '100%' }} />)
+      )}
+    </div>
+  )
 }
 
 // PAGE is how many rows a long list loads or draws first, and adds each time it is scrolled to the end.
@@ -484,6 +576,7 @@ export function Tabs<T extends string>(props: { value: T; tabs: [T, string, numb
     if (left < el.scrollLeft || left + on.offsetWidth > el.scrollLeft + el.clientWidth) el.scrollLeft = Math.max(0, left - 24)
   }, [props.value])
   return (
+    // nav: a page's own sections, which the sidebar lists on wide screens - the strip shows on narrow ones only
     <div class="tabs" role="tablist" ref={strip}>
       {props.tabs.map(([v, l, n]) => (
         <button type="button" role="tab" key={v} aria-selected={props.value === v} onClick={() => props.onChange(v)}>

@@ -52,10 +52,10 @@ export function useLivePace(ms: number): number {
 
 // load resolves the current session; a 401 leaves account null (the login page shows).
 // fetchSession reads who is signed in without showing it yet (see applySession).
-export async function fetchSession(): Promise<{ account: Account; meta: Meta }> {
-  const me = await get<{ account: Account }>('/api/me')
-  const meta = await get<Meta>('/api/meta')
-  return { account: me.account, meta }
+export async function fetchSession(meta: Promise<Meta> = get<Meta>('/api/meta')): Promise<{ account: Account; meta: Meta }> {
+  // both at once: the first page waits for one round trip, not two
+  const [me, m] = await Promise.all([get<{ account: Account }>('/api/me'), meta])
+  return { account: me.account, meta: m }
 }
 
 export function applySession(x: { account: Account; meta: Meta }) {
@@ -63,16 +63,13 @@ export function applySession(x: { account: Account; meta: Meta }) {
 }
 
 export async function loadSession() {
+  // asked once: when nobody is signed in, the sign-in page uses the same answer
+  const meta = get<Meta>('/api/meta')
+  meta.catch(() => {})
   try {
-    applySession(await fetchSession())
+    applySession(await fetchSession(meta))
   } catch {
-    let meta: Meta | null = null
-    try {
-      meta = await get<Meta>('/api/meta')
-    } catch {
-      meta = null
-    }
-    set({ account: null, meta, ready: true })
+    set({ account: null, meta: await meta.catch(() => null), ready: true })
   }
 }
 
@@ -151,3 +148,4 @@ export function useLang(): Lang {
   useEffect(() => onLangChange(() => setL(currentLang())), [])
   return lang
 }
+

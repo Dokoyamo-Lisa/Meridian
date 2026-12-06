@@ -1,16 +1,15 @@
 import { ComponentChildren } from 'preact'
 import { useMemo, useState } from 'preact/hooks'
-import { AgentsUpgraded, Server, bits, bytes, size, flag, get, pct, post } from '../api'
+import { AgentsUpgraded, SERVERS_BRIEF, Server, ServerBrief, bits, bytes, size, flag, pct, post } from '../api'
 import { t, tCount } from '../i18n.ts'
 import { Icon } from '../icons'
 import { navigate, setQuery, useLocation } from '../router'
 import { useLivePace, useSession } from '../session'
-import { Check, Empty, ErrorBox, Field, Loading, Meter, Modal, PageHead, Search, Seg, ask, errText, toast, toastError, useAsync, usePoll } from '../ui'
+import { Check, Empty, ErrorBox, Field, Menu, Meter, Modal, More, PageHead, Search, Seg, Skeleton, ask, errText, toast, toastError, usePoll, useResource, useShown } from '../ui'
 import { upgradedText } from './agentUpgrades'
 import { DynamicDNSFields, isName, PanelIPv6Note, confirmCloudflare } from './DynamicDNS'
-import { openConsole } from './Console'
+import { openConsole } from './consoleStore'
 import { restartEverywhere } from './restartAll'
-import { coreNames, missingCores } from './ServerPrep'
 import { countryName } from './Access'
 
 export function statusDot(status: string) {
@@ -26,42 +25,91 @@ export function StatusWord(props: { status: string }) {
   )
 }
 
-const LAYOUT_KEY = 'meridian.servers.layout'
-const savedLayout = (): 'classic' | 'explorer' => {
-  try {
-    return localStorage.getItem(LAYOUT_KEY) === 'explorer' ? 'explorer' : 'classic'
-  } catch {
-    return 'classic'
-  }
+// cores a server's agent waits to be asked to install, as a sentence: "Xray and Hysteria"
+const coreList = (titles: string[] = []) => {
+  const names = titles.map((x) => x.split(' ')[0])
+  return names.length > 1 ? names.slice(0, -1).join(', ') + t(' and ') + names[names.length - 1] : names[0] || ''
 }
 
+type Only = '' | 'online' | 'offline' | 'pending' | 'attention' | 'old' | 'data' | 'expiring'
+type GroupBy = 'none' | 'country' | 'status' | 'agent'
+type SortBy = 'name' | 'country' | 'status' | 'online' | 'speed' | 'load' | 'data' | 'expires' | 'price'
+
+const kindNames: Record<string, string> = {
+  vless: 'VLESS',
+  vmess: 'VMess',
+  trojan: 'Trojan',
+  shadowsocks: 'Shadowsocks',
+  hysteria2: 'Hysteria2',
+  wireguard: 'WireGuard',
+  socks: 'SOCKS5',
+  http: 'HTTP',
+  mieru: 'mieru',
+  snell: 'Snell',
+  anytls: 'AnyTLS',
+}
+
+const DAY = 86400000
+const daysLeft = (s: ServerBrief) => (s.expires_on ? Math.floor((Date.parse(s.expires_on + 'T23:59:59') - Date.now()) / DAY) : Infinity)
+const needsLook = (s: ServerBrief) => !!s.apply_errors || !!s.pending_restart || (s.missing || []).length > 0 || !!s.access?.problem
+const dataShare = (s: ServerBrief) => (s.bw_limit > 0 ? s.bw_used / s.bw_limit : 0)
+
+// the search box takes words and a few keys: cc:jp, status:offline, kind:vless, is:v6 / nat / shared / old
+const searchHelp = () =>
+  t('Words match the name, address, city or a protocol. Keys narrow it: cc:jp,us · status:offline · kind:vless · is:v6 · is:nat · is:shared · is:old · is:restart')
+function parseSearch(q: string) {
+  const out = { words: [] as string[], cc: [] as string[], status: '', kind: '', is: [] as string[] }
+  for (const tok of q.trim().toLowerCase().split(/\s+/).filter(Boolean)) {
+    const m = tok.match(/^(cc|country|status|kind|protocol|is|has):(.+)$/)
+    if (!m) out.words.push(tok)
+    else if (m[1] === 'cc' || m[1] === 'country') out.cc.push(...m[2].split(',').map((x) => x.toUpperCase()))
+    else if (m[1] === 'status') out.status = m[2]
+    else if (m[1] === 'kind' || m[1] === 'protocol') out.kind = m[2]
+    else out.is.push(m[2])
+  }
+  return out
+}
+
+export interface ServerGroup {
+  key: string
+  title?: ComponentChildren
+  summary?: string
+  rows: ServerBrief[]
+}
+
+// Servers: one list for any number of servers. The chips on top are the counts and the filters at once;
+// the search takes words and keys; the list groups and sorts as asked, and its address keeps all of it.
+// It asks for the light view (ServerBrief) at the live pace - the server's own page has the rest.
 export function Servers() {
   const loc = useLocation()
-  const list = useAsync(() => get<Server[]>('/api/servers'))
-  const [q, setQ] = useState('')
-  const [sel, setSel] = useState<Set<number>>(new Set())
-  const [layout, setLayoutState] = useState<'classic' | 'explorer'>(savedLayout)
-  const setLayout = (v: 'classic' | 'explorer') => {
-    setLayoutState(v)
-    try {
-      localStorage.setItem(LAYOUT_KEY, v)
-    } catch {
-      /* private mode: kept until the page closes */
-    }
-  }
-  const explorer = layout === 'explorer' && (list.data || []).length > 0
+  const list = useResource<ServerBrief[]>(SERVERS_BRIEF)
   usePoll(() => void list.reload(), useLivePace(10000))
+  const [sel, setSel] = useState<Set<number>>(new Set())
+  const [folded, setFolded] = useState<Set<string>>(new Set())
   const adding = loc.query.get('add') === '1'
-
-  const rows = (list.data || []).filter((s) => {
-    const term = q.trim().toLowerCase()
-    if (!term) return true
-    return [s.name, s.address, s.ipv4, s.hostname, s.country, s.city].some((x) => (x || '').toLowerCase().includes(term))
-  })
-  const online = (list.data || []).filter((s) => s.status === 'online').length
   const version = useSession().meta?.version
+  const all = list.data || []
+
+  const q = loc.query.get('q') || ''
+  const only = (loc.query.get('only') || '') as Only
+  const group = (loc.query.get('group') || 'none') as GroupBy
+  const sort = (loc.query.get('sort') || 'name') as SortBy
+  const set = (k: string, v: string) => setQuery(k, v)
+  const old = (s: ServerBrief) => !!(s.agent_version && version && s.agent_version !== version)
+
   // servers whose agent is not the panel's: all of them upgrade with one click (nobody is disconnected)
-  const older = (list.data || []).filter((s) => s.agent_version && version && s.agent_version !== version)
+  const older = all.filter(old)
+  const online = all.filter((s) => s.status === 'online').length
+  const lacking = all.filter((s) => !s.guest && s.caps?.prepare && (s.missing || []).length > 0)
+  const chosen = all.filter((s) => sel.has(s.id))
+  const toggle = (id: number, on: boolean) =>
+    setSel((x) => {
+      const n = new Set(x)
+      if (on) n.add(id)
+      else n.delete(id)
+      return n
+    })
+
   const upgradeAll = async () => {
     const ok = await ask({
       title: tCount(older.length, 'Upgrade the agent on {n} server?', 'Upgrade the agent on {n} servers?'),
@@ -82,20 +130,9 @@ export function Servers() {
     }
   }
 
-  // servers whose agent waits to be asked before it installs the cores it never had
-  const lacking = (list.data || []).filter((s) => !s.guest && s.caps?.prepare && missingCores(s.prepare).length > 0)
-  const chosen = (list.data || []).filter((s) => sel.has(s.id))
-  const toggle = (id: number, on: boolean) =>
-    setSel((x) => {
-      const n = new Set(x)
-      if (on) n.add(id)
-      else n.delete(id)
-      return n
-    })
-
   // installMissing installs the cores the given servers lack, each from the official releases
-  const installMissing = async (servers: Server[]) => {
-    const can = servers.filter((s) => !s.guest && s.caps?.prepare && missingCores(s.prepare).length > 0)
+  const installMissing = async (servers: ServerBrief[]) => {
+    const can = servers.filter((s) => !s.guest && s.caps?.prepare && (s.missing || []).length > 0)
     if (!can.length) {
       toast(t('None of these servers lacks proxy software it can install (that needs agent 1.4)'))
       return
@@ -107,7 +144,7 @@ export function Servers() {
           <ul style="margin:0 0 10px;padding-left:18px">
             {can.map((s) => (
               <li>
-                <b>{s.name}</b>: {coreNames(missingCores(s.prepare))}
+                <b>{s.name}</b>: {coreList(s.missing)}
               </li>
             ))}
           </ul>
@@ -144,7 +181,7 @@ export function Servers() {
       return
     }
     const protocols = can.reduce((n, s) => n + s.nodes.length, 0)
-    const forwards = can.reduce((n, s) => n + s.forwards.length, 0)
+    const forwards = can.reduce((n, s) => n + s.forwards, 0)
     const removedText =
       protocols && forwards
         ? t('{protocols} and {forwards} are removed for good', {
@@ -211,319 +248,19 @@ export function Servers() {
     void list.reload()
   }
 
-  return (
-    <>
-      <PageHead
-        title={t('Servers')}
-        sub={list.data ? t('{online} of {total} online', { online, total: list.data.length }) : ' '}
-        actions={
-          <>
-            {list.data && list.data.length > 1 && (
-              <Seg
-                value={layout}
-                onChange={setLayout}
-                options={[
-                  ['classic', t('Classic')],
-                  ['explorer', t('Explorer')],
-                ]}
-                label={t('Layout')}
-              />
-            )}
-            {!explorer && list.data && list.data.length > 5 && <Search value={q} onInput={setQ} placeholder={t('Find a server')} />}
-            {lacking.length > 0 && (
-              <button type="button" class="btn" onClick={() => void installMissing(lacking)} title={t('Servers that ran before agent 1.4 get cores they never had only when you ask')}>
-                <Icon name="download" size="sm" />
-                {t('Install missing software ({n})', { n: lacking.length })}
-              </button>
-            )}
-            {older.length > 0 && (
-              <button type="button" class="btn" onClick={() => void upgradeAll()} title={t('{n} server(s) run an older agent than the panel ({version})', { n: older.length, version: version || '' })}>
-                <Icon name="download" size="sm" />
-                {t('Upgrade all agents ({n})', { n: older.length })}
-              </button>
-            )}
-            {online > 0 && (
-              <button type="button" class="btn" onClick={() => void restartEverywhere()} title={t("Restart Xray, Hysteria2, users' own servers, realm forwards and the agents on every online server")}>
-                <Icon name="refresh" size="sm" />
-                {t('Restart everything')}
-              </button>
-            )}
-            <button class="btn primary" onClick={() => setQuery('add', '1')}>
-              <Icon name="plus" size="sm" />
-              {t('Add server')}
-            </button>
-          </>
-        }
-      />
-      {list.error && !list.data && <ErrorBox error={list.error} retry={list.reload} />}
-      {!list.data && !list.error && <Loading />}
-      {list.data && list.data.length === 0 && (
-        <Empty
-          title={t('No servers yet')}
-          action={
-            <button class="btn primary" onClick={() => setQuery('add', '1')}>
-              <Icon name="plus" size="sm" />
-              {t('Add your first server')}
-            </button>
-          }
-        >
-          {t('Add a Linux server, paste one command on it, and it is ready.')}
-        </Empty>
-      )}
-      {chosen.length > 0 && (
-        <div class="bulkbar" role="region" aria-label={t('Selected servers')}>
-          <b>{t('{n} selected', { n: chosen.length })}</b>
-          <span class="grow" />
-          <button class="btn sm" onClick={() => void installMissing(chosen)}>
-            <Icon name="download" size="sm" />
-            {t('Install missing software')}
-          </button>
-          <button class="btn sm" onClick={() => void reinstallMany(false)}>
-            <Icon name="refresh" size="sm" />
-            {t('Reinstall…')}
-          </button>
-          <button class="btn sm danger" onClick={() => void reinstallMany(true)}>
-            <Icon name="trash" size="sm" />
-            {t('Clean reinstall…')}
-          </button>
-          <button class="btn sm ghost" onClick={() => setSel(new Set())}>
-            {t('Clear')}
-          </button>
-        </div>
-      )}
-      {explorer && list.data ? (
-        <Explorer servers={list.data} version={version}>
-          {(groups) => <ServerTable groups={groups} sel={sel} setSel={setSel} toggle={toggle} />}
-        </Explorer>
-      ) : (
-        rows.length > 0 && <ServerTable groups={[{ key: 'all', rows }]} sel={sel} setSel={setSel} toggle={toggle} />
-      )}
-      {adding && (
-        <AddServer
-          onClose={() => {
-            setQuery('add', null)
-            void list.reload()
-          }}
-        />
-      )}
-    </>
-  )
-}
-
-export interface ServerGroup {
-  key: string
-  head?: ComponentChildren
-  rows: Server[]
-}
-
-// ServerTable: the servers, in groups when the Explorer groups them (a heading row before each)
-function ServerTable(props: { groups: ServerGroup[]; sel: Set<number>; setSel: (f: (x: Set<number>) => Set<number>) => void; toggle: (id: number, on: boolean) => void }) {
-  const { sel, setSel, toggle } = props
-  const all = props.groups.flatMap((g) => g.rows)
-  return (
-        <div class="table-wrap">
-          <table class="t">
-            <thead>
-              <tr>
-                <th class="pick">
-                  <input
-                    type="checkbox"
-                    aria-label={t('Select every server shown')}
-                    checked={all.length > 0 && all.every((s) => sel.has(s.id))}
-                    onChange={(e) => {
-                      const on = e.currentTarget.checked
-                      setSel((x) => {
-                        const n = new Set(x)
-                        for (const s of all) {
-                          if (on) n.add(s.id)
-                          else n.delete(s.id)
-                        }
-                        return n
-                      })
-                    }}
-                  />
-                </th>
-                <th>{t('Server')}</th>
-                <th>{t('Status')}</th>
-                <th class="hide-sm">{t('Protocols')}</th>
-                <th class="right">{t('Online')}</th>
-                <th class="right hide-sm">{t('Now')}</th>
-                <th class="hide-sm">{t('Load')}</th>
-                <th class="hide-sm">{t('This cycle')}</th>
-                <th class="right" aria-label={t('Console')} />
-              </tr>
-            </thead>
-            {props.groups.map((g) => (
-              <tbody>
-                {g.head && (
-                  <tr class="sx-grp">
-                    <td colSpan={9}>{g.head}</td>
-                  </tr>
-                )}
-              {g.rows.map((s) => (
-                <tr class={'click' + (sel.has(s.id) ? ' selected' : '')} onClick={() => navigate(`/servers/${s.id}`)}>
-                  <td class="pick" onClick={(e) => e.stopPropagation()}>
-                    <input type="checkbox" aria-label={t('Select {name}', { name: s.name })} checked={sel.has(s.id)} onChange={(e) => toggle(s.id, e.currentTarget.checked)} />
-                  </td>
-                  <td>
-                    <a class="cell-main" href={`/servers/${s.id}`}>
-                      {s.name}
-                    </a>
-                    <div class="cell-sub">
-                      {s.country ? flag(s.country) + ' ' : ''}
-                      {s.address || s.ipv4 || s.ipv6 || t('address not reported yet')}
-                    </div>
-                  </td>
-                  <td>
-                    <StatusWord status={s.status} />
-                    {s.pending_restart && <div class="cell-sub warn-ink">{t('restart needed')}</div>}
-                    {s.apply_errors && <div class="cell-sub crit-ink">{t('apply error')}</div>}
-                    {missingCores(s.prepare).length > 0 && <div class="cell-sub warn-ink">{t('without {names}', { names: coreNames(missingCores(s.prepare)) })}</div>}
-                  </td>
-                  <td class="hide-sm">
-                    <div class="row wrap" style="gap:4px">
-                      {s.nodes.length === 0 && <span class="faint">{t('none')}</span>}
-                      {s.nodes.map((n) => (
-                        <span class={'badge' + (n.enabled ? '' : ' off')} title={t('port {port}', { port: n.port })}>
-                          {n.label}
-                        </span>
-                      ))}
-                      {s.forwards.length > 0 && <span class="badge">{t('{n} fwd', { n: s.forwards.length })}</span>}
-                      {s.access && s.access.policy !== 'off' && (
-                        <span
-                          class={'badge ' + (s.access.problem ? 'crit' : s.access.policy === 'trial' || !s.access.applied ? 'warn' : 'good')}
-                          title={s.access.problem || (s.access.applied ? t('The server applied its port policy') : t('Waiting for the server to apply its port policy'))}
-                        >
-                          {s.access.policy === 'trial' ? t('policy trial') : t('policy')}
-                        </span>
-                      )}
-                    </div>
-                  </td>
-                  <td class="right num">{s.status === 'online' ? s.online_ips : '—'}</td>
-                  <td class="right hide-sm nowrap">{s.sys ? bits(s.sys.tx_rate) : '—'}</td>
-                  <td class="hide-sm" style="min-width:110px">
-                    {s.sys ? (
-                      <div class="col" style="gap:5px">
-                        <div class="row" style="gap:6px">
-                          <span class="faint mini">{t('CPU')}</span>
-                          <Meter pct={s.sys.cpu} label={t('CPU')} />
-                        </div>
-                        <div class="row" style="gap:6px">
-                          <span class="faint mini">{t('MEM')}</span>
-                          <Meter pct={pct(s.sys.mem_used, s.sys.mem_total)} label={t('Memory')} />
-                        </div>
-                      </div>
-                    ) : (
-                      <span class="faint">—</span>
-                    )}
-                  </td>
-                  <td class="hide-sm nowrap">
-                    {bytes(s.bw_used)}
-                    {s.bw_limit > 0 && <span class="faint"> / {size(s.bw_limit)}</span>}
-                  </td>
-                  <td class="right">
-                    {s.status === 'online' && s.caps?.console && (
-                      <button
-                        class="btn sm ghost"
-                        title={t('Console of {name}', { name: s.name })}
-                        aria-label={t('Open the console of {name}', { name: s.name })}
-                        onClick={(e) => {
-                          e.stopPropagation()
-                          openConsole({ id: s.id, name: s.name })
-                        }}
-                      >
-                        <Icon name="terminal" size="sm" />
-                      </button>
-                    )}
-                  </td>
-                </tr>
-              ))}
-              </tbody>
-            ))}
-          </table>
-        </div>
-  )
-}
-
-// ---------------------------------------------------------------- Explorer: finding servers among many
-
-type Only = '' | 'online' | 'offline' | 'pending' | 'attention' | 'old' | 'data' | 'expiring'
-type GroupBy = 'none' | 'country' | 'status' | 'agent'
-type SortBy = 'name' | 'country' | 'status' | 'online' | 'speed' | 'load' | 'data' | 'expires' | 'price'
-
-const kindNames: Record<string, string> = {
-  vless: 'VLESS',
-  vmess: 'VMess',
-  trojan: 'Trojan',
-  shadowsocks: 'Shadowsocks',
-  hysteria2: 'Hysteria2',
-  wireguard: 'WireGuard',
-  socks: 'SOCKS5',
-  http: 'HTTP',
-  mieru: 'mieru',
-  snell: 'Snell',
-  anytls: 'AnyTLS',
-}
-
-const DAY = 86400000
-const daysLeft = (s: Server) => (s.expires_on ? Math.floor((Date.parse(s.expires_on + 'T23:59:59') - Date.now()) / DAY) : Infinity)
-const needsLook = (s: Server) => !!s.apply_errors || !!s.pending_restart || missingCores(s.prepare).length > 0
-const dataShare = (s: Server) => (s.bw_limit > 0 ? s.bw_used / s.bw_limit : 0)
-
-// the search box takes words and a few keys: cc:jp, status:offline, kind:vless, is:v6 / nat / shared / old
-const searchHelp = () =>
-  t('Words match the name, address, city or a protocol. Keys narrow it: cc:jp,us · status:offline · kind:vless · is:v6 · is:nat · is:shared · is:old · is:restart')
-function parseSearch(q: string) {
-  const out = { words: [] as string[], cc: [] as string[], status: '', kind: '', is: [] as string[] }
-  for (const tok of q.trim().toLowerCase().split(/\s+/).filter(Boolean)) {
-    const m = tok.match(/^(cc|country|status|kind|protocol|is|has):(.+)$/)
-    if (!m) out.words.push(tok)
-    else if (m[1] === 'cc' || m[1] === 'country') out.cc.push(...m[2].split(',').map((x) => x.toUpperCase()))
-    else if (m[1] === 'status') out.status = m[2]
-    else if (m[1] === 'kind' || m[1] === 'protocol') out.kind = m[2]
-    else out.is.push(m[2])
-  }
-  return out
-}
-
-function Explorer(props: { servers: Server[]; version?: string; children: (groups: ServerGroup[]) => ComponentChildren }) {
-  const loc = useLocation()
-  const q = loc.query.get('q') || ''
-  const cc = (loc.query.get('cc') || '').split(',').filter(Boolean)
-  const only = (loc.query.get('only') || '') as Only
-  const kind = loc.query.get('kind') || ''
-  const group = (loc.query.get('group') || 'country') as GroupBy
-  const sort = (loc.query.get('sort') || 'name') as SortBy
-  const [folded, setFolded] = useState<Set<string>>(new Set())
-  const all = props.servers
-  const old = (s: Server) => !!(s.agent_version && props.version && s.agent_version !== props.version)
-
+  // what is shown: the chip, the search, the order and the groups
   const count = {
-    online: all.filter((s) => s.status === 'online').length,
+    online,
     offline: all.filter((s) => s.status === 'offline').length,
     pending: all.filter((s) => s.status === 'pending').length,
     attention: all.filter(needsLook).length,
-    old: all.filter(old).length,
+    old: older.length,
     data: all.filter((s) => dataShare(s) >= 0.8).length,
     expiring: all.filter((s) => daysLeft(s) <= 14).length,
   }
-  const countries = useMemo(() => {
-    const m = new Map<string, { n: number; on: number }>()
-    for (const s of all) {
-      const c = m.get(s.country || '') || { n: 0, on: 0 }
-      c.n++
-      if (s.status === 'online') c.on++
-      m.set(s.country || '', c)
-    }
-    return [...m.entries()].sort((a, b) => b[1].n - a[1].n || a[0].localeCompare(b[0]))
-  }, [all])
-  const kinds = [...new Set(all.flatMap((s) => s.nodes.map((n) => n.kind)))].sort()
-
   const p = parseSearch(q)
-  const match = (s: Server) => {
-    if (cc.length && !cc.includes(s.country || '')) return false
+  const match = (s: ServerBrief) => {
     if (p.cc.length && !p.cc.includes((s.country || '').toUpperCase())) return false
-    if (kind && !s.nodes.some((n) => n.kind === kind)) return false
     if (p.kind && !s.nodes.some((n) => n.kind === p.kind || (kindNames[n.kind] || '').toLowerCase() === p.kind)) return false
     if (p.status && !(s.status === p.status || (p.status === 'waiting' && s.status === 'pending'))) return false
     for (const f of p.is) {
@@ -548,7 +285,7 @@ function Explorer(props: { servers: Server[]; version?: string; children: (group
   }
   const shown = all.filter(match)
   const order = { offline: 0, pending: 1, online: 2 } as Record<string, number>
-  const by: Record<SortBy, (a: Server, b: Server) => number> = {
+  const by: Record<SortBy, (a: ServerBrief, b: ServerBrief) => number> = {
     name: () => 0,
     country: (a, b) => (a.country || '~').localeCompare(b.country || '~'),
     status: (a, b) => (order[a.status] ?? 3) - (order[b.status] ?? 3),
@@ -559,53 +296,16 @@ function Explorer(props: { servers: Server[]; version?: string; children: (group
     expires: (a, b) => daysLeft(a) - daysLeft(b),
     price: (a, b) => b.price - a.price,
   }
-  const sorted = [...shown].sort((a, b) => by[sort](a, b) || a.name.localeCompare(b.name))
-
-  const set = (k: string, v: string) => setQuery(k, v)
-  const setCC = (list: string[]) => set('cc', list.join(','))
-  const filtering = !!(q || cc.length || only || kind)
-  const clear = () => {
-    const keep = new URLSearchParams(location.search)
-    for (const k of ['q', 'cc', 'only', 'kind']) keep.delete(k)
-    const s = keep.toString()
-    navigate(location.pathname + (s ? '?' + s : ''), { replace: true })
-  }
-
-  const summary = (rows: Server[]) => {
+  const sorted = useMemo(() => [...shown].sort((a, b) => by[sort](a, b) || a.name.localeCompare(b.name)), [list.data, q, only, sort])
+  const summary = (rows: ServerBrief[]) => {
     const on = rows.filter((s) => s.status === 'online').length
-    const now = rows.reduce((a, s) => a + (s.sys?.tx_rate || 0), 0)
     const users = rows.reduce((a, s) => a + (s.status === 'online' ? s.online_ips : 0), 0)
-    return [
-      tCount(rows.length, '{n} server', '{n} servers'),
-      t('{n} online', { n: on }),
-      users ? t('{n} connected', { n: users }) : '',
-      now ? t('{rate} now', { rate: bits(now) }) : '',
-    ]
-      .filter(Boolean)
-      .join(' · ')
+    return [tCount(rows.length, '{n} server', '{n} servers'), t('{n} online', { n: on }), users ? tCount(users, '{n} device', '{n} devices') : ''].filter(Boolean).join(' · ')
   }
-  const head = (key: string, title: ComponentChildren, rows: Server[]) => (
-    <button
-      type="button"
-      class="sx-gh"
-      aria-expanded={!folded.has(key)}
-      onClick={() => {
-        const n = new Set(folded)
-        if (n.has(key)) n.delete(key)
-        else n.add(key)
-        setFolded(n)
-      }}
-    >
-      <Icon name="chevron" size="sm" />
-      <b>{title}</b>
-      <span>{summary(rows)}</span>
-      <i class="sx-gh-bar" style={{ '--on': String(rows.filter((s) => s.status === 'online').length / Math.max(1, rows.length)) } as any} />
-    </button>
-  )
   let groups: ServerGroup[]
   if (group === 'none') groups = [{ key: 'all', rows: sorted }]
   else {
-    const keyOf = (s: Server) => (group === 'country' ? s.country || '' : group === 'status' ? s.status : s.agent_version || '')
+    const keyOf = (s: ServerBrief) => (group === 'country' ? s.country || '' : group === 'status' ? s.status : s.agent_version || '')
     const keys = [...new Set(sorted.map(keyOf))]
     const statusOrder = ['offline', 'pending', 'online']
     keys.sort((a, b) =>
@@ -625,105 +325,361 @@ function Explorer(props: { servers: Server[]; version?: string; children: (group
                 ? t('Offline')
                 : t('Waiting for their agent')
             : k
-              ? props.version && k !== props.version
+              ? version && k !== version
                 ? t('Agent {version} · older than the panel', { version: k })
                 : t('Agent {version}', { version: k })
               : t('Agent not connected yet')
-      return { key: k, head: head(k, title, rows), rows: folded.has(k) ? [] : rows }
+      return { key: k, title, summary: summary(rows), rows }
     })
   }
-
+  // the figures on top count and filter: a click shows only those servers, another shows all again
   const stat = (k: Only, label: string, v: number, tone = '') => (
     <button type="button" class={'pm-stat' + (only === k ? ' on' : '') + (tone && v ? ' ' + tone : '')} onClick={() => set('only', only === k ? '' : k)} aria-pressed={only === k} disabled={!v && only !== k}>
       <b>{v}</b>
       <span>{label}</span>
     </button>
   )
+  const filtering = !!(q || only)
+
   return (
-    <div class="sx">
-      <div class="pm-strip">
-        <div class="pm-stat static">
-          <b>{all.length}</b>
-          <span>{t('Servers')}</span>
-        </div>
-        {stat('online', t('Online'), count.online)}
-        {stat('offline', t('Offline'), count.offline, 'crit')}
-        {stat('pending', t('Waiting'), count.pending, 'warn')}
-        {stat('attention', t('Need a look'), count.attention, 'warn')}
-        {stat('old', t('Older agent'), count.old)}
-        {stat('data', t('Data 80%+'), count.data, 'warn')}
-        {stat('expiring', t('Ends in 14 days'), count.expiring, 'warn')}
-      </div>
-      {countries.length > 1 && (
-        <div class="sx-cc" role="group" aria-label={t('Countries')}>
-          {countries.map(([c, v]) => (
-            <button
-              type="button"
-              class={cc.includes(c) ? 'on' : ''}
-              onClick={(e) => setCC(cc.includes(c) ? cc.filter((x) => x !== c) : e.shiftKey || e.metaKey || e.ctrlKey ? [...cc, c] : [c])}
-              title={
-                cc.length
-                  ? t('{place}: {on} of {total} online', { place: c ? countryName(c) : t('Not placed yet'), on: v.on, total: v.n })
-                  : t('{place}: {on} of {total} online (shift-click to add more)', { place: c ? countryName(c) : t('Not placed yet'), on: v.on, total: v.n })
-              }
-            >
-              <span class="sx-cc-f">{c ? flag(c) : '·'}</span>
-              <span class="sx-cc-c">{c || '—'}</span>
-              <span class="sx-cc-n">{v.n}</span>
-              <i style={{ '--on': String(v.on / v.n) } as any} />
+    <>
+      <PageHead
+        title={t('Servers')}
+        actions={
+          <>
+            {(older.length > 0 || lacking.length > 0 || online > 0) && (
+              <Menu label={t('Actions on every server')}>
+                <div class="who">{t('Every server')}</div>
+                <button disabled={!older.length} onClick={() => void upgradeAll()}>
+                  <Icon name="download" size="sm" />
+                  {older.length ? t('Upgrade all agents ({n})', { n: older.length }) : t('Every agent is up to date')}
+                </button>
+                {lacking.length > 0 && (
+                  <button onClick={() => void installMissing(lacking)}>
+                    <Icon name="download" size="sm" />
+                    {t('Install missing software ({n})', { n: lacking.length })}
+                  </button>
+                )}
+                <button disabled={!online} onClick={() => void restartEverywhere()}>
+                  <Icon name="refresh" size="sm" />
+                  {t('Restart everything')}
+                </button>
+              </Menu>
+            )}
+            <button class="btn primary" onClick={() => setQuery('add', '1')}>
+              <Icon name="plus" size="sm" />
+              {t('Add server')}
             </button>
-          ))}
+          </>
+        }
+      />
+      {list.error && !list.data && <ErrorBox error={list.error} retry={list.reload} />}
+      {!list.data && !list.error && (
+        <div class="panel">
+          <Skeleton lines={6} />
         </div>
       )}
-      <div class="sx-tools">
-        <Search value={q} onInput={(v) => set('q', v)} placeholder={t('Name, place… or cc:jp kind:vless is:v6')} />
-        <span class="sx-help" title={searchHelp()} aria-label={searchHelp()}>
-          <Icon name="info" size="sm" />
-        </span>
-        <div class="pm-kinds" role="group" aria-label={t('Has the protocol')}>
-          {kinds.map((k) => (
-            <button type="button" class={kind === k ? 'on' : ''} onClick={() => set('kind', kind === k ? '' : k)}>
-              {kindNames[k] || k}
-            </button>
-          ))}
+      {list.data && all.length === 0 && (
+        <div class="panel">
+          <Empty
+            title={t('No servers yet')}
+            action={
+              <button class="btn primary" onClick={() => setQuery('add', '1')}>
+                <Icon name="plus" size="sm" />
+                {t('Add your first server')}
+              </button>
+            }
+          >
+            {t('Add a Linux server, paste one command on it, and it is ready.')}
+          </Empty>
         </div>
-        <span class="grow" />
-        <label class="sx-sel">
-          <span>{t('Group')}</span>
-          <select class="input sm" value={group} onChange={(e) => set('group', e.currentTarget.value === 'country' ? '' : e.currentTarget.value)}>
-            <option value="country">{t('By country')}</option>
-            <option value="status">{t('By status')}</option>
-            <option value="agent">{t('By agent version')}</option>
-            <option value="none">{t('No groups')}</option>
-          </select>
-        </label>
-        <label class="sx-sel">
-          <span>{t('Order')}</span>
-          <select class="input sm" value={sort} onChange={(e) => set('sort', e.currentTarget.value === 'name' ? '' : e.currentTarget.value)}>
-            <option value="name">{t('Name')}</option>
-            <option value="country">{t('Country')}</option>
-            <option value="status">{t('Offline first')}</option>
-            <option value="online">{t('Most connected')}</option>
-            <option value="speed">{t('Busiest now')}</option>
-            <option value="load">{t('Highest CPU')}</option>
-            <option value="data">{t('Most data used')}</option>
-            <option value="expires">{t('Ends soonest')}</option>
-            <option value="price">{t('Most expensive')}</option>
-          </select>
-        </label>
-      </div>
-      {filtering && (
-        <p class="pm-note">
-          {t('{shown} of {total} servers.', { shown: shown.length, total: all.length })}{' '}
-          <button type="button" class="linkish" onClick={clear}>
-            {t('Show all')}
-          </button>
-          {' · '}
-          <span class="faint">{t("this view's link keeps the filters")}</span>
-        </p>
       )}
-      {shown.length ? props.children(groups) : <Empty title={t('No server matches')}>{t('Try fewer filters, or a word from its name, address or city.')}</Empty>}
+      {all.length > 0 && (
+        <>
+          <div class="pm-strip">
+            <div class="pm-stat static">
+              <b>{all.length}</b>
+              <span>{t('Servers')}</span>
+            </div>
+            {stat('online', t('Online'), count.online)}
+            {stat('offline', t('Offline'), count.offline, 'crit')}
+            {count.pending > 0 && stat('pending', t('Waiting'), count.pending, 'warn')}
+            {stat('attention', t('Need a look'), count.attention, 'warn')}
+            {count.old > 0 && stat('old', t('Older agent'), count.old)}
+            {count.data > 0 && stat('data', t('Data 80%+'), count.data, 'warn')}
+            {count.expiring > 0 && stat('expiring', t('Ends in 14 days'), count.expiring, 'warn')}
+          </div>
+          <div class="sx-tools">
+            <Search value={q} onInput={(v) => set('q', v)} placeholder={t('Name, place… or cc:jp kind:vless is:v6')} />
+            <span class="sx-help" title={searchHelp()} aria-label={searchHelp()}>
+              <Icon name="info" size="sm" />
+            </span>
+            <span class="grow" />
+            <label class="sx-sel">
+              <span>{t('Group')}</span>
+              <select class="input sm" value={group} onChange={(e) => set('group', e.currentTarget.value === 'none' ? '' : e.currentTarget.value)}>
+                <option value="none">{t('No groups')}</option>
+                <option value="country">{t('By country')}</option>
+                <option value="status">{t('By status')}</option>
+                <option value="agent">{t('By agent version')}</option>
+              </select>
+            </label>
+            <label class="sx-sel">
+              <span>{t('Order')}</span>
+              <select class="input sm" value={sort} onChange={(e) => set('sort', e.currentTarget.value === 'name' ? '' : e.currentTarget.value)}>
+                <option value="name">{t('Name')}</option>
+                <option value="country">{t('Country')}</option>
+                <option value="status">{t('Offline first')}</option>
+                <option value="online">{t('Most connected')}</option>
+                <option value="speed">{t('Busiest now')}</option>
+                <option value="load">{t('Highest CPU')}</option>
+                <option value="data">{t('Most data used')}</option>
+                <option value="expires">{t('Ends soonest')}</option>
+                <option value="price">{t('Most expensive')}</option>
+              </select>
+            </label>
+          </div>
+          {chosen.length > 0 && (
+            <div class="bulkbar" role="region" aria-label={t('Selected servers')}>
+              <b>{t('{n} selected', { n: chosen.length })}</b>
+              <span class="grow" />
+              <button class="btn sm" onClick={() => void installMissing(chosen)}>
+                <Icon name="download" size="sm" />
+                {t('Install missing software')}
+              </button>
+              <button class="btn sm" onClick={() => void reinstallMany(false)}>
+                <Icon name="refresh" size="sm" />
+                {t('Reinstall…')}
+              </button>
+              <button class="btn sm danger" onClick={() => void reinstallMany(true)}>
+                <Icon name="trash" size="sm" />
+                {t('Clean reinstall…')}
+              </button>
+              <button class="btn sm ghost" onClick={() => setSel(new Set())}>
+                {t('Clear')}
+              </button>
+            </div>
+          )}
+          {filtering && (
+            <p class="pm-note">
+              {t('{shown} of {total} servers.', { shown: shown.length, total: all.length })}{' '}
+              <button
+                type="button"
+                class="linkish"
+                onClick={() => {
+                  const keep = new URLSearchParams(location.search)
+                  for (const k of ['q', 'only']) keep.delete(k)
+                  const s = keep.toString()
+                  navigate(location.pathname + (s ? '?' + s : ''), { replace: true })
+                }}
+              >
+                {t('Show all')}
+              </button>
+              {' · '}
+              <span class="faint">{t("this view's link keeps the filters")}</span>
+            </p>
+          )}
+          <div>
+            {shown.length ? (
+              <ServerTable
+                groups={groups}
+                folded={folded}
+                fold={(k) =>
+                  setFolded((x) => {
+                    const n = new Set(x)
+                    if (n.has(k)) n.delete(k)
+                    else n.add(k)
+                    return n
+                  })
+                }
+                sel={sel}
+                setSel={setSel}
+                toggle={toggle}
+                version={version}
+              />
+            ) : (
+              <Empty title={t('No server matches')}>{t('Try fewer filters, or a word from its name, address or city.')}</Empty>
+            )}
+          </div>
+        </>
+      )}
+      {adding && (
+        <AddServer
+          onClose={() => {
+            setQuery('add', null)
+            void list.reload()
+          }}
+        />
+      )}
+    </>
+  )
+}
+
+// ServerTable: the servers, under a heading per group when they are grouped. A long list draws a page
+// at a time and more as it is scrolled (useShown).
+function ServerTable(props: {
+  groups: ServerGroup[]
+  folded: Set<string>
+  fold: (key: string) => void
+  sel: Set<number>
+  setSel: (f: (x: Set<number>) => Set<number>) => void
+  toggle: (id: number, on: boolean) => void
+  version?: string
+}) {
+  const { sel, setSel, toggle } = props
+  const all = props.groups.flatMap((g) => g.rows)
+  const [n, more] = useShown([all.length, props.groups.length], 40)
+  let left = n
+  return (
+    <div class="table-wrap">
+      <table class="t">
+        <thead>
+          <tr>
+            <th class="pick">
+              <input
+                type="checkbox"
+                aria-label={t('Select every server shown')}
+                checked={all.length > 0 && all.every((s) => sel.has(s.id))}
+                onChange={(e) => {
+                  const on = e.currentTarget.checked
+                  setSel((x) => {
+                    const next = new Set(x)
+                    for (const s of all) {
+                      if (on) next.add(s.id)
+                      else next.delete(s.id)
+                    }
+                    return next
+                  })
+                }}
+              />
+            </th>
+            <th>{t('Server')}</th>
+            <th>{t('Status')}</th>
+            <th class="hide-sm">{t('Protocols')}</th>
+            <th class="right">{t('Online')}</th>
+            <th class="right hide-sm">{t('Now')}</th>
+            <th class="hide-sm">{t('Load')}</th>
+            <th class="hide-sm">{t('This cycle')}</th>
+            <th class="right" aria-label={t('Console')} />
+          </tr>
+        </thead>
+        {props.groups.map((g) => {
+          const open = !props.folded.has(g.key)
+          const rows = open ? g.rows.slice(0, Math.max(0, left)) : []
+          left -= rows.length
+          return (
+            <tbody>
+              {g.title && (
+                <tr class="sx-grp">
+                  <td colSpan={9}>
+                    <button type="button" class="sx-gh" aria-expanded={open} onClick={() => props.fold(g.key)}>
+                      <Icon name="chevron" size="sm" />
+                      <b>{g.title}</b>
+                      <span>{g.summary}</span>
+                      <i class="sx-gh-bar" style={{ '--on': String(g.rows.filter((x) => x.status === 'online').length / Math.max(1, g.rows.length)) } as any} />
+                    </button>
+                  </td>
+                </tr>
+              )}
+              {rows.map((s) => (
+                <ServerRow s={s} picked={sel.has(s.id)} toggle={toggle} old={!!(s.agent_version && props.version && s.agent_version !== props.version)} />
+              ))}
+            </tbody>
+          )
+        })}
+      </table>
+      <More onMore={more} done={left > 0 || n >= all.length} at={n} />
     </div>
+  )
+}
+
+function ServerRow(props: { s: ServerBrief; picked: boolean; old: boolean; toggle: (id: number, on: boolean) => void }) {
+  const s = props.s
+  const nodes = s.nodes.filter((x) => !x.pass_only)
+  return (
+    <tr class={'click' + (props.picked ? ' selected' : '')} onClick={() => navigate(`/servers/${s.id}`)}>
+      <td class="pick" onClick={(e) => e.stopPropagation()}>
+        <input type="checkbox" aria-label={t('Select {name}', { name: s.name })} checked={props.picked} onChange={(e) => props.toggle(s.id, e.currentTarget.checked)} />
+      </td>
+      <td>
+        <a class="cell-main" href={`/servers/${s.id}`}>
+          {s.name}
+        </a>
+        <div class="cell-sub">
+          {s.country ? flag(s.country) + ' ' : ''}
+          {s.address || s.ipv4 || s.ipv6 || t('address not reported yet')}
+        </div>
+      </td>
+      <td>
+        <StatusWord status={s.status} />
+        {s.apply_errors ? (
+          <div class="cell-sub crit-ink">{t('apply error')}</div>
+        ) : s.pending_restart ? (
+          <div class="cell-sub warn-ink">{t('restart needed')}</div>
+        ) : (s.missing || []).length > 0 ? (
+          <div class="cell-sub warn-ink">{t('without {names}', { names: coreList(s.missing) })}</div>
+        ) : s.access?.problem ? (
+          <div class="cell-sub crit-ink" title={s.access.problem}>
+            {t('port policy problem')}
+          </div>
+        ) : props.old ? (
+          <div class="cell-sub">{t('older agent')}</div>
+        ) : null}
+      </td>
+      <td class="hide-sm">
+        <div class="row wrap" style="gap:4px">
+          {nodes.length === 0 && <span class="faint">{t('none')}</span>}
+          {nodes.slice(0, 3).map((n) => (
+            <span class={'badge' + (n.enabled ? '' : ' off')} title={t('port {port}', { port: n.port })}>
+              {n.label}
+            </span>
+          ))}
+          {nodes.length > 3 && (
+            <span class="badge" title={nodes.slice(3).map((n) => n.label).join(', ')}>
+              +{nodes.length - 3}
+            </span>
+          )}
+          {s.forwards > 0 && <span class="badge">{t('{n} fwd', { n: s.forwards })}</span>}
+        </div>
+      </td>
+      <td class="right num">{s.status === 'online' ? s.online_ips : '—'}</td>
+      <td class="right hide-sm nowrap">{s.sys ? bits(s.sys.tx_rate) : '—'}</td>
+      <td class="hide-sm" style="min-width:110px">
+        {s.sys ? (
+          <div class="col" style="gap:5px">
+            <div class="row" style="gap:6px">
+              <span class="faint mini">{t('CPU')}</span>
+              <Meter pct={s.sys.cpu} label={t('CPU')} />
+            </div>
+            <div class="row" style="gap:6px">
+              <span class="faint mini">{t('MEM')}</span>
+              <Meter pct={pct(s.sys.mem_used, s.sys.mem_total)} label={t('Memory')} />
+            </div>
+          </div>
+        ) : (
+          <span class="faint">—</span>
+        )}
+      </td>
+      <td class="hide-sm nowrap">
+        {bytes(s.bw_used)}
+        {s.bw_limit > 0 && <span class="faint"> / {size(s.bw_limit)}</span>}
+      </td>
+      <td class="right">
+        {s.status === 'online' && s.caps?.console && (
+          <button
+            class="btn sm ghost"
+            title={t('Console of {name}', { name: s.name })}
+            aria-label={t('Open the console of {name}', { name: s.name })}
+            onClick={(e) => {
+              e.stopPropagation()
+              openConsole({ id: s.id, name: s.name })
+            }}
+          >
+            <Icon name="terminal" size="sm" />
+          </button>
+        )}
+      </td>
+    </tr>
   )
 }
 

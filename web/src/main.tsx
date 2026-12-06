@@ -1,5 +1,5 @@
 import { render } from 'preact'
-import { useEffect } from 'preact/hooks'
+import { useEffect, useState } from 'preact/hooks'
 import './app.css'
 import './themes.css'
 import './postmodern.css'
@@ -11,60 +11,71 @@ import './explorer.css'
 import './mark.css'
 import './cjk.css'
 import { setUnauthorizedHandler } from './api'
-import { langs, loadLang, setLang, t } from './i18n.ts'
+import { forgetAll } from './cache'
+import { loadLang, t } from './i18n.ts'
+import { LazyPage, lazyPage, whenIdle } from './lazy'
 import { startMcWorld } from './mcworld'
 import { startStrandingWorld } from './strandingworld'
 import { startTimeDial } from './timedial'
-import { Icon, Logo } from './icons'
-import { PluginEvents, PluginMenuItems, PluginPage, isPluginPath, loadPluginScripts, usePluginNav } from './plugins'
+import { PluginEvents, PluginPage, isPluginPath, loadPluginScripts } from './plugins'
 import { match, navigate, onLinkClick, useLocation } from './router'
-import { loadSession, setTone, signOut, signedOut, tones, useLang, useSession, useTone } from './session'
-import { DialogHost, Empty, Loading, Menu, Toasts } from './ui'
-import { Access } from './pages/Access'
-import { ConsoleDock } from './pages/Console'
+import { loadSession, signedOut, useLang, useSession } from './session'
+import { Frame, isHome, setPrefetch } from './shell'
+import { DialogHost, Empty, Loading, Toasts } from './ui'
+import { useConsoles } from './pages/consoleStore'
 import { Login } from './pages/Login'
-import { Monitor } from './pages/Monitor'
-import { Audit } from './pages/Audit'
-import { Overview } from './pages/Overview'
-import { QuickSearch, openQuickSearch } from './pages/QuickSearch'
-import { Protocols } from './pages/Protocols'
-import { Routing } from './pages/Routing'
-import { ServerPage } from './pages/Server'
-import { Servers } from './pages/Servers'
-import { Settings } from './pages/Settings'
-import { UserPage } from './pages/User'
-import { Users } from './pages/Users'
+import { QuickSearch } from './pages/QuickSearch'
 
-setUnauthorizedHandler(() => signedOut())
+setUnauthorizedHandler(() => {
+  forgetAll()
+  signedOut()
+})
 startTimeDial()
 startMcWorld()
 startStrandingWorld()
 
-function navItems(): { href: string; label: string }[] {
-  return [
-    { href: '/overview', label: t('Overview') },
-    { href: '/servers', label: t('Servers') },
-    { href: '/protocols', label: t('Protocols') },
-    { href: '/routing', label: t('Routing') },
-    { href: '/users', label: t('Users') },
-    { href: '/monitor', label: t('Monitor') },
-    { href: '/audit', label: t('Audit') },
-    { href: '/access', label: t('Access') },
-    { href: '/settings', label: t('Settings') },
-  ]
-}
+// Every page is its own download (lazy.tsx): the first visit fetches the frame and the page it opens.
+const Overview = lazyPage(() => import('./pages/Overview'), 'Overview')
+const Servers = lazyPage(() => import('./pages/Servers'), 'Servers')
+const ServerPage = lazyPage<{ id: number }>(() => import('./pages/Server'), 'ServerPage')
+const Protocols = lazyPage(() => import('./pages/Protocols'), 'Protocols')
+const Routing = lazyPage(() => import('./pages/Routing'), 'Routing')
+const Users = lazyPage(() => import('./pages/Users'), 'Users')
+const UserPage = lazyPage<{ id: number }>(() => import('./pages/User'), 'UserPage')
+const Monitor = lazyPage(() => import('./pages/Monitor'), 'Monitor')
+const Audit = lazyPage(() => import('./pages/Audit'), 'Audit')
+const Access = lazyPage(() => import('./pages/Access'), 'Access')
+const Settings = lazyPage(() => import('./pages/Settings'), 'Settings')
+const ConsoleDock = lazyPage(() => import('./pages/Console'), 'ConsoleDock')
 
-// The front page and /status belong to the status page when it is on; signed in, they lead here.
-const home = (p: string) => p === '/' || p === '/status'
+// the code each address needs, to fetch ahead of a click
+const byPath: [string, LazyPage<any>][] = [
+  ['/overview', Overview],
+  ['/servers/', ServerPage],
+  ['/servers', Servers],
+  ['/protocols', Protocols],
+  ['/routing', Routing],
+  ['/users/', UserPage],
+  ['/users', Users],
+  ['/monitor', Monitor],
+  ['/audit', Audit],
+  ['/access', Access],
+  ['/settings', Settings],
+]
+setPrefetch((href) => {
+  const path = href.split('?')[0]
+  const hit = byPath.find(([p]) => (p.endsWith('/') ? path.startsWith(p) : path === p))
+  void hit?.[1].prefetch().catch(() => {})
+})
 
 function Routes() {
   const loc = useLocation()
   const p = loc.path
   let m: Record<string, string> | null
   useEffect(() => {
-    if (home(p)) navigate('/overview' + location.search, { replace: true })
+    if (isHome(p)) navigate('/overview' + location.search, { replace: true })
   }, [p])
-  if (p === '/overview' || home(p)) return <Overview />
+  if (p === '/overview' || isHome(p)) return <Overview />
   if (p === '/servers') return <Servers />
   if ((m = match('/servers/:id', p))) return <ServerPage key={m.id} id={Number(m.id)} />
   if (p === '/protocols') return <Protocols />
@@ -83,116 +94,51 @@ function Routes() {
   )
 }
 
-function ToneMenu() {
-  const tone = useTone()
-  useLang()
-  return (
-    <Menu label={t('Look')} icon="palette">
-      <div class="who">{t('Look')}</div>
-      {tones.map((toneItem) => (
-        <button role="menuitemradio" aria-checked={tone === toneItem.id} onClick={() => setTone(toneItem.id)}>
-          <span class="sw" style={{ '--sw-a': toneItem.a, '--sw-b': toneItem.b } as any} />
-          {t(toneItem.name)}
-          {tone === toneItem.id && <Icon name="check" size="sm" class="push" />}
-        </button>
-      ))}
-    </Menu>
-  )
-}
-
-function LangMenu() {
-  const lang = useLang()
-  return (
-    <Menu label={t('Language')} icon="globe">
-      <div class="who">{t('Language')}</div>
-      {langs.map((l) => (
-        <button role="menuitemradio" aria-checked={lang === l.id} onClick={() => void setLang(l.id)}>
-          {l.name}
-          {lang === l.id && <Icon name="check" size="sm" class="push" />}
-        </button>
-      ))}
-    </Menu>
-  )
+// Consoles: the window (and its terminal, most of the panel's weight) downloads with the first one.
+function Consoles() {
+  const tabs = useConsoles()
+  const [wanted, setWanted] = useState(false)
+  useEffect(() => {
+    if (tabs.length) setWanted(true)
+  }, [tabs.length])
+  return wanted ? <ConsoleDock /> : null
 }
 
 function Shell() {
   const s = useSession()
-  const lang = useLang()
-  const loc = useLocation()
-  const a = s.account!
-  const title = s.meta?.site_title || 'Rosélune'
-  const nav = navItems()
-  const links = [...nav.slice(0, -1), ...usePluginNav(), ...nav.slice(-1)] // plugins' pages go before Settings
+  useLang()
   useEffect(() => void loadPluginScripts(), [])
+  // once the first page is on the screen, the pages people open most come down while nothing happens
   useEffect(() => {
-    const section = links.find((n) => n.href !== '/overview' && loc.path.startsWith(n.href))
-    document.title = (section ? section.label + ' · ' : '') + title
-  }, [loc.path, title, links.length, lang])
-  const current = (href: string) => loc.path === href || loc.path.startsWith(href + '/') || (href === '/overview' && home(loc.path))
+    whenIdle(() => {
+      for (const page of [Servers, Users, ServerPage, UserPage]) void page.prefetch().catch(() => {})
+    }, 4000)
+  }, [])
   return (
     <div onClick={onLinkClick as any}>
-      <header class="top">
-        <a class="brand" href="/overview" aria-label={title}>
-          <Logo />
-          <span>{title}</span>
-        </a>
-        <nav class="nav" aria-label={t('Main')}>
-          {links.map((n) => (
-            <a href={n.href} aria-current={current(n.href) ? 'page' : undefined}>
-              {n.label}
-            </a>
-          ))}
-        </nav>
-        <div class="tools">
-          <button type="button" class="icon-btn" aria-label={t('Find (Ctrl K)')} title={t('Find a server, user, protocol or page (Ctrl K or ⌘K)')} onClick={openQuickSearch}>
-            <Icon name="search" />
-          </button>
-          <ToneMenu />
-          <LangMenu />
-          <Menu label={t('Account')} icon="users">
-            <div class="who">
-              {t('Signed in as')} <b>{a.display_name || a.username}</b>
-              <br />
-              {t('Supervisor')}
-            </div>
-            <div class="sep" />
-            <button onClick={() => navigate('/settings?tab=security')}>
-              <Icon name="shield" size="sm" />
-              {t('Passkeys & password')}
-            </button>
-            <button onClick={() => navigate('/settings?tab=api')}>
-              <Icon name="key" size="sm" />
-              {t('API & MCP')}
-            </button>
-            <PluginMenuItems />
-            <div class="sep" />
-            <button onClick={() => void signOut()}>
-              <Icon name="logout" size="sm" />
-              {t('Sign out')}
-            </button>
-          </Menu>
-        </div>
-      </header>
-      <main id="main">
+      <Frame
+        footer={
+          <footer class="app-foot">
+            <span>
+              <a href="https://github.com/Dokoyamo-Lisa/Meridian" target="_blank" rel="noopener noreferrer">
+                Rosélune
+              </a>{' '}
+              {s.meta?.version || ''} · AGPL-3.0
+            </span>
+            <span>
+              {t('IP locations:')}{' '}
+              <a href="https://db-ip.com" target="_blank" rel="noopener noreferrer">
+                {t('IP Geolocation by DB-IP')}
+              </a>{' '}
+              (CC BY 4.0)
+            </span>
+          </footer>
+        }
+      >
         <Routes />
-      </main>
+      </Frame>
       <PluginEvents />
       <QuickSearch />
-      <footer class="app-foot">
-        <span>
-          <a href="https://github.com/Dokoyamo-Lisa/Meridian" target="_blank" rel="noopener noreferrer">
-            Rosélune
-          </a>{' '}
-          {s.meta?.version || ''} · AGPL-3.0
-        </span>
-        <span>
-          {t('IP locations:')}{' '}
-          <a href="https://db-ip.com" target="_blank" rel="noopener noreferrer">
-            {t('IP Geolocation by DB-IP')}
-          </a>{' '}
-          (CC BY 4.0)
-        </span>
-      </footer>
     </div>
   )
 }
@@ -211,7 +157,7 @@ function App() {
   return (
     <>
       {s.account ? <Shell /> : <Login />}
-      {s.account && <ConsoleDock />}
+      {s.account && <Consoles />}
       <DialogHost />
       <Toasts />
     </>

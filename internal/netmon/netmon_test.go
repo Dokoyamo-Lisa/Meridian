@@ -171,3 +171,36 @@ func TestPcapRoundTrip(t *testing.T) {
 		t.Fatalf("services: %d", ServiceCount())
 	}
 }
+
+// TestTableOpen: the open connections that carried nothing since the last Take, the busiest first,
+// without what skip names and what Take forgets - and Take counts as before.
+func TestTableOpen(t *testing.T) {
+	tb := NewTable()
+	now := time.Now()
+	local := netip.MustParseAddr("203.0.113.5")
+	add := func(port uint16, n int, at time.Time, flags uint8) {
+		tb.Add(Packet{Len: n, Proto: ProtoTCP, Src: netip.MustParseAddr("198.51.100.7"), Dst: local, SPort: port, DPort: 443, Flags: flags}, In, at)
+	}
+	add(1, 100, now.Add(-5*time.Second), FlagACK)
+	add(2, 9000, now.Add(-5*time.Second), FlagACK)
+	add(3, 500, now.Add(-3*time.Minute), FlagACK)  // idle too long: forgotten
+	add(4, 700, now.Add(-30*time.Second), FlagFIN) // ended
+	if open := tb.Open(10, now, nil, nil); len(open) != 0 {
+		t.Fatalf("before a Take everything is busy: %v", open)
+	}
+	if taken, _ := tb.Take(0, now, nil); len(taken) != 4 {
+		t.Fatalf("taken %d", len(taken))
+	}
+	add(1, 50, now, FlagACK)
+	labelled := 0
+	open := tb.Open(10, now, func(k Key) bool { return false }, func(*Flow) { labelled++ })
+	if len(open) != 1 || open[0].Remote.Port() != 2 || open[0].Delta != (Counts{}) || open[0].Total.BytesIn != 9000 || labelled != 1 {
+		t.Fatalf("open: %+v (labelled %d)", open, labelled)
+	}
+	if open = tb.Open(10, now, func(k Key) bool { return k.Remote.Port() == 2 }, nil); len(open) != 0 {
+		t.Fatalf("skipped: %+v", open)
+	}
+	if taken, _ := tb.Take(0, now, nil); len(taken) != 1 || taken[0].Delta.BytesIn != 50 {
+		t.Fatalf("Take after Open: %+v", taken)
+	}
+}

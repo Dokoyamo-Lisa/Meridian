@@ -269,6 +269,48 @@ func (t *Table) Take(max int, now time.Time, label func(*Flow)) (out []Flow, res
 	return out, rest
 }
 
+// Open hands out copies of the open connections that carried nothing since the last Take and that
+// skip does not name, the busiest over their life first, at most max of them - a view of what is
+// open, for a report that lists connections again after leaving them out. It changes nothing Take
+// counts. label, when given, is called for each one handed out, under the table's lock (as in Take).
+func (t *Table) Open(max int, now time.Time, skip func(Key) bool, label func(*Flow)) []Flow {
+	if max <= 0 {
+		return nil
+	}
+	ms := now.UnixMilli()
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	var idle []*Flow
+	for k, f := range t.flows {
+		if f.dirty || (skip != nil && skip(k)) {
+			continue
+		}
+		if gone := ms - f.Last; gone > t.idle() || (f.Closed() && gone > 10_000) {
+			continue // Take forgets it
+		}
+		idle = append(idle, f)
+	}
+	slices.SortFunc(idle, func(a, b *Flow) int {
+		if c := cmp.Compare(b.Total.Bytes(), a.Total.Bytes()); c != 0 {
+			return c
+		}
+		return cmp.Compare(a.First, b.First)
+	})
+	if len(idle) > max {
+		idle = idle[:max]
+	}
+	out := make([]Flow, 0, len(idle))
+	for _, f := range idle {
+		if label != nil {
+			label(f)
+		}
+		c := *f
+		c.Delta = Counts{}
+		out = append(out, c)
+	}
+	return out
+}
+
 // Forget empties the table (a new capture of other interfaces starts).
 func (t *Table) Forget() {
 	t.mu.Lock()

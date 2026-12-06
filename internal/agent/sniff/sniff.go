@@ -44,6 +44,7 @@ type Monitor struct {
 	lastLive int64     // the last second handed out in Live
 	ifSent   string    // the interfaces the last report carried
 	ifSentAt time.Time // and when
+	flowsOut bool      // the last report listed connections
 	agg      aggregator
 
 	recs     atomic.Pointer[[]*recording] // read by every packet; changed under mu
@@ -207,15 +208,19 @@ func (m *Monitor) packet(ts time.Time, pkttype uint8, ethertype uint16, data []b
 	m.table.Add(p, d, ts)
 }
 
-// Live hands out what happened since the last call, for a live report; nil while the monitor is off
-// and records nothing. It also feeds what the next Batch carries.
-func (m *Monitor) Live() *proto.NetLive {
+// Live hands out what happened since the last call, for a live report - with the connections when
+// flows says so (the panel wants them; the first report that lists them again after reports without
+// adds the open connections that carried nothing since the last one, so the panel's view of what is
+// open is whole at once). It also feeds what the next Batch carries, connections or not.
+func (m *Monitor) Live(flows bool) *proto.NetLive {
 	m.mu.Lock()
 	m.retarget(false)
 	on, conf, err := m.conf.On, m.conf, m.err
 	ifaces := slices.Clone(m.ifaces)
 	since := m.since
 	last := m.lastLive
+	resume := flows && !m.flowsOut
+	m.flowsOut = flows
 	m.mu.Unlock()
 	caps := m.captureStates()
 	if !on && len(caps) == 0 {
@@ -231,20 +236,32 @@ func (m *Monitor) Live() *proto.NetLive {
 	}
 	m.progs.refresh()
 	ms := now.UnixMilli()
-	n := 0 // flows are labelled in the order the report keeps them: past max they do not go
-	flows, rest := m.table.Take(0, now, func(f *netmon.Flow) {
-		n++
+	// the program and the name of each connection: for the history (the batch) always, and on the wire
+	// when they are new and every few minutes - the panel keeps them in between
+	label := func(f *netmon.Flow, sent bool) {
 		if f.Program == "" {
 			f.Program = m.progs.of(f.Key)
 		}
 		if f.Name == "" {
 			f.Name = m.names.of(f.Remote.Addr())
 		}
-		// the names go when they are new and every few minutes - the panel keeps them in between
-		if l := f.Name + "\x00" + f.Program; n <= max && (l != f.LabelSent || ms-f.LabelAt >= labelEvery.Milliseconds()) {
+		if l := f.Name + "\x00" + f.Program; sent && (l != f.LabelSent || ms-f.LabelAt >= labelEvery.Milliseconds()) {
 			f.LabelSent, f.LabelAt = l, ms
 		}
+	}
+	n := 0 // flows are labelled in the order the report keeps them: past max they do not go
+	taken, untracked := m.table.Take(0, now, func(f *netmon.Flow) {
+		n++
+		label(f, flows && n <= max)
 	})
+	var idle []netmon.Flow
+	if resume && len(taken) < max {
+		in := make(map[netmon.Key]bool, len(taken))
+		for _, f := range taken {
+			in[f.Key] = true
+		}
+		idle = m.table.Open(max-len(taken), now, func(k netmon.Key) bool { return in[k] }, func(f *netmon.Flow) { label(f, true) })
+	}
 	series := m.table.Series(last)
 	m.mu.Lock()
 	if len(series) > 0 {
@@ -256,7 +273,7 @@ func (m *Monitor) Live() *proto.NetLive {
 			m.lastLive = series[len(series)-1].T
 		}
 	}
-	m.agg.add(flows, rest, series, now)
+	m.agg.add(taken, untracked, series, now)
 	m.mu.Unlock()
 	st := m.table.Stats()
 	out := &proto.NetLive{On: on, Error: err, Open: st.Flows, Packets: m.packets.Load(),
@@ -274,10 +291,12 @@ func (m *Monitor) Live() *proto.NetLive {
 	for _, p := range series {
 		out.Series = append(out.Series, proto.NetPoint{T: p.T, NetCounts: counts(p.Counts)})
 	}
-	for i, f := range flows {
+	if !flows {
+		return out
+	}
+	for i, f := range append(taken[:min(len(taken), max):min(len(taken), max)], idle...) {
 		if i >= max {
-			out.Rest.Add(counts(f.Delta))
-			continue
+			break
 		}
 		wf := wireFlow(f)
 		if f.LabelAt != ms { // the panel has these already
@@ -285,7 +304,6 @@ func (m *Monitor) Live() *proto.NetLive {
 		}
 		out.Flows = append(out.Flows, wf)
 	}
-	out.Rest.Add(counts(rest))
 	return out
 }
 

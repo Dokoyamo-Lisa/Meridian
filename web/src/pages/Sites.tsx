@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'preact/hooks'
-import { DestRow, Server, SiteList, SiteRow, User, bytes, get } from '../api'
+import { DestRow, SiteList, SiteRow, User, bytes, get, ServerBrief } from '../api'
 import { intlLocale, t, tCount } from '../i18n.ts'
 import { Icon } from '../icons'
 import { Ago, Empty, ErrorBox, Loading, More, Search, Seg, useAsync, usePaged } from '../ui'
@@ -24,7 +24,7 @@ function useDebounced(v: string, ms = 300) {
 }
 
 // SitesView: for every user (Monitor), or one (user: that user's page).
-export function SitesView(props: { subs?: User[]; servers: Server[]; user?: number }) {
+export function SitesView(props: { subs?: User[]; servers: ServerBrief[]; user?: number }) {
   const [mode, setMode] = useState<Mode>('sites')
   const [days, setDays] = useState(7)
   const [sub, setSub] = useState(props.user || 0)

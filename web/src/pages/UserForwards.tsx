@@ -4,10 +4,10 @@
 // ended or out of data, and run again once it is back.
 
 import { useState } from 'preact/hooks'
-import { ForwardGrant, GB, Server, UserForwardRule, User, bytes, date, del, get, patch, pct, post, size } from '../api'
+import { ForwardGrant, GB, UserForwardRule, User, bytes, date, del, get, patch, pct, post, size, ServerBrief, SERVERS_BRIEF } from '../api'
 import { t, tCount } from '../i18n.ts'
 import { Icon } from '../icons'
-import { Ago, CopyButton, Empty, ErrorBox, Field, Loading, Meter, Modal, ask, run, toastError, useAsync, usePoll, SECONDARY } from '../ui'
+import { Ago, CopyButton, Empty, ErrorBox, Field, Loading, Meter, Modal, ask, run, toastError, useAsync, usePoll, SECONDARY, useResource } from '../ui'
 import { endOfDay, toDateInput } from './Users'
 
 const STATE: Record<ForwardGrant['state'], [string, string]> = {
@@ -262,7 +262,7 @@ function RuleRow(props: { r: UserForwardRule; reload: () => void }) {
 
 function GrantForm(props: { sub: User; grant?: ForwardGrant; taken: number[]; onClose: () => void; onSaved: () => void }) {
   const g = props.grant
-  const servers = useAsync(() => get<Server[]>('/api/servers'))
+  const servers = useResource<ServerBrief[]>(SERVERS_BRIEF)
   const [server, setServer] = useState(g?.server_id || 0)
   const [network, setNetwork] = useState(g?.network || 'tcp+udp')
   const [ranged, setRanged] = useState(!!g?.port_from)

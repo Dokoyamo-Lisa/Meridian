@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'preact/hooks'
-import { PingMonitor, Server, del, get, patch, post } from '../api'
+import { PingMonitor, del, get, patch, post, ServerBrief } from '../api'
 import { intlLocale, t } from '../i18n.ts'
 import { Icon } from '../icons'
 import { everyOptions, everyText, latestText } from '../pingfmt'
@@ -9,7 +9,7 @@ import { Check, Empty, ErrorBox, Field, Loading, Modal, Seg, ask, errText, run, 
 // three TCP connections a round. The status page charts them in a server's details (those marked
 // public, without their addresses); rounds measured while a server cannot reach the panel arrive later.
 
-export function PingTab(props: { servers: Server[] }) {
+export function PingTab(props: { servers: ServerBrief[] }) {
   const list = useAsync(() => get<PingMonitor[]>('/api/ping-monitors'))
   usePoll(() => list.reload(), SECONDARY)
   const [edit, setEdit] = useState<PingMonitor | 'new' | null>(null)
@@ -106,7 +106,7 @@ export function PingTab(props: { servers: Server[] }) {
   )
 }
 
-function PingModal(props: { monitor: PingMonitor | null; servers: Server[]; onClose: () => void; onSaved: () => void }) {
+function PingModal(props: { monitor: PingMonitor | null; servers: ServerBrief[]; onClose: () => void; onSaved: () => void }) {
   const m = props.monitor
   const [name, setName] = useState(m?.name || '')
   const [target, setTarget] = useState(m?.target || '')

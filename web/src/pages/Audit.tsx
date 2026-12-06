@@ -3,10 +3,10 @@
 // day and rule. Each record says what was observed, where, and what is not known.
 
 import { useMemo, useState } from 'preact/hooks'
-import { Server, User, bytes, dateTime, get } from '../api'
+import { User, bytes, dateTime, get, ServerBrief, SERVERS_BRIEF } from '../api'
 import { t, tCount } from '../i18n.ts'
 import { setQuery, useLocation } from '../router'
-import { Empty, ErrorBox, Loading, PageHead, Search, Tabs, useAsync } from '../ui'
+import { Empty, ErrorBox, Loading, PageHead, Search, Tabs, useAsync, useResource } from '../ui'
 
 type Tab = 'changes' | 'revisions' | 'gaps' | 'health' | 'forwarding'
 
@@ -173,7 +173,7 @@ function riskLabel(k: string): string {
 export function Audit() {
   const loc = useLocation()
   const tab = (loc.query.get('tab') || 'changes') as Tab
-  const servers = useAsync(() => get<Server[]>('/api/servers'))
+  const servers = useResource<ServerBrief[]>(SERVERS_BRIEF)
   return (
     <>
       <PageHead title={t('Audit')} sub={t('What was changed and by whom, what the servers did with it, what was not collected, and the history of health findings.')} />
@@ -197,7 +197,7 @@ export function Audit() {
   )
 }
 
-function ServerPick(props: { servers: Server[]; value: number; onChange: (v: number) => void; any?: boolean }) {
+function ServerPick(props: { servers: ServerBrief[]; value: number; onChange: (v: number) => void; any?: boolean }) {
   return (
     <select class="input" style="max-width:220px" value={props.value} onChange={(e) => props.onChange(Number(e.currentTarget.value))} aria-label={t('Server')}>
       {props.any !== false ? <option value={0}>{t('Every server')}</option> : <option value={0}>{t('Choose a server…')}</option>}
@@ -210,7 +210,7 @@ function ServerPick(props: { servers: Server[]; value: number; onChange: (v: num
   )
 }
 
-function Changes(props: { servers: Server[] }) {
+function Changes(props: { servers: ServerBrief[] }) {
   const [server, setServer] = useState(0)
   const [channel, setChannel] = useState('')
   const [outcome, setOutcome] = useState('')
@@ -359,7 +359,7 @@ function ChangeDetail(props: { c: Change }) {
   )
 }
 
-function Revisions(props: { servers: Server[] }) {
+function Revisions(props: { servers: ServerBrief[] }) {
   const [server, setServer] = useState(0)
   const sid = server || props.servers[0]?.id || 0
   const list = useAsync(() => (sid ? get<Rev[]>(`/api/servers/${sid}/revisions`) : Promise.resolve([] as Rev[])), [sid])
@@ -418,7 +418,7 @@ function Revisions(props: { servers: Server[] }) {
   )
 }
 
-function Gaps(props: { servers: Server[] }) {
+function Gaps(props: { servers: ServerBrief[] }) {
   const [server, setServer] = useState(0)
   const list = useAsync(() => get<{ gaps: Gap[]; off: string[] }>(`/api/audit/gaps${server ? `?server_id=${server}` : ''}`), [server])
   return (
@@ -473,7 +473,7 @@ function Gaps(props: { servers: Server[] }) {
   )
 }
 
-function HealthHistory(props: { servers: Server[] }) {
+function HealthHistory(props: { servers: ServerBrief[] }) {
   const loc = useLocation()
   const [server, setServer] = useState(Number(loc.query.get('server')) || 0)
   const risk = loc.query.get('risk')

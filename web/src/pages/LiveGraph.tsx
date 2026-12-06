@@ -6,7 +6,7 @@
 // last minutes (kept while the page is open), each server and protocol, each address and where it is.
 import { useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { mergeByAddress } from '../livegroup'
-import { OnlineIP, Server, SpeedView, bits, flag } from '../api'
+import { OnlineIP, SpeedView, bits, flag, ServerBrief } from '../api'
 import { intlLocale, t, tCount } from '../i18n.ts'
 import { Icon } from '../icons'
 import { Ago } from '../ui'
@@ -63,7 +63,7 @@ function Spark(props: { values: number[]; w?: number; h?: number }) {
   )
 }
 
-export function LiveGraph(props: { rows: LiveRow[]; speed?: SpeedView; servers: Server[]; history: Map<number, number[]>; onBlock: (r: LiveRow) => void }) {
+export function LiveGraph(props: { rows: LiveRow[]; speed?: SpeedView; servers: ServerBrief[]; history: Map<number, number[]>; onBlock: (r: LiveRow) => void }) {
   const [q, setQ] = useState('')
   const [order, setOrder] = useState<Order>('speed')
   const [active, setActive] = useState(false)
@@ -298,7 +298,7 @@ export function LiveGraph(props: { rows: LiveRow[]; speed?: SpeedView; servers: 
   )
 }
 
-function UserCard(props: { u: UNode; history: number[]; speed?: SpeedView; srvInfo: Map<number, Server>; onClose: () => void; onBlock: (r: LiveRow) => void }) {
+function UserCard(props: { u: UNode; history: number[]; speed?: SpeedView; srvInfo: Map<number, ServerBrief>; onClose: () => void; onBlock: (r: LiveRow) => void }) {
   const { u } = props
   const sp = props.speed?.users.find((x) => x.user_id === u.id)
   const addresses = mergeByAddress(u.rows, sp?.ips || [])

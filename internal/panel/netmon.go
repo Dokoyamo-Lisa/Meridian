@@ -134,10 +134,65 @@ type monStore struct {
 	mu      sync.Mutex
 	servers map[int64]*netServer
 	fired   map[string]int64 // alert cooldowns: rule id + what it fired for -> when
+	// whose connections the agents send (proto.ReportAck.NetFlows): the servers whose live view was
+	// asked for lately, and those an alert rule that looks at connections covers
+	watched   map[int64]time.Time
+	ruleFlows map[int64]bool
 }
 
 func newMonStore() *monStore {
-	return &monStore{servers: map[int64]*netServer{}, fired: map[string]int64{}}
+	return &monStore{servers: map[int64]*netServer{}, fired: map[string]int64{}, watched: map[int64]time.Time{},
+		ruleFlows: map[int64]bool{}}
+}
+
+// netWatchFor is how long after its live view (connections, overview) was last asked for a server's
+// agent goes on sending its connections. The view asks again with every report while it is open.
+const netWatchFor = 2 * time.Minute
+
+// watch notes that the live view of these servers was asked for at t.
+func (n *monStore) watch(ids []int64, t time.Time) {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	for _, id := range ids {
+		n.watched[id] = t
+	}
+	if len(n.watched) > 10000 { // servers deleted since
+		for id, at := range n.watched {
+			if t.Sub(at) > netWatchFor {
+				delete(n.watched, id)
+			}
+		}
+	}
+}
+
+// flowsWanted says whether a server's next report is to carry its connections: while someone looks
+// at them, or an alert rule does. Without them a report still carries the seconds' traffic, and the
+// batches the history, as before.
+func (n *monStore) flowsWanted(id int64, t time.Time) bool {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	if n.ruleFlows[id] {
+		return true
+	}
+	at, ok := n.watched[id]
+	return ok && t.Sub(at) < netWatchFor
+}
+
+// setRuleFlows notes whether an alert rule looks at a server's connections.
+func (n *monStore) setRuleFlows(id int64, on bool) {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	if on {
+		n.ruleFlows[id] = true
+	} else {
+		delete(n.ruleFlows, id)
+	}
+}
+
+// flowRule says whether an alert rule of this kind looks at the connections (the others look at the
+// seconds' traffic or the history).
+func flowRule(kind string) bool {
+	return kind == "blocklist" || kind == "favorite" || kind == "suspicious"
 }
 
 func flowKey(f *proto.NetFlow) string { return f.P + "|" + f.L + "|" + f.R }
@@ -312,6 +367,8 @@ func (n *monStore) drop(id int64) {
 	n.mu.Lock()
 	defer n.mu.Unlock()
 	delete(n.servers, id)
+	delete(n.watched, id)
+	delete(n.ruleFlows, id)
 }
 
 // ---------------------------------------------------------------- history (database)
@@ -646,15 +703,18 @@ func (p *Panel) netRulesOf(ctx context.Context, accountID int64) ([]*netRule, er
 // netAlerts checks a server's rules after a live report.
 func (p *Panel) netAlerts(ctx context.Context, srv *Server) {
 	rules, err := p.netRulesOf(ctx, srv.AccountID)
-	if err != nil || len(rules) == 0 {
+	if err != nil {
 		return
 	}
 	var active []*netRule
+	needFlows := false
 	for _, r := range rules {
 		if r.Enabled && (r.ServerID == 0 || r.ServerID == srv.ID) {
 			active = append(active, r)
+			needFlows = needFlows || flowRule(r.Kind)
 		}
 	}
+	p.mon.setRuleFlows(srv.ID, needFlows) // such a rule needs the connections with every report
 	if len(active) == 0 {
 		return
 	}

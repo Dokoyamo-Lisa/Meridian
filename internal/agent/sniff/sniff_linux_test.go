@@ -97,7 +97,7 @@ func TestMonitorEndToEnd(t *testing.T) {
 	})
 	defer m.Close()
 	m.Apply(proto.NetMonSettings{On: true, Ifaces: []string{"lo"}, Programs: true})
-	if l := m.Live(); l.Error != "" {
+	if l := m.Live(true); l.Error != "" {
 		if strings.Contains(l.Error, "not permitted") {
 			t.Skip("needs CAP_NET_RAW")
 		}
@@ -120,7 +120,7 @@ func TestMonitorEndToEnd(t *testing.T) {
 		time.Sleep(10 * time.Millisecond)
 	}
 	time.Sleep(200 * time.Millisecond)
-	live := m.Live()
+	live := m.Live(true)
 	var found bool
 	for _, f := range live.Flows {
 		if strings.HasSuffix(f.R, ":47998") && f.P == "udp" {

@@ -39,24 +39,24 @@ function statusCharts(): [string, string][] {
 
 export function Settings() {
   useLang()
-  const s = useSession()
   const loc = useLocation()
   const tab = (loc.query.get('tab') as Tab) || 'general'
   return (
     <>
-      <PageHead title={t('Settings')} sub={`Rosélune ${s.meta?.version || ''}`} />
+      <PageHead title={t('Settings')} />
       <Tabs<Tab>
         value={tab}
-        onChange={(nextTab) => setQuery('tab', nextTab)}
+        onChange={(nextTab) => setQuery('tab', nextTab === 'general' ? null : nextTab)}
         tabs={[
+          // the panel and who reaches it, then the network around the servers, then upkeep
           ['general', t('Panel')],
-          ['certs', t('Certificates')],
+          ['security', t('Security')],
+          ['api', t('API & MCP')],
           ['notify', t('Notifications')],
+          ['certs', t('Certificates')],
           ['dns', t('Dynamic DNS')],
           ['backups', t('Backups')],
           ['updates', t('Updates')],
-          ['security', t('Security')],
-          ['api', t('API & MCP')],
           ['plugins', t('Plugins')],
         ]}
       />

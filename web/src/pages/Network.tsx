@@ -2,7 +2,7 @@
 // networks, read by their agents from packet headers - the live picture, each connection, the
 // history - and the supervisor's blocklists, favourites, alert rules, recordings and imported PCAP files.
 import { useMemo, useState } from 'preact/hooks'
-import { Server, bytes, dateTime, del, flag, get, patch, post, put, rate } from '../api'
+import { bytes, dateTime, del, flag, get, patch, post, put, rate, ServerBrief } from '../api'
 import { intlLocale, t, tCount } from '../i18n.ts'
 import { Icon } from '../icons'
 import { navigate, setQuery, useLocation } from '../router'
@@ -209,7 +209,7 @@ function showConns(key: 'q' | 'program', value: string) {
 
 const num = (n: number | undefined) => (n || 0).toLocaleString(intlLocale())
 
-function ServerPick(props: { servers: Server[]; value: number; onChange: (v: number) => void }) {
+function ServerPick(props: { servers: ServerBrief[]; value: number; onChange: (v: number) => void }) {
   if (props.servers.length < 2) return null
   return (
     <select class="input" style="width:auto" value={props.value} onChange={(e) => props.onChange(Number(e.currentTarget.value))} aria-label={t('Server')}>
@@ -354,7 +354,7 @@ function Panel(props: { n: string; title: string; meta?: string; children: preac
 
 type NetView = 'now' | 'conns' | 'history'
 
-export function NetworkTab(props: { servers: Server[] }) {
+export function NetworkTab(props: { servers: ServerBrief[] }) {
   const loc = useLocation()
   const view = (loc.query.get('view') || 'now') as NetView
   const [server, setServer] = useState(Number(loc.query.get('server')) || 0)
@@ -380,7 +380,7 @@ export function NetworkTab(props: { servers: Server[] }) {
   )
 }
 
-function NetNow(props: { server: number; servers: Server[] }) {
+function NetNow(props: { server: number; servers: ServerBrief[] }) {
   const pace = useLivePace(2000)
   const ov = useAsync(() => get<NetOverview>(`/api/net/overview${props.server ? `?server=${props.server}` : ''}`), [props.server])
   usePoll(() => void ov.reload(), pace, [props.server])
@@ -862,7 +862,7 @@ function NetHistoryView(props: { server: number }) {
 
 type AlertView = 'rules' | 'lists' | 'favorites'
 
-export function AlertsTab(props: { servers: Server[] }) {
+export function AlertsTab(props: { servers: ServerBrief[] }) {
   const [view, setView] = useState<AlertView>('rules')
   return (
     <>
@@ -910,7 +910,7 @@ function ruleText(r: NetRule): string {
   return t(ruleKinds.find((k) => k[0] === r.kind)?.[1] || r.kind)
 }
 
-function RulesView(props: { servers: Server[] }) {
+function RulesView(props: { servers: ServerBrief[] }) {
   const rules = useAsync(() => get<NetRule[]>('/api/net/rules'))
   const [edit, setEdit] = useState<Partial<NetRule> | null>(null)
   const srvName = (id: number) => (id ? props.servers.find((s) => s.id === id)?.name || `#${id}` : t('All servers'))
@@ -987,7 +987,7 @@ function RulesView(props: { servers: Server[] }) {
   )
 }
 
-function RuleEditor(props: { rule: Partial<NetRule>; servers: Server[]; onClose: () => void; onSaved: () => void }) {
+function RuleEditor(props: { rule: Partial<NetRule>; servers: ServerBrief[]; onClose: () => void; onSaved: () => void }) {
   const [r, setR] = useState<Partial<NetRule>>(props.rule)
   const unitOf = (k?: string) => (k === 'data' ? 1 << 30 : k === 'packets' ? 1 : 1 << 20)
   const [amount, setAmount] = useState(String((props.rule.threshold || 0) / unitOf(props.rule.kind)))
@@ -1228,7 +1228,7 @@ function FavoritesView() {
 
 // ---------------------------------------------------------------- Recordings: captures and imported files
 
-export function RecordingsTab(props: { servers: Server[] }) {
+export function RecordingsTab(props: { servers: ServerBrief[] }) {
   const caps = useAsync(() => get<NetCapture[]>('/api/net/captures'))
   const imports = useAsync(() => get<NetImport[]>('/api/net/imports'))
   const busy = (caps.data || []).some((c) => c.state === 'asked' || c.state === 'recording' || c.state === 'uploading')
@@ -1405,7 +1405,7 @@ export function RecordingsTab(props: { servers: Server[] }) {
   )
 }
 
-function StartRecording(props: { servers: Server[]; onClose: () => void; onStarted: () => void }) {
+function StartRecording(props: { servers: ServerBrief[]; onClose: () => void; onStarted: () => void }) {
   const [server, setServer] = useState(props.servers[0]?.id || 0)
   const [seconds, setSeconds] = useState(60)
   const [maxMB, setMaxMB] = useState(32)

@@ -1,10 +1,11 @@
-import { useEffect, useState } from 'preact/hooks'
-import { Plan, Server, SpeedView, User, bits, bytes, size, date, get, patch, pct, post } from '../api'
+import { useEffect, useMemo, useState } from 'preact/hooks'
+import { Plan, SpeedView, User, bits, bytes, size, date, get, patch, pct, post, ServerBrief, SERVERS_BRIEF } from '../api'
+import { cachedGet } from '../cache'
 import { t, tCount } from '../i18n.ts'
 import { Icon } from '../icons'
 import { useLivePace, userURL } from '../session'
 import { navigate, setQuery, useLocation } from '../router'
-import { Ago, Code, CopyButton, Empty, ErrorBox, Field, Loading, Meter, Modal, PageHead, Search, Seg, Tabs, Toggle, errText, toast, useAsync, usePoll, SECONDARY } from '../ui'
+import { Ago, Code, CopyButton, Empty, ErrorBox, Field, Meter, Modal, More, PageHead, Search, Skeleton, Tabs, Toggle, errText, toast, usePoll, useResource, useShown, SECONDARY } from '../ui'
 import { Limits, LimitFields, Plans, limitsBody, limitsOf, limitsSummary } from './Plans'
 import { ScopePicker, ScopeState, scopeBody, scopeState } from './ScopePicker'
 import { SiteBlockFields, SiteBlockState, siteBlockBody, siteBlockState } from './SiteBlock'
@@ -42,7 +43,8 @@ export function UserStatus(props: { user: User }) {
   )
 }
 
-type Filter = 'all' | 'online' | 'flagged' | 'paused'
+type Only = '' | 'online' | 'attention' | 'paused' | 'out' | 'expiring'
+type SortBy = 'name' | 'online' | 'speed' | 'used' | 'expires' | 'seen' | 'new'
 
 export function Users() {
   const loc = useLocation()
@@ -78,148 +80,180 @@ function SpeedNow(props: { speed?: { up: number; down: number } }) {
   return (
     <>
       <div title={t('Download')}>↓ {bits(v.down)}</div>
-      <div class="faint" title={t('Upload')}>↑ {bits(v.up)}</div>
+      <div class="cell-sub" title={t('Upload')}>
+        ↑ {bits(v.up)}
+      </div>
     </>
   )
 }
 
+const expiringFlags = ['expired', 'expiring']
+
+// The users: what to show (chips, a search, an order - all in the address, so a view can be shared or
+// kept), then one row per user with only what tells them apart. Everything else is on the user's page.
+// The list comes from the shared cache, so the search box and other pages that already loaded it
+// show it at once; speeds come after the list, and only while somebody is online.
 function UserList() {
   const loc = useLocation()
-  const list = useAsync(() => get<User[]>('/api/users'))
-  const [q, setQ] = useState('')
-  const [filter, setFilter] = useState<Filter>('all')
-  const [newUsers, setNewUsers] = useState<User[] | null>(null)
-  const speed = useAsync(() => get<SpeedView>('/api/live/speed'))
-  usePoll(() => void list.reload(), SECONDARY) // the list; speeds below stay live
-  usePoll(() => void speed.reload(), useLivePace(5000))
-  const speedOf = new Map((speed.data?.users || []).map((u) => [u.user_id, u]))
+  const list = useResource<User[]>('/api/users')
+  usePoll(() => void list.reload(), SECONDARY)
   const all = list.data || []
-  const rows = all.filter((s) => {
-    if (filter === 'online' && s.online_ips === 0) return false
-    if (filter === 'flagged' && s.flags.length === 0) return false
-    if (filter === 'paused' && !s.paused) return false
-    const needle = q.trim().toLowerCase()
-    return !needle || [s.name, s.note, s.username, s.last_fetch_ip].some((x) => (x || '').toLowerCase().includes(needle))
-  })
-  const counts = {
+  const anyOnline = all.some((s) => s.online_ips > 0)
+  const speed = useResource<SpeedView>(anyOnline ? '/api/live/speed' : null)
+  usePoll(() => void (anyOnline && speed.reload()), useLivePace(5000), [anyOnline])
+  const speedOf = useMemo(() => new Map((speed.data?.users || []).map((u) => [u.user_id, u])), [speed.data])
+  const [newUsers, setNewUsers] = useState<User[] | null>(null)
+
+  const q = loc.query.get('q') || ''
+  const only = (loc.query.get('only') || '') as Only
+  const sort = (loc.query.get('sort') || 'name') as SortBy
+  const set = (k: string, v: string) => setQuery(k, v || null)
+
+  const count = {
     online: all.filter((s) => s.online_ips > 0).length,
-    flagged: all.filter((s) => s.flags.length > 0).length,
+    attention: all.filter((s) => s.flags.length > 0).length,
     paused: all.filter((s) => s.paused).length,
     out: all.filter((s) => s.status === 'out_of_data').length,
+    expiring: all.filter((s) => s.flags.some((f) => expiringFlags.includes(f))).length,
   }
+  const needle = q.trim().toLowerCase()
+  const shown = all.filter((s) => {
+    if (only === 'online' && s.online_ips === 0) return false
+    if (only === 'attention' && s.flags.length === 0) return false
+    if (only === 'paused' && !s.paused) return false
+    if (only === 'out' && s.status !== 'out_of_data') return false
+    if (only === 'expiring' && !s.flags.some((f) => expiringFlags.includes(f))) return false
+    return !needle || [s.name, s.note, s.username, s.last_fetch_ip].some((x) => (x || '').toLowerCase().includes(needle))
+  })
+  const speedSum = (s: User) => {
+    const v = speedOf.get(s.id)
+    return v ? v.up + v.down : 0
+  }
+  const by: Record<SortBy, (a: User, b: User) => number> = {
+    name: () => 0,
+    online: (a, b) => b.online_ips - a.online_ips,
+    speed: (a, b) => speedSum(b) - speedSum(a),
+    used: (a, b) => b.used - a.used,
+    expires: (a, b) => (a.expires_at || Infinity) - (b.expires_at || Infinity),
+    seen: (a, b) => (b.last_fetch_at || 0) - (a.last_fetch_at || 0),
+    new: (a, b) => b.created_at - a.created_at,
+  }
+  const sorted = useMemo(() => [...shown].sort((a, b) => by[sort](a, b) || a.name.localeCompare(b.name)), [list.data, q, only, sort, sort === 'speed' ? speed.data : null])
+  const [n, more] = useShown([q, only, sort], 50)
+
+  // the figures on top count and filter: a click shows only those users, another shows all again
+  const stat = (k: Only, label: string, v: number, tone = '') => (
+    <button type="button" class={'pm-stat' + (only === k ? ' on' : '') + (tone && v ? ' ' + tone : '')} onClick={() => set('only', only === k ? '' : k)} aria-pressed={only === k} disabled={!v && only !== k}>
+      <b>{v}</b>
+      <span>{label}</span>
+    </button>
+  )
 
   return (
     <>
       <PageHead
         title={t('Users')}
-        sub={
-          list.data
-            ? [
-                t('{n} total', { n: all.length }),
-                t('{n} online now', { n: counts.online }),
-                counts.paused ? t('{n} paused', { n: counts.paused }) : '',
-                counts.out ? t('{n} out of data', { n: counts.out }) : '',
-              ]
-                .filter(Boolean)
-                .join(' · ')
-            : ' '
-        }
         actions={
-          <>
-            {all.length > 0 && <Search value={q} onInput={setQ} placeholder={t('Find a user')} />}
-            <button class="btn primary" onClick={() => setQuery('add', '1')}>
-              <Icon name="plus" size="sm" />
-              {t('New user')}
-            </button>
-          </>
+          <button class="btn primary" onClick={() => setQuery('add', '1')}>
+            <Icon name="plus" size="sm" />
+            {t('New user')}
+          </button>
         }
       />
       <UsersTabs />
       {list.error && !list.data && <ErrorBox error={list.error} retry={list.reload} />}
-      {!list.data && !list.error && <Loading />}
+      {!list.data && !list.error && (
+        <div class="panel">
+          <Skeleton lines={6} />
+        </div>
+      )}
       {list.data && all.length === 0 && (
-        <Empty
-          title={t('No users yet')}
-          action={
-            <button class="btn primary" onClick={() => setQuery('add', '1')}>
-              <Icon name="plus" size="sm" />
-              {t('Add the first user')}
-            </button>
-          }
-        >
-          {t('Each user gets a subscription link for their apps, and a username and password to see their own usage on this site.')}
-        </Empty>
+        <div class="panel">
+          <Empty
+            title={t('No users yet')}
+            action={
+              <button class="btn primary" onClick={() => setQuery('add', '1')}>
+                <Icon name="plus" size="sm" />
+                {t('Add the first user')}
+              </button>
+            }
+          >
+            {t('Each user gets a subscription link for their apps, and a username and password to see their own usage on this site.')}
+          </Empty>
+        </div>
       )}
       {all.length > 0 && (
         <>
-          <div class="row" style="margin-bottom:12px">
-            <Seg<Filter>
-              value={filter}
-              onChange={setFilter}
-              label={t('Filter')}
-              options={[
-                ['all', t('All {n}', { n: all.length })],
-                ['online', t('Online {n}', { n: counts.online })],
-                ['flagged', t('Flagged {n}', { n: counts.flagged })],
-                ['paused', t('Paused {n}', { n: counts.paused })],
-              ]}
-            />
+          <div class="pm-strip">
+            <div class="pm-stat static">
+              <b>{all.length}</b>
+              <span>{t('Users')}</span>
+            </div>
+            {stat('online', t('Online'), count.online)}
+            {stat('attention', t('Need a look'), count.attention, 'warn')}
+            {count.paused > 0 && stat('paused', t('Paused'), count.paused)}
+            {count.out > 0 && stat('out', t('Out of data'), count.out, 'crit')}
+            {count.expiring > 0 && stat('expiring', t('Expiring'), count.expiring, 'warn')}
           </div>
-          <div class="table-wrap">
-            <table class="t">
-              <thead>
-                <tr>
-                  <th>{t('User')}</th>
-                  <th>{t('Status')}</th>
-                  <th class="right">{t('Online')}</th>
-                  <th class="right" title={t("Each user's download and upload now, all servers and protocols together")}>{t('Speed now')}</th>
-                  <th class="right hide-sm">{t('IPs 24 h')}</th>
-                  <th class="hide-sm">{t('This cycle')}</th>
-                  <th class="hide-sm">{t('Expires')}</th>
-                  <th class="hide-sm">{t('Last refresh')}</th>
-                  <th class="hide-sm">{t('Sign-in')}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map((s) => (
-                  <tr class="click" onClick={() => navigate(`/users/${s.id}`)}>
-                    <td>
-                      <span class="row nowrap" style="gap:4px">
-                        <a class="cell-main" href={`/users/${s.id}`}>
-                          {s.name}
-                        </a>
-                        {s.link && <CopyButton text={s.link} small label={t('Copy {name}’s subscription link', { name: s.name })} />}
-                      </span>
-                      {s.note && <div class="cell-sub ellipsis" style="max-width:260px">{s.note}</div>}
-                    </td>
-                    <td>
-                      <UserStatus user={s} />
-                    </td>
-                    <td class={'right num' + (s.ip_limit > 0 && s.online_ips > s.ip_limit ? ' crit-ink' : '')}>
-                      {s.online_ips}
-                      {s.ip_limit > 0 && <span class="faint"> / {s.ip_limit}</span>}
-                    </td>
-                    <td class="right num nowrap">
-                      <SpeedNow speed={speedOf.get(s.id)} />
-                    </td>
-                    <td class="right hide-sm">{s.ips_24h}</td>
-                    <td class="hide-sm" style="min-width:130px">
-                      <div class="nowrap">
-                        {bytes(s.used)}
-                        {s.quota > 0 && <span class="faint"> / {size(s.quota)}</span>}
-                      </div>
-                      {s.quota > 0 && <Meter pct={pct(s.used, s.quota)} label={t('Quota used')} />}
-                    </td>
-                    <td class="hide-sm nowrap">{s.expires_at ? date(s.expires_at) : <span class="faint">{t('never')}</span>}</td>
-                    <td class="hide-sm nowrap muted">
-                      <Ago ts={s.last_fetch_at} />
-                    </td>
-                    <td class="hide-sm muted">{s.can_sign_in ? <span class="mono">{s.username}</span> : <span class="faint">{t('none')}</span>}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-            {rows.length === 0 && <Empty title={t('Nothing matches')} />}
+          <div class="sx-tools">
+            <Search value={q} onInput={(v) => set('q', v)} placeholder={t('Find a user')} />
+            <span class="grow" />
+            <label class="sx-sel">
+              <span>{t('Order')}</span>
+              <select class="input sm" value={sort} onChange={(e) => set('sort', e.currentTarget.value === 'name' ? '' : e.currentTarget.value)}>
+                <option value="name">{t('Name')}</option>
+                <option value="online">{t('Most connected')}</option>
+                <option value="speed">{t('Busiest now')}</option>
+                <option value="used">{t('Most data used')}</option>
+                <option value="expires">{t('Ends soonest')}</option>
+                <option value="seen">{t('Refreshed lately')}</option>
+                <option value="new">{t('Newest')}</option>
+              </select>
+            </label>
+          </div>
+          {(q || only) && (
+            <p class="pm-note">
+              {t('{shown} of {total} users.', { shown: sorted.length, total: all.length })}{' '}
+              <button
+                type="button"
+                class="linkish"
+                onClick={() => {
+                  setQuery('q', null)
+                  setQuery('only', null)
+                }}
+              >
+                {t('Show all')}
+              </button>
+            </p>
+          )}
+          <div>
+            {sorted.length ? (
+              <div class="table-wrap">
+                <table class="t">
+                  <thead>
+                    <tr>
+                      <th>{t('User')}</th>
+                      <th>{t('Status')}</th>
+                      <th class="right">{t('Online')}</th>
+                      <th class="right" title={t("Each user's download and upload now, all servers and protocols together")}>
+                        {t('Speed now')}
+                      </th>
+                      <th class="hide-sm">{t('This cycle')}</th>
+                      <th class="hide-sm">{t('Expires')}</th>
+                      <th class="hide-sm">{t('Last refresh')}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {sorted.slice(0, n).map((s) => (
+                      <UserRow s={s} speed={speedOf.get(s.id)} />
+                    ))}
+                  </tbody>
+                </table>
+                <More onMore={more} done={n >= sorted.length} at={n} />
+              </div>
+            ) : (
+              <Empty title={t('Nothing matches')}>{t('Try fewer filters, or a word from their name or note.')}</Empty>
+            )}
           </div>
           {!!speed.data?.unmeasured.length && (
             <p class="muted" style="margin-top:10px;font-size:12px">
@@ -244,6 +278,53 @@ function UserList() {
       )}
       {newUsers && <NewUsers users={newUsers} onClose={() => setNewUsers(null)} />}
     </>
+  )
+}
+
+function UserRow(props: { s: User; speed?: { up: number; down: number } }) {
+  const s = props.s
+  const over = s.ip_limit > 0 && s.online_ips > s.ip_limit
+  return (
+    <tr class="click" onClick={() => navigate(`/users/${s.id}`)}>
+      <td>
+        <span class="row nowrap" style="gap:4px">
+          <a class="cell-main" href={`/users/${s.id}`}>
+            {s.name}
+          </a>
+          {s.link && (
+            <span onClick={(e) => e.stopPropagation()}>
+              <CopyButton text={s.link} small label={t('Copy {name}’s subscription link', { name: s.name })} />
+            </span>
+          )}
+        </span>
+        {(s.note || s.can_sign_in) && (
+          <div class="cell-sub ellipsis" style="max-width:280px">
+            {[s.note, s.can_sign_in ? t('signs in as {name}', { name: s.username }) : ''].filter(Boolean).join(' · ')}
+          </div>
+        )}
+      </td>
+      <td>
+        <UserStatus user={s} />
+      </td>
+      <td class={'right num' + (over ? ' crit-ink' : '')}>
+        {s.online_ips}
+        {s.ip_limit > 0 && <span class="faint"> / {s.ip_limit}</span>}
+      </td>
+      <td class="right num nowrap">
+        <SpeedNow speed={props.speed} />
+      </td>
+      <td class="hide-sm" style="min-width:140px">
+        <div class="nowrap num">
+          {bytes(s.used)}
+          {s.quota > 0 && <span class="faint"> / {size(s.quota)}</span>}
+        </div>
+        {s.quota > 0 && <Meter pct={pct(s.used, s.quota)} label={t('Quota used')} />}
+      </td>
+      <td class="hide-sm nowrap">{s.expires_at ? date(s.expires_at) : <span class="faint">{t('never')}</span>}</td>
+      <td class="hide-sm nowrap muted">
+        <Ago ts={s.last_fetch_at} />
+      </td>
+    </tr>
   )
 }
 
@@ -286,7 +367,7 @@ export function UserForm(props: { user?: User; onClose: () => void; onSaved: (us
   // access is sent only when changed here: a user's servers stay as they are otherwise
   const [accessTouched, setAccessTouched] = useState(!v)
   const [note, setNote] = useState(v?.note || '')
-  const [servers, setServers] = useState<Server[]>([])
+  const [servers, setServers] = useState<ServerBrief[]>([])
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
   const many = !v && Number(count) > 1
@@ -296,7 +377,7 @@ export function UserForm(props: { user?: User; onClose: () => void; onSaved: (us
     setScopeRaw(sc)
   }
   useEffect(() => {
-    get<Server[]>('/api/servers')
+    cachedGet<ServerBrief[]>(SERVERS_BRIEF, 30_000)
       .then((list) => {
         setServers(list)
         // what was removed since cannot be shown, so it is not kept either

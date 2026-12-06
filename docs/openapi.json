@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Rosélune API",
-    "version": "1.6.5",
+    "version": "1.6.6",
     "description": "Everything the web panel does, as JSON over HTTP. Authenticate with an API token (Authorization: Bearer mrd_...) or the supervisor's browser session. Users who sign in to their own page reach only the User page operations. Errors are {\"error\": \"...\"} with a 4xx/5xx status."
   },
   "tags": [
@@ -2546,7 +2546,21 @@
           "Servers"
         ],
         "summary": "List servers",
+        "description": "With view=brief, each server as lists and pickers show it, at a fraction of the cost: id, name, address, place, status, load now (sys: cpu, memory, disk, rates), online counts, protocols (id, kind, label, port, enabled, pass_only, online), forwards (a count), access, missing cores and what needs a look (pending_restart, apply_errors) - without settings, apps, notes, code or scripts.",
         "operationId": "getServers",
+        "parameters": [
+          {
+            "description": "brief = the light list described above",
+            "in": "query",
+            "name": "view",
+            "schema": {
+              "enum": [
+                "brief"
+              ],
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {

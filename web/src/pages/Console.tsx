@@ -12,48 +12,8 @@ import { errText } from '../ui'
 // Several servers can be open at once, each in a tab; the window can be made small and brought back
 // without ending the shells. See internal/panel/console.go for how the shell reaches the browser.
 
-interface Tab {
-  key: number
-  server: number
-  name: string
-}
-
-let tabs: Tab[] = []
-let active = 0
-let shown = true
-let nextKey = 1
-const listeners = new Set<() => void>()
-const changed = () => listeners.forEach((f) => f())
-
-/** Opens (or brings forward) the console of a server. */
-export function openConsole(server: { id: number; name: string }) {
-  const have = tabs.find((tab) => tab.server === server.id)
-  if (have) active = have.key
-  else {
-    const tab = { key: nextKey++, server: server.id, name: server.name }
-    tabs = [...tabs, tab]
-    active = tab.key
-  }
-  shown = true
-  changed()
-}
-
-function closeTab(key: number) {
-  tabs = tabs.filter((tab) => tab.key !== key)
-  if (active === key) active = tabs[tabs.length - 1]?.key || 0
-  changed()
-}
-
-function useConsoles() {
-  const [, force] = useState(0)
-  useEffect(() => {
-    const f = () => force((x) => x + 1)
-    listeners.add(f)
-    return () => {
-      listeners.delete(f)
-    }
-  }, [])
-}
+import { Tab, activeKey, closeTab, consoleTabs, isShown, setActive, setShown, useConsoles } from './consoleStore'
+export { openConsole } from './consoleStore'
 
 const KIND_DATA = 0x00
 const KIND_SIZE = 0x01
@@ -81,6 +41,9 @@ export function ConsoleDock() {
       /* a convenience only */
     }
   }
+  const tabs = consoleTabs()
+  const shown = isShown()
+  const active = activeKey()
   if (tabs.length === 0) return null
   return (
     <>
@@ -88,8 +51,7 @@ export function ConsoleDock() {
         <button
           class="console-chip"
           onClick={() => {
-            shown = true
-            changed()
+            setShown(true)
           }}
         >
           <Icon name="terminal" size="sm" />
@@ -105,8 +67,7 @@ export function ConsoleDock() {
                 <button
                   class="console-tab-name"
                   onClick={() => {
-                    active = tab.key
-                    changed()
+                    setActive(tab.key)
                   }}
                 >
                   {tab.name}
@@ -132,8 +93,7 @@ export function ConsoleDock() {
             title={t('Hide (the shells keep running)')}
             aria-label={t('Hide the console')}
             onClick={() => {
-              shown = false
-              changed()
+              setShown(false)
             }}
           >
             –

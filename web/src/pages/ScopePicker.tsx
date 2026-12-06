@@ -1,4 +1,4 @@
-import { Server } from '../api'
+import { ServerBrief } from '../api'
 import { t } from '../i18n.ts'
 import { Check, Field, Seg } from '../ui'
 
@@ -15,12 +15,12 @@ export function scopeState(scope?: { servers?: number[]; protocols?: number[]; n
 }
 
 /** The request fields for a scope: a protocol of a whole server is covered already. */
-export function scopeBody(v: ScopeState, servers: Server[]): { servers: number[]; protocols: number[] } {
+export function scopeBody(v: ScopeState, servers: ServerBrief[]): { servers: number[]; protocols: number[] } {
   if (v.all) return { servers: [], protocols: [] }
   return { servers: v.servers, protocols: v.protocols.filter((nid) => !servers.some((x) => v.servers.includes(x.id) && x.nodes.some((n) => n.id === nid))) }
 }
 
-export function ScopePicker(props: { servers: Server[]; value: ScopeState; onChange: (v: ScopeState) => void; label?: string }) {
+export function ScopePicker(props: { servers: ServerBrief[]; value: ScopeState; onChange: (v: ScopeState) => void; label?: string }) {
   const v = props.value
   return (
     <>

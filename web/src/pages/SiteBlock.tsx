@@ -1,4 +1,4 @@
-import { Server } from '../api'
+import { ServerBrief } from '../api'
 import { t, tCount } from '../i18n.ts'
 import { Check, Field } from '../ui'
 
@@ -18,14 +18,14 @@ export function siteBlockState(b?: { sites: string[]; protocols: number[] }): Si
 const sitesOf = (text: string) => text.split(/[\s,]+/).filter(Boolean)
 
 /** The request field: protocols removed since are left out. */
-export function siteBlockBody(v: SiteBlockState, servers: Server[]): { sites: string[]; protocols: number[] } {
+export function siteBlockBody(v: SiteBlockState, servers: ServerBrief[]): { sites: string[]; protocols: number[] } {
   const ids = new Set(servers.flatMap((s) => s.nodes.map((n) => n.id)))
   return { sites: sitesOf(v.text), protocols: v.protocols.filter((id) => ids.has(id)) }
 }
 
 const noBlock = new Set(['hysteria2', 'snell', 'wireguard'])
 
-export function SiteBlockFields(props: { servers: Server[]; value: SiteBlockState; onChange: (v: SiteBlockState) => void; name: string }) {
+export function SiteBlockFields(props: { servers: ServerBrief[]; value: SiteBlockState; onChange: (v: SiteBlockState) => void; name: string }) {
   const v = props.value
   const count = sitesOf(v.text).length
   const usable = props.servers.flatMap((s) => s.nodes.filter((n) => !n.pass_only && !noBlock.has(n.kind)).map((n) => n.id))

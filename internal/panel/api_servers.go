@@ -319,6 +319,9 @@ func addressIssues(s *Server, nodes []*Node) []string {
 }
 
 func (p *Panel) apiServers(w http.ResponseWriter, r *http.Request, a *Account) error {
+	if r.URL.Query().Get("view") == "brief" {
+		return p.apiServerBriefs(w, r, a)
+	}
 	servers, err := p.serversOf(r.Context(), scopeAccount(r, a))
 	if err != nil {
 		return err

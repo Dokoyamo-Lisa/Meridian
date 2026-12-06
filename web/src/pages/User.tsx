@@ -1,9 +1,9 @@
 import { useMemo, useState } from 'preact/hooks'
-import { Client, CountMode, DayTraffic, Endpoint, PanelEvent, IPRow, Server, User, bytes, size, date, dateTime, del, get, patch, pct, post, NodeLimit } from '../api'
+import { Client, CountMode, DayTraffic, Endpoint, PanelEvent, IPRow, User, bytes, size, date, dateTime, del, get, patch, pct, post, NodeLimit, ServerBrief, SERVERS_BRIEF } from '../api'
 import { t, tCount } from '../i18n.ts'
 import { Icon } from '../icons'
 import { navigate, setQuery, useLocation } from '../router'
-import { Ago, Code, CopyButton, Crumb, Empty, ErrorBox, Loading, Menu, Meter, Modal, PageHead, QR, Seg, StackChart, Tabs, ask, copyText, run, toast, toastError, topSeries, useAsync, usePoll } from '../ui'
+import { Ago, Code, CopyButton, Crumb, Empty, ErrorBox, Loading, Menu, Meter, Modal, PageHead, QR, Seg, StackChart, Tabs, ask, copyText, run, toast, toastError, topSeries, useAsync, usePoll, useResource } from '../ui'
 import { BlockIPModal, EventList, IPTable, Where } from './Monitor'
 import { SitesView } from './Sites'
 import { NewUsers, UserForm, UserStatus } from './Users'
@@ -564,7 +564,7 @@ function SubIPs(props: { sub: User }) {
   const [days, setDays] = useState(7)
   const [block, setBlock] = useState<string | null>(null)
   const ips = useAsync(() => get<IPRow[]>(`/api/users/${props.sub.id}/ips?days=${days}`), [days])
-  const servers = useAsync(() => get<Server[]>('/api/servers'))
+  const servers = useResource<ServerBrief[]>(SERVERS_BRIEF)
   const srvName = useMemo(() => new Map((servers.data || []).map((s) => [s.id, s.name])), [servers.data])
   const countries = new Set((ips.data || []).map((r) => r.country).filter(Boolean))
   const nets = new Set((ips.data || []).map((r) => r.asn).filter(Boolean))

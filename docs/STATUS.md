@@ -1,6 +1,31 @@
 # Meridian status
 
-Last updated 2026-12-05 (version 1.6.1).
+Last updated 2026-12-06 (version 1.6.6).
+
+## Tested for 1.6.6
+
+- **The panel's pages** (`web/test`, the type check): every page builds as its own download; the
+  Chinese catalogs hold every new text. Looked at by hand on a local demo panel (Romance and Ice):
+  Overview, Servers, Users, Monitor, Settings and a server's page, whose activity loads only once
+  scrolled to.
+- **The light server list** (`TestServerBriefs`): what `?view=brief` carries, that it carries no
+  secrets and is lighter than the full list, and that it needs a signed-in supervisor.
+
+- **Lean parts** (`TestLiveSameLean`, `TestSameMask`): an older panel is spared only `LiveSlow`; a
+  panel that answers `Lean` is spared the lean parts (as bits), an unchanged `Applied` and the speeds it
+  adds up itself, and puts every part back as it was; everything again after a panel restart and
+  every 5 minutes.
+- **Speeds** (`TestSumRates`, `TestLeanReports`, `TestLiveSpeed`): the same per-user speeds from whole
+  reports, agents without per-protocol speeds and lean reports.
+- **The panel takes every age of report** (`TestLeanReports`): whole, 1.6.5's named parts and lean;
+  a lean report with no copy on the panel is answered so that the next one is whole.
+- **The answer** (`TestReportAnswer`): `lean`, no `server_time`, `net_flows` while Network's overview
+  or connections were asked for in the last 2 minutes and while a connection rule exists.
+- **Connections on request** (`TestLiveFlowsOnRequest`, `TestTableOpen`, `TestNetLiveWithoutFlows`):
+  left out but still counted in the history; the open quiet ones added when wanted again.
+- **Connection log** (`TestPresenceThin`): the same first, last and connections as with every report.
+- **Sizes** (`TestReportSizes`, `-v` for the figures in `docs/reports-audit.md`).
+- **Not tested**: the leaner reports end to end in the VM.
 
 ## Tested for 1.6.5
 

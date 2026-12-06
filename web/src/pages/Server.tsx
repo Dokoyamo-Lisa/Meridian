@@ -3,9 +3,9 @@ import { AccessView, PanelEvent, Forward, Place, Server, bits, bytes, size, date
 import { intlLocale, t, tCount } from '../i18n.ts'
 import { Icon } from '../icons'
 import { navigate, setQuery, useLocation } from '../router'
-import { AreaChart, Ago, Check, Code, Crumb, Empty, ErrorBox, Field, Loading, Menu, Meter, Modal, PageHead, Seg, Toggle, ask, errText, run, toast, useAsync, usePoll, SECONDARY, EVENTS } from '../ui'
+import { AreaChart, Ago, Check, Code, Crumb, Empty, ErrorBox, Field, Loading, Menu, Meter, Modal, PageHead, Seg, Toggle, ask, errText, run, toast, useAsync, usePoll, SECONDARY, EVENTS, Defer, Skeleton, useResource } from '../ui'
 import { useLivePace } from '../session'
-import { EventList } from './Monitor'
+import { EventList } from './events'
 import { HealthCard } from './Health'
 import { ProtocolCard, waitAction } from './Protocols'
 import { StatusWord, portsHint } from './Servers'
@@ -14,7 +14,7 @@ import { CountryPicker, countryName } from './Access'
 import { RouteNotes } from './RouteNotes'
 import { PanelLinkCard } from './PanelLink'
 import { DynamicDNSCard, DynamicDNSFields, isName, confirmCloudflare } from './DynamicDNS'
-import { openConsole } from './Console'
+import { openConsole } from './consoleStore'
 import { ShareCodeBox, SharingPanel } from './Sharing'
 import { SecurityModePanel } from './SecurityMode'
 import { ServerAllowlistPanel } from './Allowlist'
@@ -43,19 +43,58 @@ const disruptive = (what: string, who = t('Everyone connected through Xray on th
   </>
 )
 
+// ConnectedIPs: how many addresses were connected over the last day - fetched once it is scrolled to.
+function ConnectedIPs(props: { id: number }) {
+  const metrics = useResource<Metric[]>(`/api/servers/${props.id}/metrics?hours=24`)
+  usePoll(() => void metrics.reload(), SECONDARY, [props.id])
+  return (
+    <section class="panel">
+      <div class="ph">
+        <span class="pn">04</span>
+        <h2 class="h">{t('Connected IPs')}</h2>
+        <span class="pm">{t('last 24 h')}</span>
+      </div>
+      {metrics.data ? (
+        <AreaChart
+          points={metrics.data.map((x) => ({ t: x.t, a: x.online }))}
+          fmt={(v) => String(Math.round(v))}
+          labels={[t('Online')]}
+          tfmt={(ts) => new Date(ts * 1000).toLocaleTimeString(intlLocale(), { hour: '2-digit', minute: '2-digit' })}
+        />
+      ) : (
+        <Skeleton height={150} />
+      )}
+    </section>
+  )
+}
+
+// ServerActivity: the server's latest events - fetched once it is scrolled to.
+function ServerActivity(props: { id: number }) {
+  const events = useResource<PanelEvent[]>(`/api/events?server=${props.id}&limit=15`)
+  usePoll(() => void events.reload(), EVENTS, [props.id])
+  return (
+    <section class="panel">
+      <div class="ph">
+        <span class="pn">10</span>
+        <h2 class="h">{t('Activity')}</h2>
+        <a class="pm" href={`/monitor?tab=events&server=${props.id}`}>
+          {t('All events')}
+        </a>
+      </div>
+      {events.data ? events.data.length ? <EventList events={events.data} /> : <Empty title={t('No activity yet')} /> : <Skeleton lines={5} />}
+    </section>
+  )
+}
+
 export function ServerPage(props: { id: number }) {
   const loc = useLocation()
   const res = useAsync(() => get<{ server: Server; install: string; share_code?: string }>(`/api/servers/${props.id}`), [props.id])
-  const metrics = useAsync(() => get<Metric[]>(`/api/servers/${props.id}/metrics?hours=24`), [props.id])
-  const events = useAsync(() => get<PanelEvent[]>(`/api/events?server=${props.id}&limit=15`), [props.id])
   const [editing, setEditing] = useState(false)
   const [fwdModal, setFwdModal] = useState<{ fwd?: Forward } | null>(null)
   const [install, setInstall] = useState('')
   const [shareCode, setShareCode] = useState('')
   const [reinstall, setReinstall] = useState<'' | 'keep' | 'clean'>('')
   usePoll(() => void res.reload(), useLivePace(10000), [props.id])
-  usePoll(() => void events.reload(), EVENTS, [props.id])
-  usePoll(() => void metrics.reload(), SECONDARY, [props.id])
 
   if (!res.data) return res.error ? <><Crumb href="/servers" label={t('Servers')} /><ErrorBox error={res.error} retry={res.reload} /></> : <Loading />
   const srv = res.data.server
@@ -139,7 +178,6 @@ export function ServerPage(props: { id: number }) {
   }
 
   const rates = (srv.rates || []).map((r) => ({ t: r.t, a: r.tx, b: r.rx }))
-  const m = metrics.data || []
 
   return (
     <>
@@ -467,19 +505,7 @@ export function ServerPage(props: { id: number }) {
           </div>
           <AreaChart points={rates} fmt={bits} labels={[t('Out'), t('In')]} />
         </section>
-        <section class="panel">
-          <div class="ph">
-            <span class="pn">04</span>
-            <h2 class="h">{t('Connected IPs')}</h2>
-            <span class="pm">{t('last 24 h')}</span>
-          </div>
-          <AreaChart
-            points={m.map((x) => ({ t: x.t, a: x.online }))}
-            fmt={(v) => String(Math.round(v))}
-            labels={[t('Online')]}
-            tfmt={(ts) => new Date(ts * 1000).toLocaleTimeString(intlLocale(), { hour: '2-digit', minute: '2-digit' })}
-          />
-        </section>
+        <Defer height={220}>{() => <ConnectedIPs id={srv.id} />}</Defer>
       </div>
 
       <div class="grid two">
@@ -635,16 +661,7 @@ export function ServerPage(props: { id: number }) {
 
       <CodePanel server={srv} onSaved={res.reload} />
 
-      <section class="panel">
-        <div class="ph">
-          <span class="pn">10</span>
-          <h2 class="h">{t('Activity')}</h2>
-          <a class="pm" href={`/monitor?tab=events&server=${srv.id}`}>
-            {t('All events')}
-          </a>
-        </div>
-        {events.data ? events.data.length ? <EventList events={events.data} /> : <Empty title={t('No activity yet')} /> : <Loading />}
-      </section>
+      <Defer height={200}>{() => <ServerActivity id={srv.id} />}</Defer>
       <PanelLinkCard server={srv} onChanged={res.reload} n="11" />
       {!srv.guest && srv.status !== 'pending' && <SecurityModePanel server={srv} onChanged={res.reload} />}
       {!srv.guest && srv.status !== 'pending' && <SetupScriptPanel server={srv} n="13" onChanged={res.reload} />}

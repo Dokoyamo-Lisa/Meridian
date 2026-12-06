@@ -9,6 +9,7 @@ package proto
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -593,6 +594,9 @@ type TargetResult struct {
 
 // ---------------------------------------------------------------- reports (agent -> panel)
 
+// Report is what an agent sends. Applied is what the agent applied: to a panel that answers
+// ReportAck.Lean and Same, agents 1.6.6 send it when it changed (and whole every few minutes) - a
+// report without it changes nothing.
 type Report struct {
 	Instance      string         `json:"instance"` // random id of this agent installation
 	Hello         *Hello         `json:"hello,omitempty"`
@@ -604,17 +608,73 @@ type Report struct {
 }
 
 type ReportAck struct {
-	Ack        int64 `json:"ack"`
-	ServerTime int64 `json:"server_time"`
+	Ack int64 `json:"ack"`
+	// ServerTime: the panel's clock - no agent reads it; panels 1.6.6 and later leave it out
+	ServerTime int64 `json:"server_time,omitempty"`
 	// Same: the panel keeps each server's last report, and the next one may leave out what has not
 	// changed since (Live.Same) - for as long as the panel answers with this same value (it changes
 	// when the panel starts again). Empty: an older panel, every report whole (1.6.5 and later).
 	Same string `json:"same,omitempty"`
+	// Lean: what else the panel takes (0 from older panels: nothing). LeanReports (1.6.6): the parts
+	// in LiveSlowLean and Report.Applied may be left out like LiveSlow (with Same); each user's
+	// speed in Live.Rates only where it is not the sum of their Live.NodeRates (SumRates); the network
+	// monitor's connections only while NetFlows says so.
+	Lean int `json:"lean,omitempty"`
+	// NetFlows: the panel wants the network monitor's connections (Live.Net.Flows) - someone has its
+	// live view of this server open, or an alert rule looks at them. Only with Lean: older panels get
+	// them always.
+	NetFlows bool `json:"net_flows,omitempty"`
 }
+
+// LeanReports is the Lean of this contract: see ReportAck.Lean.
+const LeanReports = 1
 
 // LiveSlow are the parts of a live report that change seldom (the names Live.Same uses): an agent
 // sends each when it changed, and leaves it out otherwise, when the panel takes that (ReportAck.Same).
 var LiveSlow = []string{"ports", "certs", "taken", "shares", "inventory", "policy"}
+
+// LiveSlowLean are more such parts, for panels that answer ReportAck.Lean (1.6.6): the cores' state,
+// how the users' forwards run, preparing the server, the security mode, the setup script's result,
+// what the agent and the cores take of the host and the outbox's figures (both measured every 30
+// seconds), and how the agent reaches the panel.
+var LiveSlowLean = []string{"cores", "fwds", "prepare", "guard", "setup", "usage", "outbox", "link"}
+
+// SumRates is each user's speed now on a server as its report says it: its Rates entry where it has
+// one, else the sum of the user's NodeRates (agents 1.6.6 send Rates only where they differ from that
+// sum - truncating per protocol can lose a byte a second; older agents send all of them).
+func SumRates(rates []UserRate, nodes []NodeRate) map[int64][2]int64 {
+	out := map[int64][2]int64{}
+	for _, x := range nodes {
+		if x.Sub > 0 && x.Up >= 0 && x.Down >= 0 {
+			v := out[x.Sub]
+			out[x.Sub] = [2]int64{v[0] + x.Up, v[1] + x.Down}
+		}
+	}
+	for _, x := range rates {
+		if x.Sub > 0 && x.Up >= 0 && x.Down >= 0 {
+			out[x.Sub] = [2]int64{x.Up, x.Down}
+		}
+	}
+	for k, v := range out {
+		if v == [2]int64{} {
+			delete(out, k)
+		}
+	}
+	return out
+}
+
+// LeanRates is what of rates a lean report carries: the users whose speed is not the sum of their
+// speeds per protocol (SumRates).
+func LeanRates(rates []UserRate, nodes []NodeRate) []UserRate {
+	sum := SumRates(nil, nodes)
+	var out []UserRate
+	for _, x := range rates {
+		if sum[x.Sub] != [2]int64{x.Up, x.Down} {
+			out = append(out, x)
+		}
+	}
+	return out
+}
 
 type Hello struct {
 	Version      int    `json:"version"`
@@ -751,7 +811,7 @@ type Batch struct {
 	Forwards []FwdTraffic  `json:"forwards,omitempty"`
 	IPs      []IPSeen      `json:"ips,omitempty"`
 	Dests    []DestSeen    `json:"dests,omitempty"`
-	NIC      NICDelta      `json:"nic"`
+	NIC      NICDelta      `json:"nic,omitzero"`
 	Events   []AgentEvent  `json:"events,omitempty"`
 	GeoDrops int64         `json:"geo_drops,omitempty"` // packets the country rule dropped
 	Pings    []PingResult  `json:"pings,omitempty"`     // rounds of the State's Ping targets
@@ -823,7 +883,9 @@ type AgentEvent struct {
 }
 
 type Live struct {
-	TS     int64                 `json:"ts"`
+	// TS: when the agent made the report - no panel reads it (the panel notes when a report came);
+	// agents 1.6.6 and later leave it out
+	TS     int64                 `json:"ts,omitempty"`
 	Sys    Sys                   `json:"sys"`
 	Online []OnlineUser          `json:"online,omitempty"`
 	Cores  map[string]CoreStatus `json:"cores,omitempty"`
@@ -852,7 +914,8 @@ type Live struct {
 	// per second. A proxy pass's exit counts its entry's traffic under the entry's identity, never a
 	// user's, so a user going through a pass is counted once, where they connect. IPRates: each
 	// client address's speed now, counted by the firewall on the users' protocols' ports, for the
-	// addresses users are online from here only (1.4.3 and later).
+	// addresses users are online from here only (1.4.3 and later). To a panel that answers
+	// ReportAck.Lean, Rates has only the users whose speed is not the sum of their NodeRates (SumRates).
 	Rates   []UserRate `json:"rates,omitempty"`
 	IPRates []IPRate   `json:"ip_rates,omitempty"`
 	// NodeRates: Rates again, protocol by protocol (agents 1.4.5 and later)
@@ -870,79 +933,134 @@ type Live struct {
 	// Net: the network monitor now (Caps.NetMon)
 	Net *NetLive `json:"net,omitempty"`
 	// Same: the parts (LiveSlow) left out because they are what the last report delivered to this
-	// panel said (ReportAck.Same; 1.6.5 and later)
-	Same []string `json:"same,omitempty"`
+	// panel said (ReportAck.Same; 1.6.5 and later). SameMask: the same for a panel that answers
+	// ReportAck.Lean, as bits in the order of SlowParts (1.6.6) - a few bytes instead of the names.
+	Same     []string `json:"same,omitempty"`
+	SameMask uint64   `json:"same_mask,omitempty"`
+}
+
+// SlowParts are LiveSlow and LiveSlowLean in the order of Live.SameMask's bits (new ones only ever
+// go at the end).
+func SlowParts() []string { return append(slices.Clone(LiveSlow), LiveSlowLean...) }
+
+// PackSame moves the names in Same to SameMask.
+func (l *Live) PackSame() {
+	all := SlowParts()
+	for _, f := range l.Same {
+		if i := slices.Index(all, f); i >= 0 && i < 64 {
+			l.SameMask |= 1 << i
+		}
+	}
+	l.Same = nil
+}
+
+// SameParts are the parts the report left out: Same and SameMask.
+func (l *Live) SameParts() []string {
+	out := slices.Clone(l.Same)
+	for i, f := range SlowParts() {
+		if i < 64 && l.SameMask&(1<<i) != 0 && !slices.Contains(out, f) {
+			out = append(out, f)
+		}
+	}
+	return out
 }
 
 // KeepSame fills in the parts of l that it names in Same from the last report, and says whether it
 // could (prev nil: nothing kept - the agent is to send everything next time).
 func (l *Live) KeepSame(prev *Live) bool {
-	if len(l.Same) > 0 && prev == nil {
-		l.Same = nil
+	parts := l.SameParts()
+	l.Same, l.SameMask = nil, 0
+	if len(parts) > 0 && prev == nil {
 		return false
 	}
-	for _, f := range l.Same {
-		switch f {
-		case "ports":
-			l.Ports = prev.Ports
-		case "certs":
-			l.Certs = prev.Certs
-		case "taken":
-			l.Taken = prev.Taken
-		case "shares":
-			l.Shares = prev.Shares
-		case "inventory":
-			l.Inventory = prev.Inventory
-		case "policy":
-			l.Policy = prev.Policy
-		}
+	for _, f := range parts {
+		l.swapSlow(f, prev)
 	}
-	l.Same = nil
 	return true
 }
 
-// LeaveSame takes out of l the slow parts whose encoding is what sent says the panel has (part ->
-// digest), names them in Same, and returns the digests of what it sends now.
-func (l *Live) LeaveSame(sent map[string]string, digest func(any) string) map[string]string {
+// LeaveSame takes out of l the slow parts (of parts: LiveSlow, and LiveSlowLean for a panel that takes
+// them) whose encoding is what sent says the panel has (part -> digest), names them in Same, and
+// returns the digests of what it sends now.
+func (l *Live) LeaveSame(sent map[string]string, digest func(any) string, parts ...[]string) map[string]string {
 	now := map[string]string{}
-	for _, f := range LiveSlow {
-		var v any
-		switch f {
-		case "ports":
-			v = l.Ports
-		case "certs":
-			v = l.Certs
-		case "taken":
-			v = l.Taken
-		case "shares":
-			v = l.Shares
-		case "inventory":
-			v = l.Inventory
-		case "policy":
-			v = l.Policy
+	for _, list := range parts {
+		for _, f := range list {
+			d := digest(l.swapSlow(f, nil))
+			now[f] = d
+			if sent == nil || sent[f] != d {
+				continue
+			}
+			l.swapSlow(f, &Live{})
+			l.Same = append(l.Same, f)
 		}
-		d := digest(v)
-		now[f] = d
-		if sent == nil || sent[f] != d {
-			continue
-		}
-		switch f {
-		case "ports":
-			l.Ports = nil
-		case "certs":
-			l.Certs = nil
-		case "taken":
-			l.Taken = nil
-		case "shares":
-			l.Shares = nil
-		case "inventory":
-			l.Inventory = nil
-		case "policy":
-			l.Policy = nil
-		}
-		l.Same = append(l.Same, f)
 	}
 	return now
+}
+
+// swapSlow returns what the slow part f of l is (to digest it) and, when from is given, puts from's
+// in its place (from an empty Live: leaves it out). Unknown names change nothing.
+func (l *Live) swapSlow(f string, from *Live) any {
+	var v any
+	switch f {
+	case "ports":
+		if v = l.Ports; from != nil {
+			l.Ports = from.Ports
+		}
+	case "certs":
+		if v = l.Certs; from != nil {
+			l.Certs = from.Certs
+		}
+	case "taken":
+		if v = l.Taken; from != nil {
+			l.Taken = from.Taken
+		}
+	case "shares":
+		if v = l.Shares; from != nil {
+			l.Shares = from.Shares
+		}
+	case "inventory":
+		if v = l.Inventory; from != nil {
+			l.Inventory = from.Inventory
+		}
+	case "policy":
+		if v = l.Policy; from != nil {
+			l.Policy = from.Policy
+		}
+	case "cores":
+		if v = l.Cores; from != nil {
+			l.Cores = from.Cores
+		}
+	case "fwds":
+		if v = l.Fwds; from != nil {
+			l.Fwds = from.Fwds
+		}
+	case "prepare":
+		if v = l.Prepare; from != nil {
+			l.Prepare = from.Prepare
+		}
+	case "guard":
+		if v = l.Guard; from != nil {
+			l.Guard = from.Guard
+		}
+	case "setup":
+		if v = l.Setup; from != nil {
+			l.Setup = from.Setup
+		}
+	case "usage":
+		if v = l.Usage; from != nil {
+			l.Usage = from.Usage
+		}
+	case "outbox":
+		if v = l.Outbox; from != nil {
+			l.Outbox = from.Outbox
+		}
+	case "link":
+		if v = []any{l.PanelPath, l.RelayError, l.RelayConns, l.PanelConn, l.ConnError}; from != nil {
+			l.PanelPath, l.RelayError, l.RelayConns, l.PanelConn, l.ConnError = from.PanelPath, from.RelayError, from.RelayConns, from.PanelConn, from.ConnError
+		}
+	}
+	return v
 }
 
 // ProcUsage is one program's share of the host: processor (percent of one core, averaged since the

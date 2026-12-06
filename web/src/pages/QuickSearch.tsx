@@ -1,7 +1,8 @@
 // Quick search: Ctrl+K or ⌘K (or /) - and the magnifier at the top on a phone - finds a server, a
 // user, a protocol or a page of the panel and opens it.
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
-import { Server, User, flag, get } from '../api'
+import { SERVERS_BRIEF, ServerBrief, User, flag } from '../api'
+import { cachedGet } from '../cache'
 import { t } from '../i18n.ts'
 import { Icon } from '../icons'
 import { navigate } from '../router'
@@ -94,12 +95,13 @@ function SearchWindow(props: { onClose: () => void }) {
   const lang = useLang()
   const [q, setQ] = useState('')
   const [at, setAt] = useState(0)
-  const [servers, setServers] = useState<Server[]>([])
+  const [servers, setServers] = useState<ServerBrief[]>([])
   const [users, setUsers] = useState<User[]>([])
   const list = useRef<HTMLDivElement>(null)
   useEffect(() => {
-    void get<Server[]>('/api/servers').then(setServers, () => {})
-    void get<User[]>('/api/users').then(setUsers, () => {})
+    // what the panel's lists fetched lately is good enough to find something by name
+    void cachedGet<ServerBrief[]>(SERVERS_BRIEF, 60_000).then(setServers, () => {})
+    void cachedGet<User[]>('/api/users', 60_000).then(setUsers, () => {})
   }, [])
 
   const pages = useMemo(() => getPages(), [lang])

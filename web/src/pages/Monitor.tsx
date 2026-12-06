@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { mergeByAddress } from '../livegroup'
-import { DestRow, PanelEvent, IPRow, Server, SpeedView, User, bits, dateTime, del, flag, get, post } from '../api'
+import { DestRow, PanelEvent, IPRow, SpeedView, User, bits, dateTime, del, flag, get, post, ServerBrief, SERVERS_BRIEF } from '../api'
 import { intlLocale, t, tCount } from '../i18n.ts'
 import { Icon } from '../icons'
 import { navigate, setQuery, useLocation } from '../router'
-import { Ago, Empty, ErrorBox, Field, Loading, Modal, More, PAGE, PageHead, Search, Seg, Tabs, ask, errText, run, toast, useAsync, usePaged, usePoll, useShown, EVENTS } from '../ui'
+import { Ago, Empty, ErrorBox, Field, Loading, Modal, More, PAGE, PageHead, Search, Seg, Tabs, ask, errText, run, toast, useAsync, usePaged, usePoll, useShown, EVENTS, useResource } from '../ui'
 import { useLivePace } from '../session'
 import { HealthTab } from './Health'
 import { PingTab } from './Ping'
@@ -14,24 +14,8 @@ import { SitesView } from './Sites'
 
 // ---------------------------------------------------------------- shared pieces
 
-export function EventList(props: { events: PanelEvent[] }) {
-  return (
-    <div class="list">
-      {props.events.map((e) => {
-        const href = e.user_id ? `/users/${e.user_id}` : e.server_id ? `/servers/${e.server_id}` : ''
-        return (
-          <a class={'li' + (href ? ' click' : '')} href={href || undefined}>
-            <span class={'dot ' + (e.level === 'crit' ? 'crit' : e.level === 'warn' ? 'warn' : '')} />
-            <span class="grow">{e.message}</span>
-            <span class="when">
-              <Ago ts={e.ts} />
-            </span>
-          </a>
-        )
-      })}
-    </div>
-  )
-}
+import { EventList } from './events'
+export { EventList }
 
 export function Where(props: { country?: string; city?: string; org?: string; asn?: number }) {
   const place = [props.city, props.country].filter(Boolean).join(', ')
@@ -139,7 +123,7 @@ export function Monitor() {
   const tab: Tab = dests ? 'sites' : old ? 'users' : tabNames.includes(raw as Tab) ? (raw as Tab) : 'sites'
   const view = (raw === 'history' ? qview || 'ips' : old || qview || 'live') as View
   const subs = useAsync(() => get<User[]>('/api/users'))
-  const servers = useAsync(() => get<Server[]>('/api/servers'))
+  const servers = useResource<ServerBrief[]>(SERVERS_BRIEF)
   const subName = useMemo(() => new Map((subs.data || []).map((s) => [s.id, s])), [subs.data])
   const srvName = useMemo(() => new Map((servers.data || []).map((s) => [s.id, s.name])), [servers.data])
   const go = (next: Tab, v?: View) => {
@@ -216,7 +200,7 @@ const VIEW_KEY = 'meridian.live.view'
 // LiveTab: everyone connected now. Sessions (LiveGraph) draws users and the servers they are on, the
 // busiest first, to find someone among many; the list groups by user - each user's speed (all servers
 // and protocols, counted once), and under them each address once, with its protocols and speeds.
-function LiveTab(props: { servers: Server[] }) {
+function LiveTab(props: { servers: ServerBrief[] }) {
   const live = useAsync(() => get<LiveRow[]>('/api/live'))
   const speed = useAsync(() => get<SpeedView>('/api/live/speed'))
   const now = useAsync(() => get<LiveNow>('/api/overview'))
@@ -497,7 +481,7 @@ export function IPTable(props: { rows: IPRow[]; subName?: Map<number, User>; srv
   )
 }
 
-function IPsTab(props: { subName: Map<number, User>; srvName: Map<number, string>; servers: Server[] }) {
+function IPsTab(props: { subName: Map<number, User>; srvName: Map<number, string>; servers: ServerBrief[] }) {
   const [days, setDays] = useState(7)
   const [q, setQ] = useState('')
   const [server, setServer] = useState(0)
@@ -593,7 +577,7 @@ export function DestTable(props: { rows: DestRow[]; subName?: Map<number, User>;
   )
 }
 
-function EventsTab(props: { servers: Server[] }) {
+function EventsTab(props: { servers: ServerBrief[] }) {
   const loc = useLocation()
   const [level, setLevel] = useState<'all' | 'warn'>('all')
   const server = Number(loc.query.get('server') || 0)

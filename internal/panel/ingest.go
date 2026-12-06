@@ -29,8 +29,17 @@ var (
 func (p *Panel) ingest(ctx context.Context, srv *Server, rep *proto.Report) (int64, error) {
 	t := now()
 	set := p.settings()
+	var before *proto.PolicyStatus // the port policy in force as the last report said
 	if rep.Live != nil {
 		sanitizeLive(rep.Live)
+		var prev *proto.Live
+		if old := p.live.get(srv.ID); old != nil {
+			before, prev = old.Live.Policy, &old.Live
+		}
+		// what has not changed since the last report (ReportAck.Same), put back before anything reads it
+		if !rep.Live.KeepSame(prev) {
+			p.sameMiss.Store(srv.ID, true) // nothing kept here: the answer asks for everything next time
+		}
 	}
 	var ack int64
 	var events []func(tx *sql.Tx)
@@ -270,14 +279,6 @@ func (p *Panel) ingest(ctx context.Context, srv *Server, rep *proto.Report) (int
 	}
 	p.ingestHealth(ctx, srv, rep.Health) // health checks (health.go)
 	if rep.Live != nil {
-		var before *proto.PolicyStatus
-		var prev *proto.Live
-		if old := p.live.get(srv.ID); old != nil {
-			before, prev = old.Live.Policy, &old.Live
-		}
-		if !rep.Live.KeepSame(prev) { // what has not changed since the last report (ReportAck.Same)
-			p.sameMiss.Store(srv.ID, true) // nothing kept here: the answer asks for everything next time
-		}
 		// the network monitor's part lives in its own store, not with every page's live data (netmon.go)
 		if nl := rep.Live.Net; nl != nil {
 			sanitizeNetLive(nl)

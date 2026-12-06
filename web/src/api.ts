@@ -650,6 +650,43 @@ export interface Server {
   dns?: DynamicDNS
 }
 
+// ServerBrief is a server as lists and pickers show it (GET /api/servers?view=brief): a fraction of
+// the full view, enough to draw the servers list, name a server in a filter or find it in search.
+export interface ServerBrief {
+  id: number
+  name: string
+  address: string
+  hostname: string
+  ipv4: string
+  ipv6: string
+  country: string
+  city: string
+  note: string
+  status: 'pending' | 'online' | 'offline' | string
+  guest: boolean
+  agent_version: string
+  ip_version: string
+  public_ports: string
+  pending_restart: string
+  apply_errors: string
+  expires_on: string
+  price: number
+  currency: string
+  bw_limit: number
+  bw_used: number
+  online_ips: number
+  online_subs: number
+  sys?: { cpu: number; mem_total: number; mem_used: number; disk_total: number; disk_used: number; rx_rate: number; tx_rate: number }
+  caps: Server['caps']
+  missing?: string[]
+  access: Server['access']
+  nodes: { id: number; kind: string; name: string; label: string; port: number; public_port?: number; enabled: boolean; pass_only: boolean; online: number }[]
+  forwards: number
+}
+
+/** The servers, light (see ServerBrief): shared by every list and filter through the cache. */
+export const SERVERS_BRIEF = '/api/servers?view=brief'
+
 /** A dynamic DNS name as the panel last saw it. */
 export interface DynamicDNS {
   name: string

@@ -5,7 +5,7 @@
 // account ...): it happens only when the supervisor presses its button and confirms, and can be undone.
 
 import { useState } from 'preact/hooks'
-import { Protection, Risk, Server, ServerHealth, get, post } from '../api'
+import { Protection, Risk, Server, ServerHealth, get, post, ServerBrief } from '../api'
 import { t, tCount } from '../i18n.ts'
 import { Icon } from '../icons'
 import { setQuery, useLocation } from '../router'
@@ -371,7 +371,7 @@ type StatusFilter = 'open' | 'acknowledged' | 'expected' | 'all'
 
 // HealthTab lists what every server's health check found (the Monitor page), with the buttons to
 // decide about each.
-export function HealthTab(props: { servers: Server[] }) {
+export function HealthTab(props: { servers: ServerBrief[] }) {
   const loc = useLocation()
   const server = Number(loc.query.get('server') || 0)
   const [status, setStatus] = useState<StatusFilter>('open')

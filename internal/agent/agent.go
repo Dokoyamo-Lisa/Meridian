@@ -130,6 +130,7 @@ type Agent struct {
 	netAt       time.Time            // when the network monitor's counts last went into the outbox
 	rateWins    map[int]*rateWindow  // the last reports' counts behind the speeds, per panel (0: the home panel)
 	same        sameState            // what of the live report the home panel has already (livesame.go)
+	presence    presenceLog          // when each device online went to the connection log (iplog.go)
 	limitWarned time.Time            // when a speed limit failure was last logged (limits.go)
 	sharedTold  map[string]time.Time // speed limits left off an address another user shares, when last told (limits.go)
 	cons        consoles             // the supervisor's consoles open now (console.go)
@@ -1442,14 +1443,15 @@ func (a *Agent) report(ctx context.Context) {
 	}
 	a.sampler.Sample()
 
-	live := &proto.Live{TS: time.Now().Unix(), Sys: a.sampler.Sys(), Ports: a.facts.listening(),
+	live := &proto.Live{Sys: a.sampler.Sys(), Ports: a.facts.listening(),
 		Cores: map[string]proto.CoreStatus{}, Certs: a.shared.report(), RelayConns: a.relay.open()}
 	a.client.linkStatus(live)
-	live.Fwds = a.nft.FwdStates() // how the users' forwarding rules run (nft/userfwd.go)
-	live.Usage = a.facts.use()    // what the agent and the cores take of the host (slowfacts.go)
-	live.Outbox = a.out.statsNow()
+	live.Fwds = a.nft.FwdStates()       // how the users' forwarding rules run (nft/userfwd.go)
+	live.Usage = a.facts.use()          // what the agent and the cores take of the host (slowfacts.go)
+	live.Outbox = a.facts.outbox(a.out) // what keeping the reports on disk cost (slowfacts.go)
 	if runtimeOK() {
-		live.Net = a.net.Live() // the network monitor now (sniff/)
+		// the network monitor now (sniff/) - its connections while the panel wants them (livesame.go)
+		live.Net = a.net.Live(a.same.flows())
 	}
 	var traffic []proto.UserTraffic
 	var ips []proto.IPSeen
@@ -1499,6 +1501,8 @@ func (a *Agent) report(ctx context.Context) {
 				}
 			}
 		}
+		// devices that stay online go to the connection log once a minute, not with every report (iplog.go)
+		ips = a.presence.thin(ips, time.Now().Unix())
 		for name, cs := range a.solo.Status() {
 			live.Cores[name] = cs
 		}
@@ -1648,10 +1652,10 @@ func (a *Agent) report(ctx context.Context) {
 	if batch == nil && (reportEvery(st) >= batchEvery || time.Since(a.batchAt) >= batchEvery || len(events) > 0) {
 		batch = a.out.next()
 	}
-	// what changes seldom goes only when it changed, if the panel keeps it (livesame.go)
-	sameNow, sameFull := a.same.leave(live)
 	rep := &proto.Report{Instance: a.out.Instance, Batch: batch, Live: live, Applied: applied,
 		ActionResults: results, Health: a.health.Report()}
+	// what changes seldom goes only when it changed, if the panel keeps it (livesame.go)
+	sameNow, sameFull := a.same.leave(rep)
 	// on disk before it leaves: the batch in flight and the counters it came from go together, so a
 	// stop during the send neither repeats nor loses anything
 	a.out.save()
@@ -1669,7 +1673,7 @@ func (a *Agent) report(ctx context.Context) {
 		return
 	}
 	a.out.ack(ack.Ack)
-	a.same.delivered(ack.Same, sameNow, sameFull)
+	a.same.delivered(ack, sameNow, sameFull)
 	if batch != nil {
 		a.batchAt = time.Now()
 	}

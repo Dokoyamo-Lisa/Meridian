@@ -128,6 +128,7 @@ func (p *Panel) apiNetOverview(w http.ResponseWriter, r *http.Request, a *Accoun
 	for i, s := range servers {
 		ids[i] = s.ID
 	}
+	p.mon.watch(ids, time.Now()) // their agents send the connections while this is open
 	lives, ats, series, flows := p.mon.snapshot(ids)
 	out := netOverview{Servers: []netServerState{}, Series: series}
 	if out.Series == nil {
@@ -241,6 +242,7 @@ func (p *Panel) apiNetFlows(w http.ResponseWriter, r *http.Request, a *Account) 
 	for i, s := range servers {
 		ids[i] = s.ID
 	}
+	p.mon.watch(ids, time.Now()) // their agents send the connections while this is open
 	_, _, _, flows := p.mon.snapshot(ids)
 	namer := p.netNamer(r.Context(), a.ID, scopeAccount(r, a))
 	text := strings.ToLower(strings.TrimSpace(q.Get("q")))

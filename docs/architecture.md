@@ -162,13 +162,28 @@ report but a pause of a second or two in a download does not read as idle.
 What changes seldom in the live data - the ports in use, the port inventory and policy, certificates,
 ports other panels take, shares (`proto.LiveSlow`) - goes only when it changed, once the panel's answer
 says it keeps each server's last report (`ReportAck.Same`, a value new with every start of the panel),
-and whole every 5 minutes anyway (`agent/livesame.go`, `Live.KeepSame`). The users' own page is answered
-from one computation per user per report interval (`portalShared`, perf.go).
+and whole every 5 minutes anyway (`agent/livesame.go`, `Live.KeepSame`, which the panel applies before
+anything reads the report). A panel whose answer also says `ReportAck.Lean` (1.6.6) takes more: the
+cores' state, the users' forwards, preparing the server, the security mode, the setup script's result,
+what the agent and the cores take of the host, the outbox's figures and how the agent reaches the
+panel (`proto.LiveSlowLean`) go the same way, named as bits (`Live.SameMask`); `Report.Applied` only
+when it changed (the panel has it in its database); each user's speed only where it is not the sum of
+their speeds per protocol (`proto.SumRates`); and the network monitor's connections only while the
+panel asks for them (`ReportAck.NetFlows`: its live view of the server was open in the last 2 minutes,
+or an alert rule looks at connections). Older panels get what they got before; older agents' reports are
+taken as before. `docs/reports-audit.md` lists every part of a report, who reads it and how often it
+goes. The users' own page is answered from one computation per user per report interval
+(`portalShared`, perf.go).
 
 Batches carry the agent's instance id and a sequence number. The panel applies a batch only if its
 sequence is newer than the last one it applied for that server, and acknowledges it; the agent keeps
 unacknowledged batches in an on-disk outbox and resends them. A lost answer, a panel restart or an
 agent restart therefore never loses or double-counts traffic.
+
+The connection log (`Batch.IPs`) gets a device that is only online - no new connection - when it is
+new, once a minute while it stays and once more with its last time when it leaves (`agent/iplog.go`):
+the panel keeps the earliest first and the latest last, so the log ends the same, and writes such a
+device once a minute instead of with every batch. New connections go at once.
 
 Where the numbers come from:
 
@@ -469,10 +484,14 @@ server's network, read from packet headers by the agent - a rewrite of the ideas
   rescanned every 10 seconds in the background; traffic none of the host's addresses is part of is
   "kernel". Names of the other side by reverse DNS through the host's resolver (20 a second at most,
   kept an hour). Country and network (ASN) are added by the panel from DB-IP.
-- **Live and history**: `Live.Net` carries the busiest flows that changed (200 by default, `net_flows`
-  setting) and per-second totals; a flow's program and name go only when new or changed and every 5
-  minutes, the interfaces only when they change and once a minute - the panel keeps the last ones
-  (`monStore`, in memory, never in `p.live`). `Batch.Net` carries counted-once minutes and per-host,
+- **Live and history**: `Live.Net` carries per-second totals and the busiest flows that changed (200
+  by default, `net_flows` setting) - the flows only while the panel asks (`ReportAck.NetFlows`, set
+  while Network's overview or connections of the server were asked for in the last 2 minutes, or a
+  blocklist, favourite or suspicious-port rule covers it; agents 1.6.6, older ones always send them),
+  and the first report with them again adds the open connections that carried nothing since
+  (`Table.Open`), so the view is whole at once. A flow's program and name go only when new or changed
+  and every 5 minutes, the interfaces only when they change and once a minute - the panel keeps the
+  last ones (`monStore`, in memory, never in `p.live`). `Batch.Net` carries counted-once minutes and per-host,
   per-service, per-program and per-protocol totals through the outbox once a minute (and when the
   agent stops), stored in `net_minutes`, `net_hosts` and `net_use` and kept for `net_retention` days
   (30 by default).
@@ -498,9 +517,10 @@ server's network, read from packet headers by the agent - a rewrite of the ideas
 second) - viewers asking at once wait for one computation; the overview's history is computed once a
 minute; device limits are checked at most every 2 seconds per account, the last report always; a
 batch reads only the users it names. The agent (`slowfacts.go`, `outbox.go`): the listening ports and
-the host's capabilities every 10 seconds, per-program processor and memory every 30 (`Live.Usage`); the
-outbox is written only when something worth keeping changed, and interface counters alone make a batch
-at most once a minute (a batch's number must be on disk before it is sent).
+the host's capabilities every 10 seconds, per-program processor and memory and the outbox's figures
+every 30 (`Live.Usage`, `Live.Outbox`); the outbox is written only when something worth keeping
+changed, and interface counters alone make a batch at most once a minute (a batch's number must be on
+disk before it is sent). What reports carry, and how often, is in `docs/reports-audit.md`.
 
 ## Subscriptions
 
