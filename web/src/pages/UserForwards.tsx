@@ -7,7 +7,7 @@ import { useState } from 'preact/hooks'
 import { ForwardGrant, GB, Server, UserForwardRule, User, bytes, date, del, get, patch, pct, post, size } from '../api'
 import { t, tCount } from '../i18n.ts'
 import { Icon } from '../icons'
-import { Ago, CopyButton, Empty, ErrorBox, Field, Loading, Meter, Modal, ask, run, toastError, useAsync, usePoll } from '../ui'
+import { Ago, CopyButton, Empty, ErrorBox, Field, Loading, Meter, Modal, ask, run, toastError, useAsync, usePoll, SECONDARY } from '../ui'
 import { endOfDay, toDateInput } from './Users'
 
 const STATE: Record<ForwardGrant['state'], [string, string]> = {
@@ -34,7 +34,7 @@ const netName = (n: string) => (n === 'tcp+udp' ? 'TCP + UDP' : n.toUpperCase())
 export function UserForwards(props: { sub: User }) {
   const list = useAsync(() => get<ForwardGrant[]>(`/api/forward-grants?user_id=${props.sub.id}`), [props.sub.id])
   const [editing, setEditing] = useState<ForwardGrant | 'new' | null>(null)
-  usePoll(() => void list.reload(), 10000, [props.sub.id])
+  usePoll(() => void list.reload(), SECONDARY, [props.sub.id])
   if (!list.data) return list.error ? <ErrorBox error={list.error} retry={list.reload} /> : <Loading />
   return (
     <>

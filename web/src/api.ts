@@ -911,6 +911,7 @@ export interface SiteList {
   days: number
   sites: SiteRow[]
   more: boolean
+  total: number
 }
 
 export interface Settings {

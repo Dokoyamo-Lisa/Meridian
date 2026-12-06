@@ -66,6 +66,112 @@ export function useAsync<T>(fn: () => Promise<T>, deps: unknown[] = []): Async<T
   return { data, error, loading, reload, set: setData }
 }
 
+// PAGE is how many rows a long list loads or draws first, and adds each time it is scrolled to the end.
+export const PAGE = 20
+
+export interface Paged<T> {
+  rows: T[] | undefined
+  error: string
+  loading: boolean
+  done: boolean
+  more: () => void
+  reload: () => void
+  set: (rows: T[]) => void
+}
+
+// usePaged loads a list a page at a time: the first PAGE rows, then the next page each time <More>
+// comes into view. load gets the offset, the page's size and the last row loaded (for lists paged by
+// id, like events). A page shorter than asked for is the last one.
+export function usePaged<T>(load: (offset: number, limit: number, last: T | undefined) => Promise<T[]>, deps: unknown[] = [], size = PAGE): Paged<T> {
+  const [rows, setRows] = useState<T[] | undefined>(undefined)
+  const [error, setError] = useState('')
+  const [loading, setLoading] = useState(false)
+  const [done, setDone] = useState(false)
+  const gen = useRef(0)
+  const busy = useRef(false)
+  const cur = useRef<T[] | undefined>(undefined)
+  const loadRef = useRef(load)
+  loadRef.current = load
+  const fetchPage = useCallback(async (fresh: boolean) => {
+    if (busy.current && !fresh) return
+    const my = fresh ? ++gen.current : gen.current
+    if (fresh) cur.current = undefined
+    const have = cur.current || []
+    busy.current = true
+    setLoading(true)
+    try {
+      const page = await loadRef.current(have.length, size, have[have.length - 1])
+      if (my !== gen.current) return
+      cur.current = [...have, ...page]
+      setRows(cur.current)
+      setDone(page.length < size)
+      setError('')
+    } catch (e) {
+      if (my === gen.current) setError(errText(e))
+    } finally {
+      if (my === gen.current) {
+        busy.current = false
+        setLoading(false)
+      }
+    }
+  }, [size])
+  useEffect(() => {
+    setRows(undefined)
+    setDone(false)
+    void fetchPage(true)
+  }, deps)
+  const more = useCallback(() => {
+    if (!done && !error) void fetchPage(false)
+  }, [done, error, fetchPage])
+  const reload = useCallback(() => void fetchPage(true), [fetchPage])
+  const set = useCallback((v: T[]) => {
+    cur.current = v
+    setRows(v)
+  }, [])
+  return { rows, error, loading, done, more, reload, set }
+}
+
+// useShown draws a long list that is already loaded a page at a time: how many rows to draw, and
+// more() to draw the next page (from <More>). It starts over when deps change.
+export function useShown(deps: unknown[] = [], size = PAGE): [number, () => void] {
+  const [n, setN] = useState(size)
+  useEffect(() => setN(size), deps)
+  return [n, useCallback(() => setN((v) => v + size), [size])]
+}
+
+// More sits under a list that grows as it is scrolled: when it comes near the screen it asks for the
+// next page. at (the rows there are now) makes it look again after each page, in case the list is
+// still shorter than the screen.
+export function More(props: { onMore: () => void; done: boolean; loading?: boolean; at: number }) {
+  const ref = useRef<HTMLDivElement>(null)
+  const cb = useRef(props.onMore)
+  cb.current = props.onMore
+  useEffect(() => {
+    const el = ref.current
+    if (!el || props.done || typeof IntersectionObserver === 'undefined') return
+    const io = new IntersectionObserver((es) => es.some((e) => e.isIntersecting) && cb.current(), { rootMargin: '400px 0px' })
+    io.observe(el)
+    return () => io.disconnect()
+  }, [props.done, props.at])
+  if (props.done) return null
+  return (
+    <div ref={ref} class="muted" style="text-align:center;padding:12px 0;font-size:12.5px">
+      {props.loading ? t('Loading…') : (
+        <button class="btn sm ghost" onClick={() => cb.current()}>
+          {t('Show more')}
+        </button>
+      )}
+    </div>
+  )
+}
+
+// How often pages refresh what changes slowly or matters less: SECONDARY (health, protocols, the
+// users list, access, plugins, ping, server charts) every 5 minutes, EVENTS (event lists and
+// certificates) every half hour. Live data follows the agents' reports (useLivePace); every page
+// reloads on opening and after its own actions.
+export const SECONDARY = 5 * 60_000
+export const EVENTS = 30 * 60_000
+
 // usePoll calls fn every ms while the tab is visible.
 export function usePoll(fn: () => void, ms: number, deps: unknown[] = []) {
   const ref = useRef(fn)

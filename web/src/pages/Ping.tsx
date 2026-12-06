@@ -3,7 +3,7 @@ import { PingMonitor, Server, del, get, patch, post } from '../api'
 import { intlLocale, t } from '../i18n.ts'
 import { Icon } from '../icons'
 import { everyOptions, everyText, latestText } from '../pingfmt'
-import { Check, Empty, ErrorBox, Field, Loading, Modal, Seg, ask, errText, run, toast, useAsync, usePoll } from '../ui'
+import { Check, Empty, ErrorBox, Field, Loading, Modal, Seg, ask, errText, run, toast, useAsync, usePoll, SECONDARY } from '../ui'
 
 // Ping monitors: addresses the servers measure the way to at fixed intervals - three ICMP echoes or
 // three TCP connections a round. The status page charts them in a server's details (those marked
@@ -11,7 +11,7 @@ import { Check, Empty, ErrorBox, Field, Loading, Modal, Seg, ask, errText, run, 
 
 export function PingTab(props: { servers: Server[] }) {
   const list = useAsync(() => get<PingMonitor[]>('/api/ping-monitors'))
-  usePoll(() => list.reload(), 30000)
+  usePoll(() => list.reload(), SECONDARY)
   const [edit, setEdit] = useState<PingMonitor | 'new' | null>(null)
   const names = useMemo(() => new Map(props.servers.map((s) => [s.id, s.name])), [props.servers])
   const toggle = (m: PingMonitor) =>

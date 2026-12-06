@@ -42,9 +42,11 @@ type Panel struct {
 	// revSeen: the revision and mark each server's last compile recorded (audit_revs.go)
 	revSeen sync.Map
 	// shared: answers several viewers share for a moment (perf.go)
-	shared sharedCache
-	live   *liveStore
-	geo    *geo.DB
+	shared   sharedCache
+	portalC  portalCache // users' own page, per user (perf.go)
+	sameMiss sync.Map    // server id -> its last report named parts the panel had no copy of (agentapi.go)
+	live     *liveStore
+	geo      *geo.DB
 
 	setMu sync.RWMutex
 	set   Settings

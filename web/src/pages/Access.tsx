@@ -2,7 +2,7 @@ import { useState } from 'preact/hooks'
 import { AccessView, CountryRule, SiteAccess, flag, get, put } from '../api'
 import { currentLang, intlLocale, t, tCount } from '../i18n.ts'
 import { Icon } from '../icons'
-import { Ago, Check, Empty, ErrorBox, Field, Loading, PageHead, Seg, ask, errText, toast, useAsync, usePoll } from '../ui'
+import { Ago, Check, Empty, ErrorBox, Field, Loading, PageHead, Seg, ask, errText, toast, useAsync, usePoll, SECONDARY } from '../ui'
 
 const CODES = (
   'AD AE AF AG AI AL AM AO AQ AR AS AT AU AW AX AZ BA BB BD BE BF BG BH BI BJ BL BM BN BO BQ BR BS BT BV BW BY BZ CA CC CD CF CG CH CI CK CL CM CN CO CR CU CV CW ' +
@@ -157,7 +157,7 @@ export function inNet(ip: string, entry: string): boolean {
 
 export function Access() {
   const acc = useAsync(() => get<AccessView>('/api/access'))
-  usePoll(() => void acc.reload(), 20000)
+  usePoll(() => void acc.reload(), SECONDARY)
   if (!acc.data) return acc.error ? <ErrorBox error={acc.error} retry={acc.reload} /> : <Loading />
   const v = acc.data
   return (

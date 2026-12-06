@@ -271,8 +271,12 @@ func (p *Panel) ingest(ctx context.Context, srv *Server, rep *proto.Report) (int
 	p.ingestHealth(ctx, srv, rep.Health) // health checks (health.go)
 	if rep.Live != nil {
 		var before *proto.PolicyStatus
+		var prev *proto.Live
 		if old := p.live.get(srv.ID); old != nil {
-			before = old.Live.Policy
+			before, prev = old.Live.Policy, &old.Live
+		}
+		if !rep.Live.KeepSame(prev) { // what has not changed since the last report (ReportAck.Same)
+			p.sameMiss.Store(srv.ID, true) // nothing kept here: the answer asks for everything next time
 		}
 		// the network monitor's part lives in its own store, not with every page's live data (netmon.go)
 		if nl := rep.Live.Net; nl != nil {

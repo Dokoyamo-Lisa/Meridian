@@ -233,19 +233,20 @@ func (c *Client) UploadCapture(ctx context.Context, id string, off int64, data [
 	return nil
 }
 
-// Report sends a report and returns the acknowledged batch sequence.
-func (c *Client) Report(ctx context.Context, rep *proto.Report) (int64, error) {
+// Report sends a report and returns the panel's answer: the acknowledged batch sequence, and whether
+// the next report may leave out what has not changed (ReportAck.Same).
+func (c *Client) Report(ctx context.Context, rep *proto.Report) (proto.ReportAck, error) {
 	plain, err := json.Marshal(rep)
 	if err != nil {
-		return 0, err
+		return proto.ReportAck{}, err
 	}
 	_, body, err := c.do(ctx, http.MethodPost, "/agent/v1/report", plain)
 	if err != nil {
-		return 0, err
+		return proto.ReportAck{}, err
 	}
 	var ack proto.ReportAck
 	if err := json.Unmarshal(body, &ack); err != nil {
-		return 0, err
+		return proto.ReportAck{}, err
 	}
-	return ack.Ack, nil
+	return ack, nil
 }

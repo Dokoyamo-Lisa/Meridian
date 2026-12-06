@@ -38,8 +38,8 @@ func TestWebSocketByDefault(t *testing.T) {
 	waitFor(t, "the long poll", func() bool { _, onWS, _ := f.counts(); return onWS == 1 })
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	if ack, err := c.Report(ctx, &proto.Report{Instance: "i"}); err != nil || ack != 1 {
-		t.Fatalf("a report beside the long poll: %d %v", ack, err)
+	if ack, err := c.Report(ctx, &proto.Report{Instance: "i"}); err != nil || ack.Ack != 1 {
+		t.Fatalf("a report beside the long poll: %d %v", ack.Ack, err)
 	}
 	close(hold)
 	if err := <-polled; err != nil {

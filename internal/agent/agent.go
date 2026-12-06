@@ -129,6 +129,7 @@ type Agent struct {
 	batchAt     time.Time            // when the last batch of counts went
 	netAt       time.Time            // when the network monitor's counts last went into the outbox
 	rateWins    map[int]*rateWindow  // the last reports' counts behind the speeds, per panel (0: the home panel)
+	same        sameState            // what of the live report the home panel has already (livesame.go)
 	limitWarned time.Time            // when a speed limit failure was last logged (limits.go)
 	sharedTold  map[string]time.Time // speed limits left off an address another user shares, when last told (limits.go)
 	cons        consoles             // the supervisor's consoles open now (console.go)
@@ -1647,6 +1648,8 @@ func (a *Agent) report(ctx context.Context) {
 	if batch == nil && (reportEvery(st) >= batchEvery || time.Since(a.batchAt) >= batchEvery || len(events) > 0) {
 		batch = a.out.next()
 	}
+	// what changes seldom goes only when it changed, if the panel keeps it (livesame.go)
+	sameNow, sameFull := a.same.leave(live)
 	rep := &proto.Report{Instance: a.out.Instance, Batch: batch, Live: live, Applied: applied,
 		ActionResults: results, Health: a.health.Report()}
 	// on disk before it leaves: the batch in flight and the counters it came from go together, so a
@@ -1665,7 +1668,8 @@ func (a *Agent) report(ctx context.Context) {
 		a.out.save()
 		return
 	}
-	a.out.ack(ack)
+	a.out.ack(ack.Ack)
+	a.same.delivered(ack.Same, sameNow, sameFull)
 	if batch != nil {
 		a.batchAt = time.Now()
 	}

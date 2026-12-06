@@ -94,7 +94,7 @@ func defaultSettings() Settings {
 		AuditChanges:     true,
 		AuditBodies:      true,
 		AuditRetention:   180,
-		ReportInterval:   10,
+		ReportInterval:   5,
 		XrayVersion:      "26.11.9",
 		HysteriaVersion:  "2.14.0",
 		RealmVersion:     "2.9.6",
@@ -753,7 +753,7 @@ var fastReports = []float64{0.5, 1, 2, 3}
 func reportInterval(v float64) float64 {
 	switch {
 	case math.IsNaN(v) || v <= 0:
-		return 10
+		return 5
 	case v >= 5:
 		return min(math.Round(v), 120)
 	case v > 4:

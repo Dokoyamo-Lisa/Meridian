@@ -349,7 +349,8 @@ func (p *Panel) apiIPs(w http.ResponseWriter, r *http.Request, a *Account) error
 			online[o.IP] = true
 		}
 	}
-	rows, err := p.ipHistory(r.Context(), where, args, online, 1000)
+	offset, limit := pageParams(r, 1000, 1000)
+	rows, err := p.ipHistory(r.Context(), where, args, online, limit, offset)
 	if err != nil {
 		return err
 	}
@@ -379,7 +380,8 @@ func (p *Panel) apiDests(w http.ResponseWriter, r *http.Request, a *Account) err
 		where += " AND " + siteCol + " = ?"
 		args = append(args, s)
 	}
-	rows, err := p.destinations(r.Context(), where, args, 500)
+	offset, limit := pageParams(r, 500, 500)
+	rows, err := p.destinations(r.Context(), where, args, limit, offset)
 	if err != nil {
 		return err
 	}

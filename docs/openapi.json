@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Rosélune API",
-    "version": "1.6.4",
+    "version": "1.6.5",
     "description": "Everything the web panel does, as JSON over HTTP. Authenticate with an API token (Authorization: Bearer mrd_...) or the supervisor's browser session. Users who sign in to their own page reach only the User page operations. Errors are {\"error\": \"...\"} with a 4xx/5xx status."
   },
   "tags": [
@@ -968,7 +968,7 @@
           "Monitoring"
         ],
         "summary": "IP history",
-        "description": "Client IPs that connected, aggregated per IP, most recent first (at most 1000). q matches an IP prefix, organisation, city or country code.",
+        "description": "Client IPs that connected, aggregated per IP, most recent first (at most 1000 a page). q matches an IP prefix, organisation, city or country code.",
         "operationId": "getIps",
         "parameters": [
           {
@@ -991,6 +991,22 @@
             "description": "Only this server",
             "in": "query",
             "name": "server",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Rows to skip (paging; default 0)",
+            "in": "query",
+            "name": "offset",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "description": "1-1000, default 1000",
+            "in": "query",
+            "name": "limit",
             "schema": {
               "type": "integer"
             }
@@ -1029,7 +1045,7 @@
           "Monitoring"
         ],
         "summary": "Destinations",
-        "description": "Where traffic went, by visits (connections), most first (at most 500). Every protocol counts visits; bytes are measured for WireGuard only (0 elsewhere).",
+        "description": "Where traffic went, by visits (connections), most first (at most 500 a page). Every protocol counts visits; bytes are measured for WireGuard only (0 elsewhere).",
         "operationId": "getDests",
         "parameters": [
           {
@@ -1071,6 +1087,22 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "description": "Rows to skip (paging; default 0)",
+            "in": "query",
+            "name": "offset",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "description": "1-500, default 500",
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "type": "integer"
+            }
           }
         ],
         "responses": {
@@ -1106,7 +1138,7 @@
           "Monitoring"
         ],
         "summary": "Often visited sites",
-        "description": "The websites users reached, each with every name it loads from folded in (www.youtube.com, i.ytimg.com and googlevideo.com are youtube.com), most often first: on the most days, then at the most hours of those days, then by connections - one page load opens many connections at once, a site visited every day lights up many hours. At most 300. Background names (connectivity checks, clocks, certificate checks, encrypted DNS, push channels) and plain addresses are left out unless asked for.",
+        "description": "The websites users reached, each with every name it loads from folded in (www.youtube.com, i.ytimg.com and googlevideo.com are youtube.com), most often first: on the most days, then at the most hours of those days, then by connections - one page load opens many connections at once, a site visited every day lights up many hours. At most 300 a page; total says how many match. Background names (connectivity checks, clocks, certificate checks, encrypted DNS, push channels) and plain addresses are left out unless asked for.",
         "operationId": "getDestsSites",
         "parameters": [
           {
@@ -1161,6 +1193,22 @@
             "description": "0 to list background names too (default 1)",
             "in": "query",
             "name": "hide_noise",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Rows to skip (paging; default 0)",
+            "in": "query",
+            "name": "offset",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "description": "1-300, default 300",
+            "in": "query",
+            "name": "limit",
             "schema": {
               "type": "integer"
             }
@@ -1348,6 +1396,14 @@
                 "last"
               ],
               "type": "string"
+            }
+          },
+          {
+            "description": "Rows to skip (paging; default 0)",
+            "in": "query",
+            "name": "offset",
+            "schema": {
+              "type": "integer"
             }
           },
           {
@@ -5147,6 +5203,22 @@
             "schema": {
               "type": "integer"
             }
+          },
+          {
+            "description": "Rows to skip (paging; default 0)",
+            "in": "query",
+            "name": "offset",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "description": "1-1000, default 1000",
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "type": "integer"
+            }
           }
         ],
         "responses": {
@@ -5206,6 +5278,22 @@
             "name": "q",
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "description": "Rows to skip (paging; default 0)",
+            "in": "query",
+            "name": "offset",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "description": "1-500, default 500",
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "type": "integer"
             }
           }
         ],
@@ -12042,8 +12130,12 @@
             "type": "array"
           },
           "more": {
-            "description": "There were more sites than the list holds",
+            "description": "There are more sites after this page (offset + limit)",
             "type": "boolean"
+          },
+          "total": {
+            "description": "Sites that match, in every page",
+            "type": "integer"
           }
         }
       },

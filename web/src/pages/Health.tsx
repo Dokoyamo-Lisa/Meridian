@@ -9,7 +9,7 @@ import { Protection, Risk, Server, ServerHealth, get, post } from '../api'
 import { t, tCount } from '../i18n.ts'
 import { Icon } from '../icons'
 import { setQuery, useLocation } from '../router'
-import { Ago, Empty, ErrorBox, Loading, Modal, Seg, ask, errText, run, toast, useAsync, usePoll } from '../ui'
+import { Ago, Empty, ErrorBox, Loading, Modal, Seg, ask, errText, run, toast, useAsync, usePoll, SECONDARY } from '../ui'
 
 const sevTone: Record<Risk['severity'], string> = { critical: 'crit', high: 'crit', warning: 'warn', info: '' }
 
@@ -301,7 +301,7 @@ export function HealthCard(props: { server: Server }) {
   const srv = props.server
   const h = useAsync(() => get<ServerHealth>(`/api/servers/${srv.id}/health`), [srv.id])
   const [view, setView] = useState<'open' | 'all' | 'closed' | null>(null)
-  usePoll(() => void h.reload(), 30000, [srv.id])
+  usePoll(() => void h.reload(), SECONDARY, [srv.id])
   if (srv.status === 'pending' || !h.data) return null
   const d = h.data
   const open = d.risks.filter((r) => r.status === 'open')
@@ -378,7 +378,7 @@ export function HealthTab(props: { servers: Server[] }) {
   const [sev, setSev] = useState<'' | 'warning' | 'high'>('')
   const q = `/api/risks?status=${status}${sev ? `&severity=${sev}` : ''}${server ? `&server=${server}` : ''}`
   const list = useAsync(() => get<Risk[]>(q), [q])
-  usePoll(() => void list.reload(), 30000, [q])
+  usePoll(() => void list.reload(), SECONDARY, [q])
   return (
     <>
       <details class="intro muted">

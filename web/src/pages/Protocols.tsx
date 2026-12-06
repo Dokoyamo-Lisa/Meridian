@@ -4,7 +4,7 @@ import { covers as coversName, sharedName } from '../certname'
 import { t, tCount } from '../i18n.ts'
 import { Icon } from '../icons'
 import { navigate, setQuery, useLocation } from '../router'
-import { Check, Code, Empty, ErrorBox, Field, Loading, Menu, Modal, PageHead, Search, Seg, Toggle, ask, errText, run, toast, useAsync, usePoll } from '../ui'
+import { Check, Code, Empty, ErrorBox, Field, Loading, Menu, Modal, PageHead, Search, Seg, Toggle, ask, errText, run, toast, useAsync, usePoll, SECONDARY } from '../ui'
 import { AccessDialog, accessOf, accessText, setNodeUsers } from './ProtoAccess'
 import { DrawBridge } from './DrawBridge'
 import { ProtoModern } from './ProtoModern'
@@ -88,7 +88,7 @@ export function Protocols() {
   const loc = useLocation()
   const list = useAsync(() => get<Server[]>('/api/servers'))
   const users = useAsync(() => get<User[]>('/api/users'))
-  usePoll(() => void list.reload(), 15000)
+  usePoll(() => void list.reload(), SECONDARY)
   const only = Number(loc.query.get('server') || 0)
   const forUser = Number(loc.query.get('user') || 0)
   const adding = loc.query.get('add') === '1'

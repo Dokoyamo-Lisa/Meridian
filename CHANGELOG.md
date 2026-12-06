@@ -1,5 +1,35 @@
 # Changelog
 
+## 1.6.5 - 2026-12-06
+
+**A faster panel, and devices counted from the connections themselves.** Long lists load as you
+scroll, live pages follow the agents' reports, slow-changing pages ask far less often, and agents
+send what changes seldom only when it changes.
+
+- **Who is connected, exactly** (Xray): an address counts for a user while one of their connections
+  from it is open - read from the server's table of open TCP connections and the access log, which
+  names each connection's user. A device on one long connection (a stream, a call, a gRPC or XHTTP
+  tunnel) no longer drops off, and a device that left is gone at the next report; two users behind
+  one address stay apart. UDP transports and addresses behind a CDN or relay go by Xray's online list
+  as before (`agent/xray/presence.go`). Needs agents 1.6.5.
+- **Reports every 5 seconds** by default for new panels (was 10). Existing panels keep their
+  setting: Settings › Panel › Agent reports.
+- **Long lists load 20 rows, then more as you scroll**: Monitor's visited sites, names and ports, IP
+  history, events and live users; Network's connections, history and recording hosts. The API takes
+  `offset` and `limit` on `GET /api/ips`, `/api/dests`, `/api/dests/sites` (now with `total`; no
+  longer cut at 300), `/api/net/flows` and a user's `/ips` and `/dests`; without them, answers are
+  as before.
+- **Refresh paces**: live pages (overview, servers, a server, a user, live users, network) refresh as
+  often as agents report and never faster - asking sooner only fetched the same data again.
+  Health, protocols, the users list, access, plugins, ping, server charts and users' forwards
+  refresh every 5 minutes; event lists and certificates every 30 minutes. Every page still reloads
+  when opened, when its tab comes back and after your own changes.
+- **Users' own page** refreshes at the supervisor's live pace, answered from one computation per user
+  per report interval; a change the user makes shows at once.
+- **Lighter reports**: the ports in use, the port inventory and policy, certificates, ports other
+  panels take and shares go only when they change (and whole every 5 minutes), once the panel says it
+  keeps them (`ReportAck.Same`). Older agents and older panels keep sending whole reports.
+
 ## 1.6.4 - 2026-12-05
 
 **Monitor opens on the sites people visit.** What users reached, folded into websites and ranked by how

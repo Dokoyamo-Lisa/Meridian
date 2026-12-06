@@ -2,7 +2,7 @@ import { useState } from 'preact/hooks'
 import { ApiError, Plugin, PluginLogLine, PluginUpload, PluginsView, dateTime, del, get, post } from '../api'
 import { currentLang, t, tCount } from '../i18n.ts'
 import { Icon } from '../icons'
-import { Ago, Check, Empty, ErrorBox, Loading, Modal, ask, errText, run, toast, toastError, useAsync, usePoll } from '../ui'
+import { Ago, Check, Empty, ErrorBox, Loading, Modal, ask, errText, run, toast, toastError, useAsync, usePoll, SECONDARY } from '../ui'
 
 // Plugins: the operator's own additions - styles and scripts for the panel and the status page, and
 // programs that run beside the panel. They are installed, updated, turned on and off and removed
@@ -116,7 +116,7 @@ export function Plugins() {
   const [busy, setBusy] = useState('')
   const [turnOn, setTurnOn] = useState<Plugin | null>(null)
   const [log, setLog] = useState<Plugin | null>(null)
-  usePoll(() => void v.reload(), 4000)
+  usePoll(() => void v.reload(), SECONDARY)
 
   if (!v.data) return v.error ? <ErrorBox error={v.error} retry={v.reload} /> : <Loading />
   const list = v.data.plugins

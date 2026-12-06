@@ -308,7 +308,7 @@ Options:
   Both are enforced by the servers' agents (1.0 and later) with almost no cost: a speed limit is a
   kernel rate limit (nftables) on the addresses the user's devices are connected from, each way, and
   the extra devices get a routing rule in Xray and are refused at Hysteria2's sign-in - nothing
-  restarts. A new device is under the speed limit within one report interval (10 seconds by
+  restarts. A new device is under the speed limit within one report interval (5 seconds by
   default); a changed limit holds within seconds, for downloads already running too. Hysteria2 is
   different: an app that declares no bandwidth stalls completely under such a limit, so a limited
   user's Hysteria2 links declare 95% of the limit, and the server lets in only Hysteria2 apps that
@@ -319,7 +319,7 @@ Options:
 - **How many**: create `team-01` … `team-20` in one go, each with their own password.
 
 A user who uses up their quota is **out of data**: from the report that used it up (within one
-report interval, 10 seconds by default), no server lets them in - live, nothing restarts. What they
+report interval, 5 seconds by default), no server lets them in - live, nothing restarts. What they
 have open right then follows **Settings › Panel › When a user's data runs out**: *strict* (the
 default) cuts it at once on every protocol; *loose* lets it go on for at most 10 minutes or 5 GB more,
 whichever comes first, then cuts it (both numbers can be changed). Their link keeps working and its

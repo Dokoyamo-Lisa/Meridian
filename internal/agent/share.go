@@ -714,7 +714,7 @@ func (a *Agent) guestReport(ctx context.Context, g *guest) {
 		g.saveOut()
 		return
 	}
-	g.out.ack(ack)
+	g.out.ack(ack.Ack)
 	g.saveOut()
 	g.mu.Lock()
 	g.lastOK, g.lastErr = time.Now(), ""

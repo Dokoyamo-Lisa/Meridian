@@ -606,7 +606,15 @@ type Report struct {
 type ReportAck struct {
 	Ack        int64 `json:"ack"`
 	ServerTime int64 `json:"server_time"`
+	// Same: the panel keeps each server's last report, and the next one may leave out what has not
+	// changed since (Live.Same) - for as long as the panel answers with this same value (it changes
+	// when the panel starts again). Empty: an older panel, every report whole (1.6.5 and later).
+	Same string `json:"same,omitempty"`
 }
+
+// LiveSlow are the parts of a live report that change seldom (the names Live.Same uses): an agent
+// sends each when it changed, and leaves it out otherwise, when the panel takes that (ReportAck.Same).
+var LiveSlow = []string{"ports", "certs", "taken", "shares", "inventory", "policy"}
 
 type Hello struct {
 	Version      int    `json:"version"`
@@ -861,6 +869,80 @@ type Live struct {
 	Outbox *OutboxStats `json:"outbox,omitempty"`
 	// Net: the network monitor now (Caps.NetMon)
 	Net *NetLive `json:"net,omitempty"`
+	// Same: the parts (LiveSlow) left out because they are what the last report delivered to this
+	// panel said (ReportAck.Same; 1.6.5 and later)
+	Same []string `json:"same,omitempty"`
+}
+
+// KeepSame fills in the parts of l that it names in Same from the last report, and says whether it
+// could (prev nil: nothing kept - the agent is to send everything next time).
+func (l *Live) KeepSame(prev *Live) bool {
+	if len(l.Same) > 0 && prev == nil {
+		l.Same = nil
+		return false
+	}
+	for _, f := range l.Same {
+		switch f {
+		case "ports":
+			l.Ports = prev.Ports
+		case "certs":
+			l.Certs = prev.Certs
+		case "taken":
+			l.Taken = prev.Taken
+		case "shares":
+			l.Shares = prev.Shares
+		case "inventory":
+			l.Inventory = prev.Inventory
+		case "policy":
+			l.Policy = prev.Policy
+		}
+	}
+	l.Same = nil
+	return true
+}
+
+// LeaveSame takes out of l the slow parts whose encoding is what sent says the panel has (part ->
+// digest), names them in Same, and returns the digests of what it sends now.
+func (l *Live) LeaveSame(sent map[string]string, digest func(any) string) map[string]string {
+	now := map[string]string{}
+	for _, f := range LiveSlow {
+		var v any
+		switch f {
+		case "ports":
+			v = l.Ports
+		case "certs":
+			v = l.Certs
+		case "taken":
+			v = l.Taken
+		case "shares":
+			v = l.Shares
+		case "inventory":
+			v = l.Inventory
+		case "policy":
+			v = l.Policy
+		}
+		d := digest(v)
+		now[f] = d
+		if sent == nil || sent[f] != d {
+			continue
+		}
+		switch f {
+		case "ports":
+			l.Ports = nil
+		case "certs":
+			l.Certs = nil
+		case "taken":
+			l.Taken = nil
+		case "shares":
+			l.Shares = nil
+		case "inventory":
+			l.Inventory = nil
+		case "policy":
+			l.Policy = nil
+		}
+		l.Same = append(l.Same, f)
+	}
+	return now
 }
 
 // ProcUsage is one program's share of the host: processor (percent of one core, averaged since the

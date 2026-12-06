@@ -236,10 +236,7 @@ func (p *Panel) apiNetFlows(w http.ResponseWriter, r *http.Request, a *Account) 
 		return err
 	}
 	q := r.URL.Query()
-	limit, _ := strconv.Atoi(q.Get("limit"))
-	if limit <= 0 || limit > 5000 {
-		limit = 500
-	}
+	offset, limit := pageParams(r, 500, 5000)
 	ids := make([]int64, len(servers))
 	for i, s := range servers {
 		ids[i] = s.ID
@@ -280,9 +277,7 @@ func (p *Panel) apiNetFlows(w http.ResponseWriter, r *http.Request, a *Account) 
 	}
 	out.Total = len(out.Rows)
 	sortFlows(out.Rows, q.Get("sort"))
-	if len(out.Rows) > limit {
-		out.Rows = out.Rows[:limit]
-	}
+	out.Rows = pageOf(out.Rows, offset, limit)
 	writeJSON(w, http.StatusOK, out)
 	return nil
 }

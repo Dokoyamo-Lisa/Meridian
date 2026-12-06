@@ -32,8 +32,9 @@ type connKey struct {
 }
 
 type connRec struct {
-	sub int64
-	at  int64 // when it was accepted
+	sub  int64
+	node int64
+	at   int64 // when it was accepted
 }
 
 // maxConns bounds what is remembered: past it, the oldest half goes (the open ones come back with
@@ -44,6 +45,7 @@ type cutter struct {
 	conns  map[connKey]connRec
 	served map[string]map[int64]bool                 // inbound tag -> the users it serves now
 	ports  map[string]int                            // inbound tag -> its TCP port
+	direct map[string]map[netip.Addr]int64           // inbound tag -> addresses seen with an open connection to its port, when (presence.go)
 	noLog  map[string]bool                           // inbounds whose log lines carry no user (SOCKS5, HTTP)
 	addrs  map[string]map[int64]map[netip.Addr]int64 // ... their users' addresses -> last seen online
 	grace  map[int64]int64                           // user -> until when their open connections may stay
@@ -55,12 +57,12 @@ type cutter struct {
 
 func newCutter() *cutter {
 	return &cutter{conns: map[connKey]connRec{}, served: map[string]map[int64]bool{}, ports: map[string]int{},
-		noLog: map[string]bool{}, addrs: map[string]map[int64]map[netip.Addr]int64{}, grace: map[int64]int64{},
+		direct: map[string]map[netip.Addr]int64{}, noLog: map[string]bool{}, addrs: map[string]map[int64]map[netip.Addr]int64{}, grace: map[int64]int64{},
 		kill: conns.Kill, open: conns.Open}
 }
 
 // seen notes a connection the access log recorded as accepted for a user.
-func (c *cutter) seen(ent AccessEntry, sub int64) {
+func (c *cutter) seen(ent AccessEntry, sub, node int64) {
 	if !ent.OK || ent.SrcUDP || ent.SrcPort == 0 || ent.Inbound == "" {
 		return
 	}
@@ -71,7 +73,7 @@ func (c *cutter) seen(ent AccessEntry, sub int64) {
 	if len(c.conns) >= maxConns {
 		c.forgetOldest()
 	}
-	c.conns[connKey{ent.Inbound, netip.AddrPortFrom(a, uint16(ent.SrcPort))}] = connRec{sub: sub, at: ent.TS}
+	c.conns[connKey{ent.Inbound, netip.AddrPortFrom(a, uint16(ent.SrcPort))}] = connRec{sub: sub, node: node, at: ent.TS}
 }
 
 // forgetOldest drops the older half of the records.
@@ -290,7 +292,7 @@ func (e *Engine) readLog(connLog, destLog bool) {
 		if !ok {
 			return
 		}
-		e.cuts.seen(ent, sub)
+		e.cuts.seen(ent, sub, node)
 		if connLog || destLog {
 			e.agg.add(ent, sub, node, connLog, destLog)
 		}

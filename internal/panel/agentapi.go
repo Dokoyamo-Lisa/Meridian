@@ -205,7 +205,7 @@ func (p *Panel) handleAgentReport(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "ingest failed", http.StatusInternalServerError)
 		return
 	}
-	writeSealed(w, keys, seal.ReplyContext(r.URL.RequestURI(), r.Header.Get(seal.HeaderNonce)), proto.ReportAck{Ack: ack, ServerTime: now()})
+	writeSealed(w, keys, seal.ReplyContext(r.URL.RequestURI(), r.Header.Get(seal.HeaderNonce)), proto.ReportAck{Ack: ack, ServerTime: now(), Same: p.sameToken(srv.ID)})
 }
 
 // ---------------------------------------------------------------- install script and binaries
@@ -404,4 +404,14 @@ func fetchOnce(path, url, want string) error {
 		return fmt.Errorf("%s does not match its published checksum", url)
 	}
 	return os.Rename(tmp, path)
+}
+
+// sameToken is what the answer to a report says about leaving out unchanged parts next time
+// (ReportAck.Same): this run of the panel's, or nothing when the report named parts it had no copy of -
+// the agent then sends everything once.
+func (p *Panel) sameToken(server int64) string {
+	if _, missed := p.sameMiss.LoadAndDelete(server); missed {
+		return ""
+	}
+	return p.hub.boot
 }

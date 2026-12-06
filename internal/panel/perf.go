@@ -189,3 +189,88 @@ func (p *Panel) checkLimitsSoon(ctx context.Context, acct int64) {
 		p.checkIPLimits(bg, acct)
 	})
 }
+
+// ---------------------------------------------------------------- users' own page
+
+// A user's page refreshes at the report pace, like the supervisor's live pages, but what it shows
+// (their devices, servers, usage) changes only with a report: each user's answer is kept for most of
+// a report interval, and every refresh in between is that answer again. A change the user makes
+// themself (any other request of theirs) drops it at once.
+
+type portalEntry struct {
+	at    time.Time
+	ctype string
+	body  []byte
+}
+
+type portalCache struct {
+	mu sync.Mutex
+	m  map[string]portalEntry
+}
+
+// portalFor is how long a user's answer is kept: most of a report interval, at least half a second,
+// never past sharedMax when that is 0 (tests that change data between requests).
+func (p *Panel) portalFor() time.Duration {
+	if sharedMax <= 0 {
+		return 0
+	}
+	iv := time.Duration(p.settings().ReportInterval * float64(time.Second))
+	return max(iv*4/5, 500*time.Millisecond)
+}
+
+// portalShared wraps a GET handler of the users' page whose answer depends only on the user and the
+// address the page was reached at (links are built from it).
+func (p *Panel) portalShared(h portalFunc) portalFunc {
+	return func(w http.ResponseWriter, r *http.Request, s *Sub) error {
+		ttl := p.portalFor()
+		if ttl <= 0 {
+			return h(w, r, s)
+		}
+		key := fmt.Sprintf("%d|%s|%s|%t", s.ID, r.URL.Path, r.Host, p.isHTTPS(r))
+		c := &p.portalC
+		c.mu.Lock()
+		e, ok := c.m[key]
+		c.mu.Unlock()
+		if ok && time.Since(e.at) < ttl {
+			w.Header().Set("Content-Type", e.ctype)
+			w.Header().Set("Cache-Control", "no-store")
+			_, _ = w.Write(e.body)
+			return nil
+		}
+		rec := &recorder{header: http.Header{}, status: http.StatusOK}
+		if err := h(rec, r, s); err != nil {
+			return err
+		}
+		if rec.status == http.StatusOK {
+			c.mu.Lock()
+			if c.m == nil {
+				c.m = map[string]portalEntry{}
+			}
+			for k, old := range c.m { // forget the answers of users who left
+				if time.Since(old.at) > time.Minute+ttl {
+					delete(c.m, k)
+				}
+			}
+			c.m[key] = portalEntry{at: time.Now(), ctype: rec.header.Get("Content-Type"), body: bytes.Clone(rec.buf.Bytes())}
+			c.mu.Unlock()
+		}
+		for k, v := range rec.header {
+			w.Header()[k] = v
+		}
+		w.WriteHeader(rec.status)
+		_, _ = w.Write(rec.buf.Bytes())
+		return nil
+	}
+}
+
+// forget drops a user's kept answers (they changed something).
+func (c *portalCache) forget(sub int64) {
+	prefix := fmt.Sprintf("%d|", sub)
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	for k := range c.m {
+		if len(k) >= len(prefix) && k[:len(prefix)] == prefix {
+			delete(c.m, k)
+		}
+	}
+}

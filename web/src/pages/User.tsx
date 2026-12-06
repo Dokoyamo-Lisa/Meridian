@@ -8,7 +8,7 @@ import { BlockIPModal, EventList, IPTable, Where } from './Monitor'
 import { SitesView } from './Sites'
 import { NewUsers, UserForm, UserStatus } from './Users'
 import { ApplyPlan, countName } from './Plans'
-import { userURL } from '../session'
+import { useLivePace, userURL } from '../session'
 import { UserForwards } from './UserForwards'
 
 interface ProtocolUsage {
@@ -109,7 +109,7 @@ export function UserPage(props: { id: number }) {
   const [editing, setEditing] = useState(false)
   const [applying, setApplying] = useState(false)
   const [shown, setShown] = useState<User | null>(null)
-  usePoll(() => void res.reload(), 10000, [props.id])
+  usePoll(() => void res.reload(), useLivePace(10000), [props.id])
 
   if (!res.data) return res.error ? <><Crumb href="/users" label={t('Users')} /><ErrorBox error={res.error} retry={res.reload} /></> : <Loading />
   const sub = res.data.user

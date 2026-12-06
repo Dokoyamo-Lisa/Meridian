@@ -4,7 +4,7 @@ import { DestRow, PanelEvent, IPRow, Server, SpeedView, User, bits, dateTime, de
 import { intlLocale, t, tCount } from '../i18n.ts'
 import { Icon } from '../icons'
 import { navigate, setQuery, useLocation } from '../router'
-import { Ago, Empty, ErrorBox, Field, Loading, Modal, PageHead, Search, Seg, Tabs, ask, errText, run, toast, useAsync, usePoll } from '../ui'
+import { Ago, Empty, ErrorBox, Field, Loading, Modal, More, PAGE, PageHead, Search, Seg, Tabs, ask, errText, run, toast, useAsync, usePaged, usePoll, useShown, EVENTS } from '../ui'
 import { useLivePace } from '../session'
 import { HealthTab } from './Health'
 import { PingTab } from './Ping'
@@ -222,6 +222,7 @@ function LiveTab(props: { servers: Server[] }) {
   const now = useAsync(() => get<LiveNow>('/api/overview'))
   const [q, setQ] = useState('')
   const [block, setBlock] = useState<LiveRow | null>(null)
+  const [shown, showMore] = useShown([q])
   const [view, setViewState] = useState<'sessions' | 'list'>(() => (localStorage.getItem(VIEW_KEY) === 'list' ? 'list' : 'sessions'))
   const setView = (v: 'sessions' | 'list') => {
     setViewState(v)
@@ -335,7 +336,7 @@ function LiveTab(props: { servers: Server[] }) {
               </tr>
             </thead>
             <tbody>
-              {order.map((id) => {
+              {order.slice(0, shown).map((id) => {
                 const list = groups.get(id)!
                 const r0 = list[0]
                 const u = userSpeed.get(id)
@@ -426,6 +427,7 @@ function LiveTab(props: { servers: Server[] }) {
               })}
             </tbody>
           </table>
+          <More onMore={showMore} done={shown >= order.length} at={shown} />
         </div>
       )}
       {block && <BlockIPModal ip={block.ip} onClose={() => setBlock(null)} onSaved={live.reload} />}
@@ -505,7 +507,10 @@ function IPsTab(props: { subName: Map<number, User>; srvName: Map<number, string
     const timer = window.setTimeout(() => setDebounced(q.trim()), 300)
     return () => window.clearTimeout(timer)
   }, [q])
-  const ips = useAsync(() => get<IPRow[]>(`/api/ips?days=${days}&q=${encodeURIComponent(debounced)}${server ? `&server=${server}` : ''}`), [days, debounced, server])
+  const ips = usePaged(
+    (offset, limit) => get<IPRow[]>(`/api/ips?days=${days}&q=${encodeURIComponent(debounced)}${server ? `&server=${server}` : ''}&offset=${offset}&limit=${limit}`),
+    [days, debounced, server],
+  )
   return (
     <>
       <div class="row wrap" style="margin-bottom:12px">
@@ -521,15 +526,15 @@ function IPsTab(props: { subName: Map<number, User>; srvName: Map<number, string
         <span class="grow" />
         <Search value={q} onInput={setQ} placeholder={t('IP, network, city, country code')} />
       </div>
-      {ips.error && <ErrorBox error={ips.error} retry={ips.reload} />}
-      {!ips.data ? (
-        <Loading />
-      ) : ips.data.length === 0 ? (
+      {ips.error && <ErrorBox error={ips.error} retry={ips.rows ? ips.more : ips.reload} />}
+      {!ips.rows ? (
+        !ips.error && <Loading />
+      ) : ips.rows.length === 0 ? (
         <Empty title={t('No connections in this period')} />
       ) : (
         <>
-          <IPTable rows={ips.data} subName={props.subName} srvName={props.srvName} onBlock={setBlock} showSubs />
-          {ips.data.length >= 1000 && <p class="muted">{t('Showing the 1,000 most recent IPs - narrow the search to see others.')}</p>}
+          <IPTable rows={ips.rows} subName={props.subName} srvName={props.srvName} onBlock={setBlock} showSubs />
+          <More onMore={ips.more} done={ips.done} loading={ips.loading} at={ips.rows.length} />
         </>
       )}
       {block && <BlockIPModal ip={block} onClose={() => setBlock(null)} />}
@@ -592,25 +597,21 @@ function EventsTab(props: { servers: Server[] }) {
   const loc = useLocation()
   const [level, setLevel] = useState<'all' | 'warn'>('all')
   const server = Number(loc.query.get('server') || 0)
-  const [extra, setExtra] = useState<PanelEvent[]>([])
-  const [more, setMore] = useState(true)
-  const base = `/api/events?limit=100${level === 'warn' ? '&level=warn' : ''}${server ? `&server=${server}` : ''}`
-  const ev = useAsync(() => get<PanelEvent[]>(base), [base])
-  useEffect(() => {
-    setExtra([])
-    setMore(true)
-  }, [base])
-  usePoll(() => void ev.reload(), 15000, [base])
-  const all = [...(ev.data || []), ...extra.filter((x) => !(ev.data || []).some((y) => y.id === x.id))]
-  const loadMore = async () => {
-    const last = all[all.length - 1]
-    if (!last) return
-    await run(async () => {
-      const r = await get<PanelEvent[]>(`${base}&before=${last.id}`)
-      setExtra([...extra, ...r])
-      if (r.length < 100) setMore(false)
-    })
-  }
+  const base = `/api/events?${level === 'warn' ? 'level=warn&' : ''}${server ? `server=${server}&` : ''}`
+  const ev = usePaged<PanelEvent>((_, limit, last) => get<PanelEvent[]>(`${base}limit=${limit}${last ? `&before=${last.id}` : ''}`), [base])
+  // new events go on top; the pages already loaded stay
+  usePoll(
+    () =>
+      void get<PanelEvent[]>(`${base}limit=${PAGE}`).then((fresh) => {
+        const have = ev.rows || []
+        const top = have[0]?.id || 0
+        const add = fresh.filter((x) => x.id > top)
+        if (add.length) ev.set([...add, ...have])
+      }, () => {}),
+    EVENTS,
+    [base],
+  )
+  const all = ev.rows || []
   return (
     <>
       <div class="row wrap" style="margin-bottom:12px">
@@ -631,20 +632,15 @@ function EventsTab(props: { servers: Server[] }) {
           </select>
         )}
       </div>
-      {!ev.data ? (
-        <Loading />
+      {ev.error && <ErrorBox error={ev.error} retry={ev.rows ? ev.more : ev.reload} />}
+      {!ev.rows ? (
+        !ev.error && <Loading />
       ) : all.length === 0 ? (
         <Empty title={t('No events')} />
       ) : (
         <>
           <EventList events={all} />
-          {more && all.length >= 100 && (
-            <div style="text-align:center;margin-top:14px">
-              <button class="btn" onClick={loadMore}>
-                {t('Load older')}
-              </button>
-            </div>
-          )}
+          <More onMore={ev.more} done={ev.done} loading={ev.loading} at={all.length} />
         </>
       )}
     </>

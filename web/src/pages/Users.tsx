@@ -4,7 +4,7 @@ import { t, tCount } from '../i18n.ts'
 import { Icon } from '../icons'
 import { useLivePace, userURL } from '../session'
 import { navigate, setQuery, useLocation } from '../router'
-import { Ago, Code, CopyButton, Empty, ErrorBox, Field, Loading, Meter, Modal, PageHead, Search, Seg, Tabs, Toggle, errText, toast, useAsync, usePoll } from '../ui'
+import { Ago, Code, CopyButton, Empty, ErrorBox, Field, Loading, Meter, Modal, PageHead, Search, Seg, Tabs, Toggle, errText, toast, useAsync, usePoll, SECONDARY } from '../ui'
 import { Limits, LimitFields, Plans, limitsBody, limitsOf, limitsSummary } from './Plans'
 import { ScopePicker, ScopeState, scopeBody, scopeState } from './ScopePicker'
 import { SiteBlockFields, SiteBlockState, siteBlockBody, siteBlockState } from './SiteBlock'
@@ -90,7 +90,7 @@ function UserList() {
   const [filter, setFilter] = useState<Filter>('all')
   const [newUsers, setNewUsers] = useState<User[] | null>(null)
   const speed = useAsync(() => get<SpeedView>('/api/live/speed'))
-  usePoll(() => void list.reload(), 10000)
+  usePoll(() => void list.reload(), SECONDARY) // the list; speeds below stay live
   usePoll(() => void speed.reload(), useLivePace(5000))
   const speedOf = new Map((speed.data?.users || []).map((u) => [u.user_id, u]))
   const all = list.data || []

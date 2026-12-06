@@ -122,6 +122,7 @@ type opDoc struct {
 var (
 	qDays   = paramDoc{Name: "days", Type: "integer", Desc: "How many days back"}
 	qQuery  = paramDoc{Name: "q", Type: "string", Desc: "Search text"}
+	qOffset = paramDoc{Name: "offset", Type: "integer", Desc: "Rows to skip (paging; default 0)"}
 	qServer = paramDoc{Name: "server", Type: "integer", Desc: "Only this server"}
 	qSub    = paramDoc{Name: "user", Type: "integer", Desc: "Only this user"}
 )
@@ -168,17 +169,19 @@ var apiOps = []opDoc{
 		Desc: "What the agents measured over their last report. A user going through a proxy pass is counted once, where they connect; the servers' network rates and the bandwidth counters are not part of it.",
 		Resp: speedView{}},
 	{Method: "GET", Path: "/api/ips", Tag: "Monitoring", Summary: "IP history",
-		Desc:  "Client IPs that connected, aggregated per IP, most recent first (at most 1000). q matches an IP prefix, organisation, city or country code.",
-		Query: []paramDoc{qDays, qQuery, qServer}, Resp: []ipRow{}},
+		Desc:  "Client IPs that connected, aggregated per IP, most recent first (at most 1000 a page). q matches an IP prefix, organisation, city or country code.",
+		Query: []paramDoc{qDays, qQuery, qServer, qOffset, {Name: "limit", Type: "integer", Desc: "1-1000, default 1000"}}, Resp: []ipRow{}},
 	{Method: "GET", Path: "/api/dests", Tag: "Monitoring", Summary: "Destinations",
-		Desc:  "Where traffic went, by visits (connections), most first (at most 500). Every protocol counts visits; bytes are measured for WireGuard only (0 elsewhere).",
-		Query: []paramDoc{qDays, qQuery, qServer, qSub, {Name: "site", Type: "string", Desc: "Only the names of this site (as /api/dests/sites lists it)"}}, Resp: []destRow{}},
+		Desc: "Where traffic went, by visits (connections), most first (at most 500 a page). Every protocol counts visits; bytes are measured for WireGuard only (0 elsewhere).",
+		Query: []paramDoc{qDays, qQuery, qServer, qSub, {Name: "site", Type: "string", Desc: "Only the names of this site (as /api/dests/sites lists it)"},
+			qOffset, {Name: "limit", Type: "integer", Desc: "1-500, default 500"}}, Resp: []destRow{}},
 	{Method: "GET", Path: "/api/dests/sites", Tag: "Monitoring", Summary: "Often visited sites",
-		Desc: "The websites users reached, each with every name it loads from folded in (www.youtube.com, i.ytimg.com and googlevideo.com are youtube.com), most often first: on the most days, then at the most hours of those days, then by connections - one page load opens many connections at once, a site visited every day lights up many hours. At most 300. Background names (connectivity checks, clocks, certificate checks, encrypted DNS, push channels) and plain addresses are left out unless asked for.",
+		Desc: "The websites users reached, each with every name it loads from folded in (www.youtube.com, i.ytimg.com and googlevideo.com are youtube.com), most often first: on the most days, then at the most hours of those days, then by connections - one page load opens many connections at once, a site visited every day lights up many hours. At most 300 a page; total says how many match. Background names (connectivity checks, clocks, certificate checks, encrypted DNS, push channels) and plain addresses are left out unless asked for.",
 		Query: []paramDoc{qDays, qQuery, qServer, qSub,
 			{Name: "sort", Type: "string", Desc: "freq (default) | conns | users | last"},
 			{Name: "hide_ip", Type: "integer", Desc: "0 to list addresses without a name too (default 1)"},
-			{Name: "hide_noise", Type: "integer", Desc: "0 to list background names too (default 1)"}},
+			{Name: "hide_noise", Type: "integer", Desc: "0 to list background names too (default 1)"},
+			qOffset, {Name: "limit", Type: "integer", Desc: "1-300, default 300"}},
 		Resp: siteList{}},
 	// the network monitor (netmon.go)
 	{Method: "GET", Path: "/api/net/overview", Tag: "Network monitor", Summary: "What crosses the servers' networks now",
@@ -194,7 +197,7 @@ var apiOps = []opDoc{
 			{Name: "active", Type: "string", Desc: "1 = only those carrying something now", Enum: []string{"1"}},
 			{Name: "flag", Type: "string", Enum: []string{"blocklist", "favorite", "suspicious"}},
 			{Name: "sort", Type: "string", Enum: []string{"rate", "bytes", "packets", "first", "last"}},
-			{Name: "limit", Type: "integer", Desc: "1-5000, default 500"}},
+			qOffset, {Name: "limit", Type: "integer", Desc: "1-5000, default 500"}},
 		Resp: netFlowList{}},
 	{Method: "GET", Path: "/api/net/history", Tag: "Network monitor", Summary: "Traffic history by host, service, program, protocol, country or network",
 		Query: []paramDoc{qServer, qDays, qQuery, {Name: "by", Type: "string", Enum: []string{"domains", "hosts", "countries", "asns", "services", "programs", "protos"}}},
@@ -383,8 +386,8 @@ var apiOps = []opDoc{
 		Desc: "Only the given fields change. With update_users, the users on this plan take its new quota, counting, reset, limits and access too (their start and end dates stay); otherwise nobody changes.",
 		Body: planInput{}, Resp: Plan{}},
 	{Method: "DELETE", Path: "/api/plans/{id}", Tag: "Users", Summary: "Remove a preset plan", Desc: "Its users keep what it gave them.", Resp: okResult{}},
-	{Method: "GET", Path: "/api/users/{id}/ips", Tag: "Users", Summary: "IPs that used this user's link", Query: []paramDoc{qDays}, Resp: []ipRow{}},
-	{Method: "GET", Path: "/api/users/{id}/dests", Tag: "Users", Summary: "Where this user's traffic went", Query: []paramDoc{qDays, qQuery}, Resp: []destRow{}},
+	{Method: "GET", Path: "/api/users/{id}/ips", Tag: "Users", Summary: "IPs that used this user's link", Query: []paramDoc{qDays, qOffset, {Name: "limit", Type: "integer", Desc: "1-1000, default 1000"}}, Resp: []ipRow{}},
+	{Method: "GET", Path: "/api/users/{id}/dests", Tag: "Users", Summary: "Where this user's traffic went", Query: []paramDoc{qDays, qQuery, qOffset, {Name: "limit", Type: "integer", Desc: "1-500, default 500"}}, Resp: []destRow{}},
 	{Method: "GET", Path: "/api/users/{id}/traffic", Tag: "Users", Summary: "Daily traffic", Query: []paramDoc{qDays}, Resp: subTraffic{}},
 	{Method: "GET", Path: "/api/users/{id}/preview", Tag: "Users", Summary: "Exactly what an app receives",
 		Query: []paramDoc{{Name: "client", Type: "string", Desc: "App format", Enum: subgen.Formats}}, Resp: subPreview{}},

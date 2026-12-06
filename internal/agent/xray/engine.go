@@ -1412,7 +1412,12 @@ func (e *Engine) Collect(ctx context.Context, connLog, destLog bool) Collected {
 	}
 
 	now := time.Now().Unix()
-	seen := map[string]bool{}
+	// the access log first: the users of the connections opened since the last report
+	e.logConn, e.logDest = connLog, destLog
+	e.readLog(connLog, destLog)
+	// who is connected from where: Xray's online list, checked against the connections open now
+	// (presence.go)
+	var listed []listedIP
 	if names, err := e.api.OnlineUsers(ctx); err == nil {
 		for _, name := range names {
 			sub, node, ok := e.identity(name)
@@ -1420,36 +1425,56 @@ func (e *Engine) Collect(ctx context.Context, connLog, destLog bool) Collected {
 				continue
 			}
 			ips, err := e.api.OnlineIPs(ctx, name)
-			if err != nil || len(ips) == 0 {
+			if err != nil {
 				continue
 			}
-			u := proto.OnlineUser{Sub: sub, Node: node}
 			for ip, last := range ips {
-				e.cuts.online(proto.InboundTag(node), sub, ip, now) // SOCKS5, HTTP: who to cut (cuts.go)
-				key := name + "|" + ip
-				seen[key] = true
-				first, ok := e.since[key]
-				if !ok {
-					first = now
-					e.since[key] = now
-				}
-				u.IPs = append(u.IPs, proto.OnlineIP{IP: ip, Since: first, Last: last})
-				if connLog {
-					out.IPs = append(out.IPs, proto.IPSeen{Sub: sub, Node: node, IP: ip, First: first, Last: max(last, now)})
-				}
+				listed = append(listed, listedIP{sub: sub, node: node, ip: ip, last: last})
 			}
-			sort.Slice(u.IPs, func(i, j int) bool { return u.IPs[i].Since < u.IPs[j].Since })
-			out.Online = append(out.Online, u)
 		}
 	}
+	ports := map[int]bool{}
+	for _, p := range e.cuts.ports {
+		ports[p] = true
+	}
+	open, err := e.cuts.open(ports)
+	devs := e.cuts.devices(listed, open, err == nil, now)
+	byUser := map[[2]int64]*proto.OnlineUser{}
+	seen := map[string]bool{}
+	for k, last := range devs {
+		e.cuts.online(proto.InboundTag(k.node), k.sub, k.ip, now) // SOCKS5, HTTP: who to cut (cuts.go)
+		key := fmt.Sprintf("%d.%d|%s", k.sub, k.node, k.ip)
+		seen[key] = true
+		first, ok := e.since[key]
+		if !ok {
+			first = now
+			e.since[key] = now
+		}
+		u := byUser[[2]int64{k.sub, k.node}]
+		if u == nil {
+			u = &proto.OnlineUser{Sub: k.sub, Node: k.node}
+			byUser[[2]int64{k.sub, k.node}] = u
+		}
+		u.IPs = append(u.IPs, proto.OnlineIP{IP: k.ip, Since: first, Last: last})
+		if connLog {
+			out.IPs = append(out.IPs, proto.IPSeen{Sub: k.sub, Node: k.node, IP: k.ip, First: first, Last: max(last, now)})
+		}
+	}
+	for _, u := range byUser {
+		sort.Slice(u.IPs, func(i, j int) bool { return u.IPs[i].Since < u.IPs[j].Since })
+		out.Online = append(out.Online, *u)
+	}
+	sort.Slice(out.Online, func(i, j int) bool {
+		if out.Online[i].Sub != out.Online[j].Sub {
+			return out.Online[i].Sub < out.Online[j].Sub
+		}
+		return out.Online[i].Node < out.Online[j].Node
+	})
 	for k := range e.since {
 		if !seen[k] {
 			delete(e.since, k)
 		}
 	}
-
-	e.logConn, e.logDest = connLog, destLog
-	e.readLog(connLog, destLog)
 	e.cut(now) // users taken off whose grace ended (cuts.go)
 	{
 		for _, v := range e.agg.IPs {

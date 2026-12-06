@@ -3,7 +3,7 @@ import { Cert, CertUse, date, del, get, patch, post } from '../api'
 import { t } from '../i18n.ts'
 import { Icon } from '../icons'
 import { useSession } from '../session'
-import { Code, Empty, ErrorBox, Field, Loading, Modal, ask, errText, run, toast, useAsync, usePoll } from '../ui'
+import { Code, Empty, ErrorBox, Field, Loading, Modal, ask, errText, run, toast, useAsync, usePoll, EVENTS } from '../ui'
 
 // Shared certificates: one certificate (a wildcard, or one your own ACME client renews) kept here and
 // used by protocols on any server. Replacing it once updates every server; each server reports what
@@ -36,7 +36,7 @@ export function Certificates() {
   const list = useAsync(() => get<Cert[]>('/api/certs'))
   const base = useSession().meta?.public_url || location.origin
   const [editing, setEditing] = useState<Cert | 'new' | null>(null)
-  usePoll(() => void list.reload(), 15000)
+  usePoll(() => void list.reload(), EVENTS)
 
   if (!list.data) return list.error ? <ErrorBox error={list.error} retry={list.reload} /> : <Loading />
   const certs = list.data

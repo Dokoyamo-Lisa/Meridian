@@ -29,7 +29,7 @@ func TestCuts(t *testing.T) {
 	}
 	c.follow(next, identity)
 	seen := func(in string, sub int64, ip string, port int, udp bool) {
-		c.seen(AccessEntry{OK: true, Inbound: in, SrcIP: ip, SrcPort: port, SrcUDP: udp, TS: 100}, sub)
+		c.seen(AccessEntry{OK: true, Inbound: in, SrcIP: ip, SrcPort: port, SrcUDP: udp, TS: 100}, sub, 0)
 	}
 	seen("n5", 1, "198.51.100.7", 40001, false) // user 1 and user 2 behind one address
 	seen("n5", 2, "198.51.100.7", 40002, false)

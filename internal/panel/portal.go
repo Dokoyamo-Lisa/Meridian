@@ -43,8 +43,14 @@ func (p *Panel) portal(h portalFunc) http.HandlerFunc {
 		}
 		// a user's change goes in the change log too (audit.go)
 		p.audited(w, r, changeActor{account: s.AccountID, channel: "user", name: s.Name, sub: s.ID}, func(w http.ResponseWriter, r *http.Request) {
+			if !readOnlyMethod(r.Method) {
+				p.portalC.forget(s.ID) // their page shows the change at once (perf.go)
+			}
 			if err := h(w, r, s); err != nil {
 				writeErr(w, err)
+			}
+			if !readOnlyMethod(r.Method) {
+				p.portalC.forget(s.ID) // and what was asked for while it was made
 			}
 		})
 	}

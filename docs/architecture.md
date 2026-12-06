@@ -146,7 +146,7 @@ rule that would refuse the person saving it.
 
 ## Reports and exact accounting
 
-Every few seconds (Settings › Panel › Agent reports: 10 s by default, 5 s to 2 min, or the live view at
+Every few seconds (Settings › Panel › Agent reports: 5 s by default, 5 s to 2 min, or the live view at
 0.5, 1, 2 or 3 s) the agent sends a report: live data (system load, who is online, speed, core status)
 plus a **batch** of accumulated counters - traffic per user, server and protocol, connecting IPs,
 destinations, forward bytes, refused packets. With the live view the batch goes at most every 5
@@ -159,6 +159,12 @@ older ones keep 10 s for anything under 5); at 5 s and slower an agent's state i
 address) are measured over the last reports covering at least 5 seconds, so they change with every
 report but a pause of a second or two in a download does not read as idle.
 
+What changes seldom in the live data - the ports in use, the port inventory and policy, certificates,
+ports other panels take, shares (`proto.LiveSlow`) - goes only when it changed, once the panel's answer
+says it keeps each server's last report (`ReportAck.Same`, a value new with every start of the panel),
+and whole every 5 minutes anyway (`agent/livesame.go`, `Live.KeepSame`). The users' own page is answered
+from one computation per user per report interval (`portalShared`, perf.go).
+
 Batches carry the agent's instance id and a sequence number. The panel applies a batch only if its
 sequence is newer than the last one it applied for that server, and acknowledges it; the agent keeps
 unacknowledged batches in an on-disk outbox and resends them. A lost answer, a panel restart or an
@@ -168,7 +174,7 @@ Where the numbers come from:
 
 | | Traffic | Online IPs | Destinations |
 | --- | --- | --- | --- |
-| Xray | stats API per user (`s<user>.n<node>`), read and reset | access log + online IP lists | access log (connections) |
+| Xray | stats API per user (`s<user>.n<node>`), read and reset | the access log's users of the TCP connections open now (sock_diag); Xray's online IP lists where that cannot tell (UDP, CDN) - `xray/presence.go` | access log (connections) |
 | Hysteria2 | traffic-stats API, read and cleared | auth requests + `/online` | debug log (connections) |
 | WireGuard | peer counters | peer endpoints | conntrack flows marked per interface (exact bytes) + a logging DNS resolver for names |
 | Forwards | nftables counters per rule | - | - |

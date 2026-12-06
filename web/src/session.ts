@@ -36,12 +36,13 @@ export function session(): Session {
   return state
 }
 
-// livePace is how often a page showing live data refreshes: as often as the agents report, when they
-// report faster than the page's own pace (the panel's live view, Settings › Panel), never under half a
-// second.
+// livePace is how often a page showing live data refreshes: as often as the agents report (Settings ›
+// Panel; 5 s by default) - asking more often would fetch the same data again - never under half a
+// second, and at least every 30 s (or the page's own pace, if that is longer) when reports are slow.
+// Without the setting, the page's own pace.
 export function livePace(meta: Meta | null, ms: number): number {
   const r = meta?.report_interval
-  return r && r > 0 ? Math.max(500, Math.min(ms, Math.round(r * 1000))) : ms
+  return r && r > 0 ? Math.max(500, Math.min(Math.max(ms, 30000), Math.round(r * 1000))) : ms
 }
 
 // useLivePace is livePace for a page, following the setting when it changes.

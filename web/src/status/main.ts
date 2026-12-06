@@ -3504,9 +3504,13 @@ async function init() {
   setInterval(() => {
     if (S.pub && !document.hidden) void loadStatus()
   }, 30000)
-  setInterval(() => {
-    if (S.me && !document.hidden) void loadMe()
-  }, 15000)
+  // the user's own page: at the same pace as the supervisor's live pages (the agents' reports); the
+  // panel answers from what the last report brought (perf.go), so this costs it little
+  const meTick = async () => {
+    if (S.me && !document.hidden) await loadMe()
+    window.setTimeout(() => void meTick(), livePace)
+  }
+  window.setTimeout(() => void meTick(), livePace)
   setInterval(() => {
     if (!document.hidden && S.liveOk && Date.now() - S.liveOk > 25000) setLive(false)
     if (S.pub && !document.hidden) updateStatus()

@@ -2,7 +2,7 @@ import { Alert, DayTraffic, PanelEvent, bits, bytes, get } from '../api'
 import { t, tCount } from '../i18n.ts'
 import { Icon } from '../icons'
 import { navigate } from '../router'
-import { AreaChart, BarChart, Empty, ErrorBox, Loading, PageHead, useAsync, usePoll } from '../ui'
+import { AreaChart, BarChart, Empty, ErrorBox, Loading, PageHead, useAsync, usePoll, EVENTS } from '../ui'
 import { useLang, useLivePace } from '../session'
 import { EventList } from './Monitor'
 import { topServers } from '../topservers'
@@ -55,10 +55,8 @@ export function Overview() {
   useLang()
   const o = useAsync(() => get<OverviewData>('/api/overview'))
   const ev = useAsync(() => get<PanelEvent[]>('/api/events?limit=8'))
-  usePoll(() => {
-    void o.reload()
-    void ev.reload()
-  }, useLivePace(10000))
+  usePoll(() => void o.reload(), useLivePace(10000))
+  usePoll(() => void ev.reload(), EVENTS)
 
   if (!o.data) return o.error ? <ErrorBox error={o.error} retry={o.reload} /> : <Loading />
   const d = o.data

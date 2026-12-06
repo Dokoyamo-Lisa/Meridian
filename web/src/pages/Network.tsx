@@ -7,7 +7,7 @@ import { intlLocale, t, tCount } from '../i18n.ts'
 import { Icon } from '../icons'
 import { navigate, setQuery, useLocation } from '../router'
 import { useLivePace } from '../session'
-import { Ago, AreaChart, Check, Empty, ErrorBox, Field, Loading, Modal, Search, Seg, ask, errText, run, toast, useAsync, usePoll } from '../ui'
+import { Ago, AreaChart, Check, Empty, ErrorBox, Field, Loading, Modal, More, Search, Seg, ask, errText, run, toast, useAsync, usePoll, useShown } from '../ui'
 
 // ---------------------------------------------------------------- what the API answers
 
@@ -227,10 +227,13 @@ const scopeLabel = (s: string) =>
 const kindLabel = (k: string) => ({ host: t('Address'), service: t('Service'), program: t('Program') })[k as 'host'] || k
 
 // UseTable: a ranked list - hosts, services, programs, countries - with a bar for its share.
-// compact: for a narrow column - without the connections
-function UseTable(props: { rows: NetUse[]; keyTitle: string; render?: (u: NetUse) => preact.ComponentChildren; limit?: number; onPick?: (u: NetUse) => void; compact?: boolean }) {
-  const rows = props.limit ? props.rows.slice(0, props.limit) : props.rows
-  const top = Math.max(1, ...rows.map((r) => r.in + r.out))
+// compact: for a narrow column - without the connections; grow: a long list, drawn a page at a time
+// as it is scrolled
+function UseTable(props: { rows: NetUse[]; keyTitle: string; render?: (u: NetUse) => preact.ComponentChildren; limit?: number; onPick?: (u: NetUse) => void; compact?: boolean; grow?: boolean }) {
+  const [shown, showMore] = useShown([props.rows])
+  const all = props.limit ? props.rows.slice(0, props.limit) : props.rows
+  const rows = props.grow ? all.slice(0, shown) : all
+  const top = Math.max(1, ...all.map((r) => r.in + r.out))
   if (rows.length === 0) return <div class="muted" style="padding:10px 0">{t('Nothing yet')}</div>
   return (
     <div class="table-wrap">
@@ -268,6 +271,7 @@ function UseTable(props: { rows: NetUse[]; keyTitle: string; render?: (u: NetUse
           ))}
         </tbody>
       </table>
+      {props.grow && <More onMore={showMore} done={shown >= all.length} at={shown} />}
     </div>
   )
 }
@@ -708,7 +712,9 @@ function NetConnections(props: { server: number }) {
   const [pick, setPick] = useState<NetFlow | null>(null)
   const program = loc.query.get('program') || ''
   const pace = useLivePace(3000)
-  const qs = new URLSearchParams({ sort, limit: '1000' })
+  // the first 20 connections, more as the list is scrolled; each refresh asks for as many as are shown
+  const [shown, showMore] = useShown([sort, q, proto, scope, flagF, program, active, props.server])
+  const qs = new URLSearchParams({ sort })
   if (props.server) qs.set('server', String(props.server))
   if (q.trim()) qs.set('q', q.trim())
   if (proto) qs.set('proto', proto)
@@ -717,7 +723,7 @@ function NetConnections(props: { server: number }) {
   if (program) qs.set('program', program)
   if (active) qs.set('active', '1')
   const key = qs.toString()
-  const flows = useAsync(() => get<{ rows: NetFlow[]; total: number }>(`/api/net/flows?${key}`), [key])
+  const flows = useAsync(() => get<{ rows: NetFlow[]; total: number }>(`/api/net/flows?${key}&limit=${shown}`), [key, shown])
   usePoll(() => void flows.reload(), pace, [key])
   return (
     <>
@@ -769,6 +775,7 @@ function NetConnections(props: { server: number }) {
               : tCount(flows.data.total, '{n} connection', '{n} connections')}
           </div>
           <FlowTable rows={flows.data.rows} showServer={!props.server} live onPick={setPick} />
+          <More onMore={showMore} done={flows.data.rows.length >= flows.data.total || shown >= 5000} loading={flows.loading && flows.data.rows.length < shown} at={flows.data.rows.length} />
         </>
       )}
       {pick && <FlowDetail flow={pick} onClose={() => setPick(null)} />}
@@ -845,7 +852,7 @@ function NetHistoryView(props: { server: number }) {
         }
       >
         {hist.error && <ErrorBox error={hist.error} retry={hist.reload} />}
-        {!hist.data ? <Loading /> : <UseTable rows={rows} keyTitle={keyTitle} render={render} limit={300} />}
+        {!hist.data ? <Loading /> : <UseTable rows={rows} keyTitle={keyTitle} render={render} limit={300} grow />}
       </Panel>
     </>
   )
@@ -1506,7 +1513,7 @@ function AnalysisView(props: { title: string; url: string; onClose: () => void }
             />
           </div>
           {tab === 'flows' && <FlowTable rows={d.flows} onPick={setPick} />}
-          {tab === 'hosts' && <UseTable rows={d.hosts} keyTitle={t('Address')} render={hostCell} limit={500} />}
+          {tab === 'hosts' && <UseTable rows={d.hosts} keyTitle={t('Address')} render={hostCell} limit={500} grow />}
           {tab === 'services' && <UseTable rows={d.services} keyTitle={t('Service')} render={serviceCell} />}
           {tab === 'protos' && <UseTable rows={d.protos} keyTitle={t('Protocol')} render={(u) => <span class="mono">{u.key}</span>} />}
           {tab === 'countries' && <UseTable rows={d.countries} keyTitle={t('Country')} render={countryCell} />}

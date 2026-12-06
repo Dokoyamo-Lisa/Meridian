@@ -218,7 +218,7 @@ func (p *Panel) Handler() http.Handler {
 	handle("POST /api/protocols/check", p.authed(p.apiProtocolCheck))
 
 	// the users' own pages
-	handle("GET /api/portal/me", p.portal(p.apiPortalMe))
+	handle("GET /api/portal/me", p.portal(p.portalShared(p.apiPortalMe))) // kept per user for a report (perf.go)
 	handle("POST /api/portal/password", p.portal(p.apiPortalPassword))
 	handle("POST /api/portal/ip-limit", p.portal(p.apiPortalIPLimit)) // the user's own device limit (portal.go)
 	// the user's own port forwarding rules (fwdgrants_api.go)

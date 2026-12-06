@@ -3,29 +3,7 @@ import { AccessView, PanelEvent, Forward, Place, Server, bits, bytes, size, date
 import { intlLocale, t, tCount } from '../i18n.ts'
 import { Icon } from '../icons'
 import { navigate, setQuery, useLocation } from '../router'
-import {
-  AreaChart,
-  Ago,
-  Check,
-  Code,
-  Crumb,
-  Empty,
-  ErrorBox,
-  Field,
-  Loading,
-  Menu,
-  Meter,
-  Modal,
-  PageHead,
-  Seg,
-  Toggle,
-  ask,
-  errText,
-  run,
-  toast,
-  useAsync,
-  usePoll,
-} from '../ui'
+import { AreaChart, Ago, Check, Code, Crumb, Empty, ErrorBox, Field, Loading, Menu, Meter, Modal, PageHead, Seg, Toggle, ask, errText, run, toast, useAsync, usePoll, SECONDARY, EVENTS } from '../ui'
 import { useLivePace } from '../session'
 import { EventList } from './Monitor'
 import { HealthCard } from './Health'
@@ -75,11 +53,9 @@ export function ServerPage(props: { id: number }) {
   const [install, setInstall] = useState('')
   const [shareCode, setShareCode] = useState('')
   const [reinstall, setReinstall] = useState<'' | 'keep' | 'clean'>('')
-  usePoll(() => {
-    void res.reload()
-    void events.reload()
-  }, useLivePace(10000), [props.id])
-  usePoll(() => void metrics.reload(), 60000, [props.id])
+  usePoll(() => void res.reload(), useLivePace(10000), [props.id])
+  usePoll(() => void events.reload(), EVENTS, [props.id])
+  usePoll(() => void metrics.reload(), SECONDARY, [props.id])
 
   if (!res.data) return res.error ? <><Crumb href="/servers" label={t('Servers')} /><ErrorBox error={res.error} retry={res.reload} /></> : <Loading />
   const srv = res.data.server

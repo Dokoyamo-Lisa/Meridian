@@ -2,6 +2,19 @@
 
 Last updated 2026-12-05 (version 1.6.1).
 
+## Tested for 1.6.5
+
+- **Presence** (`TestPresence`): a long connection Xray's list forgot still counts; a closed one does
+  not, though Xray still lists it; two users behind one address apart; a fresh connection before
+  the access log has it; an address behind a CDN and a host without the connection table by Xray's
+  list.
+- **Lighter reports** (`TestLiveSame`): unchanged parts left out once the panel keeps them, put back
+  by the panel, a changed part sent; everything again after a panel restart or a panel without a copy.
+- **Paging** (`TestPaging`), the report interval default, UI typecheck and tests, `go test -race` of
+  the panel.
+- **Not tested**: in a browser, and end to end in the VM (`TestSetupScript` cannot run in the sandbox
+  it was built in). `make check` not run for this release.
+
 ## Tested for often visited sites (1.6.4, not released)
 
 - **Folding** (`TestSiteOf`): YouTube's, X's, GitHub's and ChatGPT's own names into their sites,

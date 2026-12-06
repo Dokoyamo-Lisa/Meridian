@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'preact/hooks'
 import { DestRow, Server, SiteList, SiteRow, User, bytes, get } from '../api'
 import { intlLocale, t, tCount } from '../i18n.ts'
 import { Icon } from '../icons'
-import { Ago, Empty, ErrorBox, Loading, Search, Seg, useAsync } from '../ui'
+import { Ago, Empty, ErrorBox, Loading, More, Search, Seg, useAsync, usePaged } from '../ui'
 import { DestTable } from './Monitor'
 
 // Often visited sites: where users went, folded into the websites it belongs to (youtube.com, not
@@ -126,11 +126,20 @@ function NoDests(props: { searching?: boolean }) {
 }
 
 function SiteTable(props: { filters: string; rawFilters: string; subName: Map<number, User>; showUsers: boolean; onUser?: (id: number) => void; searching?: boolean }) {
-  const list = useAsync(() => get<SiteList>(`/api/dests/sites?${props.filters}`), [props.filters])
+  const [meta, setMeta] = useState({ days: 1, total: 0 })
+  const list = usePaged(
+    async (offset, limit) => {
+      const r = await get<SiteList>(`/api/dests/sites?${props.filters}&offset=${offset}&limit=${limit}`)
+      setMeta({ days: r.days, total: r.total })
+      return r.sites
+    },
+    [props.filters],
+  )
   const [open, setOpen] = useState('')
-  if (list.error && !list.data) return <ErrorBox error={list.error} retry={list.reload} />
-  if (!list.data) return <Loading />
-  const { sites, days, more } = list.data
+  if (list.error && !list.rows) return <ErrorBox error={list.error} retry={list.reload} />
+  if (!list.rows) return <Loading />
+  const sites = list.rows
+  const { days } = meta
   if (sites.length === 0) return <NoDests searching={props.searching} />
   const hoursMax = Math.max(1, ...sites.map((s) => s.active_hours))
   return (
@@ -195,7 +204,8 @@ function SiteTable(props: { filters: string; rawFilters: string; subName: Map<nu
           </tbody>
         </table>
       </div>
-      {more && <p class="muted" style="margin-top:10px">{t('Only the first 300 sites are listed - narrow it down with the filters.')}</p>}
+      {list.error && <ErrorBox error={list.error} retry={list.more} />}
+      <More onMore={list.more} done={list.done} loading={list.loading} at={sites.length} />
     </>
   )
 }
@@ -290,9 +300,15 @@ function SiteDetail(props: { site: SiteRow; filters: string; subName: Map<number
 }
 
 function RawDests(props: { filters: string; subName: Map<number, User>; showUsers: boolean; searching?: boolean }) {
-  const dests = useAsync(() => get<DestRow[]>(`/api/dests?${props.filters}`), [props.filters])
-  if (dests.error && !dests.data) return <ErrorBox error={dests.error} retry={dests.reload} />
-  if (!dests.data) return <Loading />
-  if (dests.data.length === 0) return <NoDests searching={props.searching} />
-  return <DestTable rows={dests.data} subName={props.subName} showSubs={props.showUsers} />
+  const dests = usePaged((offset, limit) => get<DestRow[]>(`/api/dests?${props.filters}&offset=${offset}&limit=${limit}`), [props.filters])
+  if (dests.error && !dests.rows) return <ErrorBox error={dests.error} retry={dests.reload} />
+  if (!dests.rows) return <Loading />
+  if (dests.rows.length === 0) return <NoDests searching={props.searching} />
+  return (
+    <>
+      <DestTable rows={dests.rows} subName={props.subName} showSubs={props.showUsers} />
+      {dests.error && <ErrorBox error={dests.error} retry={dests.more} />}
+      <More onMore={dests.more} done={dests.done} loading={dests.loading} at={dests.rows.length} />
+    </>
+  )
 }

@@ -40,7 +40,8 @@ type siteRow struct {
 type siteList struct {
 	Days  int       `json:"days" doc:"The days the list covers"`
 	Sites []siteRow `json:"sites"`
-	More  bool      `json:"more" doc:"There were more sites than the list holds"`
+	More  bool      `json:"more" doc:"There are more sites after this page (offset + limit)"`
+	Total int       `json:"total" doc:"Sites that match, in every page"`
 }
 
 const sitesMax = 300
@@ -165,9 +166,10 @@ func (p *Panel) apiDestSites(w http.ResponseWriter, r *http.Request, a *Account)
 		return cmp.Or(c, cmp.Compare(y.ActiveDays, x.ActiveDays), cmp.Compare(y.ActiveHours, x.ActiveHours),
 			cmp.Compare(y.Conns, x.Conns), cmp.Compare(y.Last, x.Last), strings.Compare(x.Site, y.Site))
 	})
-	if len(out.Sites) > sitesMax {
-		out.Sites, out.More = out.Sites[:sitesMax], true
-	}
+	offset, limit := pageParams(r, sitesMax, sitesMax)
+	out.Total = len(out.Sites)
+	out.Sites = pageOf(out.Sites, offset, limit)
+	out.More = offset+len(out.Sites) < out.Total
 	if err := p.siteSubdomains(r.Context(), out.Sites, where, args); err != nil {
 		return err
 	}

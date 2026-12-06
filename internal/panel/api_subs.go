@@ -1066,10 +1066,10 @@ type ipRow struct {
 }
 
 // ipHistory aggregates ip_log rows. where/args filter the rows.
-func (p *Panel) ipHistory(ctx context.Context, where string, args []any, online map[string]bool, limit int) ([]ipRow, error) {
+func (p *Panel) ipHistory(ctx context.Context, where string, args []any, online map[string]bool, limit, offset int) ([]ipRow, error) {
 	rows, err := p.db.QueryContext(ctx, `SELECT ip, MIN(first_seen), MAX(last_seen), SUM(conns), COUNT(DISTINCT day),
 		GROUP_CONCAT(DISTINCT server_id), GROUP_CONCAT(DISTINCT sub_id), MAX(country), MAX(city), MAX(asn), MAX(org)
-		FROM ip_log WHERE `+where+` GROUP BY ip ORDER BY MAX(last_seen) DESC LIMIT ?`, append(args, limit)...)
+		FROM ip_log WHERE `+where+` GROUP BY ip ORDER BY MAX(last_seen) DESC, ip LIMIT ? OFFSET ?`, append(args, limit, offset)...)
 	if err != nil {
 		return nil, err
 	}
@@ -1118,7 +1118,8 @@ func (p *Panel) apiSubIPs(w http.ResponseWriter, r *http.Request, a *Account) er
 	for _, o := range p.onlineBySub(r.Context(), s.AccountID)[s.ID] {
 		online[o.IP] = true
 	}
-	rows, err := p.ipHistory(r.Context(), `sub_id = ? AND last_seen >= ?`, []any{s.ID, now() - int64(days)*86400}, online, 1000)
+	offset, limit := pageParams(r, 1000, 1000)
+	rows, err := p.ipHistory(r.Context(), `sub_id = ? AND last_seen >= ?`, []any{s.ID, now() - int64(days)*86400}, online, limit, offset)
 	if err != nil {
 		return err
 	}
@@ -1145,10 +1146,10 @@ type destRow struct {
 // destinations are where traffic went, by visits (connections): every protocol counts those, while
 // only WireGuard measures bytes per destination - ranking by bytes put every WireGuard destination
 // above every other, and a table of bytes left the rest without a figure.
-func (p *Panel) destinations(ctx context.Context, where string, args []any, limit int) ([]destRow, error) {
+func (p *Panel) destinations(ctx context.Context, where string, args []any, limit, offset int) ([]destRow, error) {
 	rows, err := p.db.QueryContext(ctx, `SELECT host, port, network, SUM(conns), SUM(bytes), MAX(last_seen),
 		GROUP_CONCAT(DISTINCT sub_id), GROUP_CONCAT(DISTINCT server_id), MAX(ip), MAX(names), GROUP_CONCAT(DISTINCT node_id) FROM dest_log WHERE `+where+`
-		GROUP BY host, port, network ORDER BY SUM(conns) DESC, MAX(last_seen) DESC LIMIT ?`, append(args, limit)...)
+		GROUP BY host, port, network ORDER BY SUM(conns) DESC, MAX(last_seen) DESC, host, port, network LIMIT ? OFFSET ?`, append(args, limit, offset)...)
 	if err != nil {
 		return nil, err
 	}
@@ -1186,7 +1187,8 @@ func (p *Panel) apiSubDests(w http.ResponseWriter, r *http.Request, a *Account) 
 		where += ` AND host LIKE ?`
 		args = append(args, "%"+q+"%")
 	}
-	rows, err := p.destinations(r.Context(), where, args, 500)
+	offset, limit := pageParams(r, 500, 500)
+	rows, err := p.destinations(r.Context(), where, args, limit, offset)
 	if err != nil {
 		return err
 	}
