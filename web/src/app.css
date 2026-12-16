@@ -782,6 +782,7 @@ label.btn.disabled { opacity: .55; pointer-events: none; }
 /* ------------------------------------------------------------------ the Romance and Umbrella looks
    (their colour tokens are in themes.css). The top bar's brand rules name .top: the sign-in page has a
    brand of its own. */
+:root[data-theme="umbrella"] .proto-jump { background: color-mix(in srgb, var(--page) 94%, transparent); border-bottom: 0; box-shadow: 0 1px 0 rgba(212, 42, 51, .38); }
 :root[data-theme="umbrella"] .top { box-shadow: 0 1px 0 rgba(212, 42, 51, .38); background: linear-gradient(#0a0a0b 82%, rgba(10, 10, 11, .55)); }
 :root[data-theme="umbrella"] .top .brand { font-weight: 600; letter-spacing: .42em; }
 :root[data-theme="umbrella"] .nav a { text-transform: uppercase; font-size: 11.5px; letter-spacing: .14em; }
@@ -799,6 +800,7 @@ label.btn.disabled { opacity: .55; pointer-events: none; }
 :root[data-theme="umbrella"] .login-box .brand { text-transform: uppercase; letter-spacing: .22em; font-size: 20px; font-weight: 500; }
 
 /* Romance: a frosted top bar over the blush paper, the name in italic serif */
+:root[data-theme="romance"] .proto-jump { background: color-mix(in srgb, var(--page) 74%, transparent); -webkit-backdrop-filter: blur(14px) saturate(1.2); backdrop-filter: blur(14px) saturate(1.2); border-bottom: 0; box-shadow: 0 1px 0 rgba(122, 30, 64, .07); }
 :root[data-theme="romance"] .top {
   background: color-mix(in srgb, var(--page) 74%, transparent);
   -webkit-backdrop-filter: blur(14px) saturate(1.2);
@@ -1008,15 +1010,16 @@ label.btn.disabled { opacity: .55; pointer-events: none; }
 /* ------------------------------------------------------------------ Protocols: finding a server among many
    A bar of the servers that stays under the top bar (jump to one; it follows the page), and server
    sections that fold to one line saying what they run. */
+/* The jump bar under the top bar (Protocols, Servers): its chips are .chip-pick and its button .btn, which
+   every look draws its own way; the bar itself is dressed like the look's top bar (below and in each
+   look's file). */
 .proto-jump { position: sticky; top: var(--top); z-index: 6; display: flex; align-items: center; gap: 8px; margin: 0 calc(var(--pad) * -1) 18px; padding: 8px var(--pad); background: color-mix(in srgb, var(--page) 88%, transparent); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); border-bottom: 1px solid var(--line); }
 .proto-jump-list { display: flex; gap: 6px; flex: 1; min-width: 0; overflow-x: auto; scrollbar-width: none; scroll-snap-type: x proximity; mask-image: linear-gradient(90deg, #000 calc(100% - 24px), transparent); }
 .proto-jump-list::-webkit-scrollbar { display: none; }
-.proto-jump-s, .proto-jump-fold { display: inline-flex; align-items: center; gap: 7px; flex: none; height: 30px; padding: 0 11px; border: 1px solid var(--line); border-radius: 999px; background: none; color: var(--ink-2); font-size: 12.5px; white-space: nowrap; cursor: pointer; scroll-snap-align: start; transition: color .2s, border-color .2s, background .2s; }
-.proto-jump-s small { color: var(--ink-3); font-variant-numeric: tabular-nums; }
-.proto-jump-s:hover { border-color: var(--line-2); color: var(--ink); }
-.proto-jump-s.on { border-color: var(--accent); background: var(--accent-soft); color: var(--ink); }
-.proto-jump-s.off { color: var(--ink-3); }
-.proto-jump-fold { color: var(--ink-3); }
+.proto-jump-s { flex: none; gap: 7px; height: 28px; padding: 0 11px; font-size: 12.5px; white-space: nowrap; cursor: pointer; scroll-snap-align: start; }
+.proto-jump-s small { opacity: .7; font-variant-numeric: tabular-nums; }
+.proto-jump-s.off:not(.on) { opacity: .65; }
+.proto-jump-fold { flex: none; gap: 6px; white-space: nowrap; }
 .proto-jump-fold .ic { transform: rotate(-90deg); }
 .proto-srv { scroll-margin-top: calc(var(--top) + 60px); }
 .proto-srv.folded { margin-bottom: 0; padding-bottom: 2px; }

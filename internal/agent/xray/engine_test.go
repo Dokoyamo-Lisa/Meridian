@@ -261,8 +261,13 @@ func TestBlockPageOutbounds(t *testing.T) {
 		}
 		ob := func(tag string) string { b, _ := json.Marshal(r.outbounds[tag]); return string(b) }
 		if running {
-			if ob("block-page-http") != `{"protocol":"freedom","settings":{"redirect":"127.0.0.1:50002"},"streamSettings":{"sockopt":{"mark":1297678336}},"tag":"block-page-http"}` ||
-				ob("block-page-tls") != `{"protocol":"freedom","settings":{"redirect":"127.0.0.1:50003"},"streamSettings":{"sockopt":{"mark":1297678336}},"tag":"block-page-tls"}` {
+			// Xray's own private-address block would hold these 30-90 s: their rules let exactly their
+			// port on loopback through, and nothing else
+			want := func(tag string, port int) string {
+				return fmt.Sprintf(`{"protocol":"freedom","settings":{"finalRules":[{"action":"allow","ip":["127.0.0.1/32"],"network":"tcp","port":"%d"},{"action":"block"}],`+
+					`"redirect":"127.0.0.1:%d"},"streamSettings":{"sockopt":{"mark":1297678336}},"tag":"%s"}`, port, port, tag)
+			}
+			if ob("block-page-http") != want("block-page-http", 50002) || ob("block-page-tls") != want("block-page-tls", 50003) {
 				t.Errorf("running: %s %s", ob("block-page-http"), ob("block-page-tls"))
 			}
 		} else if ob("block-page-http") != `{"protocol":"blackhole","tag":"block-page-http"}` || ob("block-page-tls") != `{"protocol":"blackhole","tag":"block-page-tls"}` {
@@ -270,6 +275,10 @@ func TestBlockPageOutbounds(t *testing.T) {
 		}
 		if ob("g1.block-page-tls") != `{"protocol":"blackhole","tag":"g1.block-page-tls"}` {
 			t.Errorf("a guest's: %s", ob("g1.block-page-tls"))
+		}
+		// the users' own way out keeps Xray's private-address block and the kernel's (DirectMark)
+		if ob("direct") != `{"protocol":"freedom","streamSettings":{"sockopt":{"mark":1297612800}},"tag":"direct"}` {
+			t.Errorf("direct: %s", ob("direct"))
 		}
 	}
 }

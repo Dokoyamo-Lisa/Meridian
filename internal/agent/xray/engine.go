@@ -1497,6 +1497,13 @@ func (e *Engine) Collect(ctx context.Context, connLog, destLog bool) Collected {
 // (nft.BlockPageMark). Without the service they stay blackholes: a blocked site stays blocked. Only
 // these two tags, exactly: a guest's outbounds have tags of their own (sharemerge.go). Whatever else
 // was written in them (a protocol's own code) is replaced.
+//
+// Xray itself (26.10.31 and later) holds a VLESS, VMess, Trojan, Hysteria, WireGuard or Shadowsocks
+// user's freedom connection to a private address - 127.0.0.1 too, which is where redirect sends it -
+// for 30 to 90 seconds before closing it: the browser waits and the page times out. A freedom
+// outbound's own finalRules come before that, so each of the two allows exactly its port on
+// 127.0.0.1 over TCP and blocks everything else - whatever the inbound. Every other freedom outbound
+// keeps Xray's own rule and the kernel's (DirectMark).
 func (e *Engine) blockPage(obs []any) {
 	plain, secure := 0, 0
 	if e.BlockPage != nil {
@@ -1525,7 +1532,14 @@ func (e *Engine) blockPage(obs []any) {
 			continue
 		}
 		m["protocol"] = "freedom"
-		m["settings"] = map[string]any{"redirect": fmt.Sprintf("127.0.0.1:%d", port)}
+		m["settings"] = map[string]any{
+			"redirect": fmt.Sprintf("127.0.0.1:%d", port),
+			// no delay: 26.10 calls it blockDelay, 26.11 delay; a block here never happens in use
+			"finalRules": []any{
+				map[string]any{"action": "allow", "network": "tcp", "ip": []any{"127.0.0.1/32"}, "port": strconv.Itoa(port)},
+				map[string]any{"action": "block"},
+			},
+		}
 		m["streamSettings"] = map[string]any{"sockopt": map[string]any{"mark": nft.BlockPageMark}}
 	}
 }

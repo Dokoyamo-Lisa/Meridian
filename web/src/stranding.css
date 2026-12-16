@@ -91,3 +91,7 @@
 :root[data-os="windows"][data-theme="stranding"] :is(.page-head h1, .page-h h1) { font-weight: 300; letter-spacing: .22em; }
 :root[data-os="windows"][data-theme="stranding"] .brand { letter-spacing: .36em; }
 :root[data-os="windows"][data-theme="stranding"] .nav a { letter-spacing: .16em; }
+
+/* the jump bar (Protocols, Servers): the top bar's tinted glass; chips as square as its buttons */
+:root[data-theme="stranding"] .proto-jump { background: rgba(4, 8, 14, .86); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
+:root[data-theme="stranding"] .proto-jump-s { border-radius: 2px; }

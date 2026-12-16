@@ -564,14 +564,14 @@ export function Servers() {
             <nav class="proto-jump" aria-label={t('Go to a group')}>
               <div class="proto-jump-list" ref={jumpBar}>
                 {groups.map((g) => (
-                  <button type="button" data-jump={g.key} class={'proto-jump-s' + (at === g.key ? ' on' : '')} onClick={() => jumpTo(g.key)}>
+                  <button type="button" data-jump={g.key} class={'chip-pick proto-jump-s' + (at === g.key ? ' on' : '')} onClick={() => jumpTo(g.key)}>
                     <span class={'dot ' + (g.rows.some((x) => x.status === 'offline') ? 'crit' : g.rows.every((x) => x.status === 'online') ? 'good' : 'warn')} />
                     {g.title}
                     <small>{g.rows.length}</small>
                   </button>
                 ))}
               </div>
-              <button type="button" class="proto-jump-fold" onClick={() => setFolded(anyOpen ? new Set(groups.map((g) => g.key)) : new Set())}>
+              <button type="button" class="btn sm ghost proto-jump-fold" onClick={() => setFolded(anyOpen ? new Set(groups.map((g) => g.key)) : new Set())}>
                 <Icon name="chevron" size="sm" />
                 {anyOpen ? t('Fold all') : t('Unfold all')}
               </button>

@@ -376,7 +376,10 @@ alone turns them into `freedom` redirects to its block-page service (`internal/a
 loopback listeners that answer every request with a 302 to the page and do nothing else, over TLS
 with an in-memory certificate naming "Rosélune block page" and no site. The outbounds carry
 `nft.BlockPageMark`, which nftables lets reach those two ports and nothing else, before the
-`DirectMark` rule that keeps users off the host. A guest's outbounds have tags of their own and stay
+`DirectMark` rule that keeps users off the host. Xray (26.10.31 and later) itself holds a proxy
+user's freedom connection to a private address, 127.0.0.1 included, for 30-90 seconds; so each of
+the two outbounds carries `finalRules` that allow TCP to 127.0.0.1 on its own port and block
+everything else, ahead of Xray's rule. No other outbound has them. A guest's outbounds have tags of their own and stay
 blackholes, and so do the panel's while the service is not running. So the browser warns first; a
 person who goes on sees the page, and declining, apps, HSTS sites, QUIC and older agents stay
 blocked. The built-in page is `GET /blocked?c=<category>` (no script, the visitor's language).

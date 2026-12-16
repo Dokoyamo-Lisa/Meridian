@@ -170,3 +170,7 @@
   :root[data-theme="time"] .login-box { padding: 30px 22px 24px; }
   :root[data-theme="time"] .login-box .brand { font-size: 42px; }
 }
+
+/* the jump bar (Protocols, Servers): the masthead's rule under it; the chips are the look's own */
+:root[data-theme="time"] .proto-jump { background: color-mix(in srgb, var(--page) 92%, transparent); border-bottom: 1px solid var(--line-2); }
+:root[data-theme="time"] .proto-jump-s { text-transform: uppercase; letter-spacing: .08em; font-size: 11.5px; }

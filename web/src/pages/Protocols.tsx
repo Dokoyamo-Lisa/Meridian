@@ -335,7 +335,7 @@ export function Protocols() {
           <div class="proto-jump-list" ref={jumpBar}>
           {shown.map(({ s, nodes }) =>
             filtered && nodes.length === 0 ? null : (
-              <button type="button" data-jump={s.id} class={'proto-jump-s' + (at === s.id ? ' on' : '') + (s.status === 'offline' ? ' off' : '')} onClick={() => jumpTo(s.id)}>
+              <button type="button" data-jump={s.id} class={'chip-pick proto-jump-s' + (at === s.id ? ' on' : '') + (s.status === 'offline' ? ' off' : '')} onClick={() => jumpTo(s.id)}>
                 <span class={'dot ' + (s.status === 'online' ? 'good' : s.status === 'offline' ? 'crit' : 'warn')} />
                 {s.name}
                 <small>{filtered ? nodes.length : s.nodes.length}</small>
@@ -344,7 +344,7 @@ export function Protocols() {
           )}
           </div>
           {canFold && (
-            <button type="button" class="proto-jump-fold" onClick={() => setFolding({ d: anyOpen, o: {} })}>
+            <button type="button" class="btn sm ghost proto-jump-fold" onClick={() => setFolding({ d: anyOpen, o: {} })}>
               <Icon name="chevron" size="sm" />
               {anyOpen ? t('Fold all') : t('Unfold all')}
             </button>

@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.7.1 - 2026-12-16
+
+- **Block page no longer times out**: Xray (26.10.31 and later) held a proxy user's connection to the
+  agent's block-page service for 30 to 90 seconds, as it does with every private address, so the
+  browser gave up. The two block-page outbounds now let exactly their own port on 127.0.0.1 through,
+  and nothing else; every other outbound keeps Xray's private-address block. Needs the agent upgrade.
+
 ## 1.7.0 - 2026-12-16
 
 **A block page that says why a site is blocked, speeds every second while you watch, fallback routes

@@ -265,3 +265,10 @@
   /* only the dot grid behind the page on a phone */
   :root[data-theme="postmodern"] body::before { background: radial-gradient(rgba(23, 21, 26, .15) 1.2px, transparent 1.6px) 0 0 / 22px 22px; }
 }
+
+/* the jump bar (Protocols, Servers): the page's paper under a heavy rule, at the very top where the
+   bar is a rail down the left; the chips are the look's own (.chip-pick) */
+:root[data-theme="postmodern"] .proto-jump { background: var(--page); -webkit-backdrop-filter: none; backdrop-filter: none; border-bottom: 3px solid var(--pm-edge); }
+@media (min-width: 1001px) {
+  :root[data-theme="postmodern"] .proto-jump { top: 0; }
+}

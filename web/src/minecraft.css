@@ -32,3 +32,8 @@
 :root[data-theme="minecraft"] .chart .line2 { stroke-width: 2; stroke-dasharray: none; }
 :root[data-theme="minecraft"] .chart { shape-rendering: crispEdges; }
 :root[data-theme="minecraft"] .chart text { fill: var(--ink-3); }
+
+/* the jump bar (Protocols, Servers): the top bar's dark glass and hard edge; square chips */
+:root[data-theme="minecraft"] .proto-jump { background: rgba(0, 0, 0, .62); -webkit-backdrop-filter: none; backdrop-filter: none; border-bottom: 2px solid rgba(255, 255, 255, .28); box-shadow: 0 2px 0 rgba(0, 0, 0, .55); }
+:root[data-theme="minecraft"] .proto-jump-s { text-shadow: var(--mc-shadow); }
+:root[data-theme="minecraft"] .proto-jump-s.on { color: var(--mc-yellow); background: rgba(255, 255, 255, .1); border-color: var(--mc-yellow); }
