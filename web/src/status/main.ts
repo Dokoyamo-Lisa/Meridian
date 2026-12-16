@@ -3228,6 +3228,7 @@ async function loadLive(force = false) {
   if (!S.pub || !show().throughput || (document.hidden && !force)) return
   try {
     const d = await api<LivePayload>(`/api/status/live?since=${S.liveT}`)
+    livePace = d.live_ms ? Math.max(1000, Math.min(metaPace, d.live_ms)) : metaPace
     setClockOffset(d.t)
     const fresh = new Set<number>()
     for (const [sid, pts] of Object.entries(d.servers)) {
@@ -3378,13 +3379,15 @@ function renderGate(focus = true) {
   if (focus && matchMedia('(pointer: fine)').matches) focusLogin()
 }
 
-// livePace is how often the live data is fetched (loadMeta sets it from the agents' report interval)
+// livePace is how often the live data is fetched: the agents' report interval (loadMeta sets
+// metaPace), or every second while the panel has them report that fast for the supervisor's dashboard
+let metaPace = 5000
 let livePace = 5000
 
 async function loadMeta() {
   try {
     const m = await api<{ site_title: string; about?: string; logo?: LogoInfo; turnstile?: string; maintenance?: string; report_interval?: number }>('/api/meta')
-    if (m.report_interval && m.report_interval > 0) livePace = Math.max(1000, Math.min(5000, Math.round(m.report_interval * 1000)))
+    if (m.report_interval && m.report_interval > 0) livePace = metaPace = Math.max(1000, Math.min(5000, Math.round(m.report_interval * 1000)))
     site.title = m.site_title || ''
     site.about = m.about || ''
     site.turnstile = m.turnstile || ''

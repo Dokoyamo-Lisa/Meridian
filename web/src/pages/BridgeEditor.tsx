@@ -5,6 +5,7 @@
 // Every change goes through the protocols' own API, from the far end back, so each step on its own
 // leaves working passes. What a change leaves unused - protocols made only for chains (pass_only) that
 // nothing passes to any more, and no traffic rule or load balancer uses - is removed after it.
+import '../drawbridge.css' // the route map's styles and the chips and tiles that share them: with the pages that use them
 import { useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { IPChoice, NodeView, Routing, Server, del, flag, get, patch, post } from '../api'
 import { t, tCount } from '../i18n.ts'

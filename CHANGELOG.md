@@ -1,5 +1,61 @@
 # Changelog
 
+## 1.7.0 - 2026-12-16
+
+**A block page that says why a site is blocked, speeds every second while you watch, fallback routes
+you can set where you edit a protocol, a plain change log, and a panel made for iPhone and iPad.**
+
+- **Fallback routes**: a protocol that passes its traffic to another server lists its fallback routes
+  in its own window - other exits tried in order while the main one does not answer, and, last,
+  leaving directly from its own server. Traffic moves by itself and comes back when the main exit
+  answers; users keep the same link. Cards and list rows say how many fallbacks a protocol has.
+- **DrawBridge**: the route map opens by itself once anything passes traffic on, and stays as you
+  leave it. On a touch screen, holding a node opens its menu.
+- **Audit**: changes are a timeline by day in plain words ("Changed protocol #12 · Tokyo") with one
+  result each (Applied, Waits for a restart, Refused). The request, each server's revision and the
+  technical record are one click away; less used filters fold away. The tabs read Changes, Health
+  history, Forwarding usage, Server configurations, Missing records.
+- **Monitor**: the live graph fits phones and iPads in split view (the servers' column was pushed out
+  of sight below about 660 pixels), and with many sessions only the ones pointed at carry moving
+  light.
+- **Motion**: pages and tabs ease in, the line under the chosen tab slides, protocol cards rise in
+  and show their state on their edge. Devices set to reduce motion get none of it.
+- **iPhone and iPad**: windows rise from the bottom on phones with their buttons always in reach,
+  heights follow the visible screen, nothing sits under the notch or the home indicator, fields no
+  longer zoom the page when tapped, and buttons are bigger for fingers.
+- **Speeds every second while you watch**: with Monitor › Live or the status page's dashboard open,
+  the servers report every second (agent 1.7.0), and go back to their usual pace by themselves
+  soon after you close it. Only the live speeds change: traffic is counted exactly as before, and
+  nothing extra runs while nobody is watching. Each speed still covers the last 5 seconds, so a
+  short pause in a download does not read as idle.
+- **Block page**: sites blocked on a protocol or for a user can lead to a page that says why - the
+  panel's built-in one (English, Simplified and Traditional Chinese) or your own. The server answers
+  blocked web pages with a redirect there; a server cannot show a site's certificate, so the
+  browser warns first and only a person who goes on sees it. Declining, apps, sites browsers know
+  must be secure and older agents stay blocked as before. Off by default, turned on in Settings ›
+  Security with a confirmation; needs agent 1.7.0.
+- **Speed tests in one click**: a protocol's and a user's blocked sites can take the usual
+  speed-test sites at once.
+- **Servers as small cards**: the Servers page shows the table or small cards like the Protocols
+  page's - state as the edge, place, protocols, who is on, speed, data and load - and remembers the
+  choice and the grouping. Grouped by country, status or agent, a bar of the groups stays at the top
+  to jump to one, with Fold all; selecting picks every server shown in one click.
+- **Protocols: finding a server among many**: a bar of the servers stays at the top of the page and
+  jumps to one (it follows as you scroll). Server sections fold to one line saying what they run -
+  folded from the start once there are 24 protocols or more, as you left them after that - and the
+  route map folds away as in the Modern layout.
+- **Access control**: a server's page puts who may reach it in one panel with three parts:
+  *Management ports* (the port policy, or the IP allowlist where the agent is older than 1.6.0),
+  *Who can use the proxies* (users must register their address) and *Protection* (the security
+  mode), each saying where it stands.
+- **Fixed addresses in the port policy**: an entry can let in up to 6 addresses or networks written
+  in, besides what its credential reports, for machines whose address does not change. They take
+  over from the older IP allowlist: a server that still uses it can move its addresses into the
+  policy in one click, then stop using the allowlist once the policy is applied.
+- **Loading**: the panel asks who is signed in, fetches the language's words and the code of the
+  page it opens all at once instead of one after another; the route map's styles come with the pages
+  that use them (the first visit's styles are about 20 KB compressed instead of 26 KB).
+
 ## 1.6.6 - 2026-12-06
 
 **A tidier panel that loads in steps, and leaner reports from the agents.** The panel keeps its looks;

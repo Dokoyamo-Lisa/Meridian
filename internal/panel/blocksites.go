@@ -117,7 +117,7 @@ func blockedJSON(sites []string) string {
 }
 
 // blockedRules are the Xray protocols' rules, one each.
-func blockedRules(nodes []*Node) []map[string]any {
+func blockedRules(nodes []*Node, page bool) []map[string]any {
 	var out []map[string]any
 	for _, n := range nodes {
 		if k, ok := kindOf(n.Kind); !ok || k.Engine != "xray" || !n.Enabled || len(n.Blocked) == 0 {
@@ -127,8 +127,13 @@ func blockedRules(nodes []*Node) []map[string]any {
 		for i, d := range n.Blocked {
 			domains[i] = "domain:" + d
 		}
-		out = append(out, map[string]any{"ruleTag": fmt.Sprintf("sites-n%d", n.ID),
-			"inboundTag": []string{proto.InboundTag(n.ID)}, "domain": domains, "outboundTag": "block"})
+		rule := map[string]any{"ruleTag": fmt.Sprintf("sites-n%d", n.ID),
+			"inboundTag": []string{proto.InboundTag(n.ID)}, "domain": domains, "outboundTag": "block"}
+		if page {
+			out = append(out, withBlockPage(rule)...) // its web pages to the block page (blockpage.go)
+		} else {
+			out = append(out, rule)
+		}
 	}
 	return out
 }
@@ -269,7 +274,7 @@ func (p *Panel) siteBlockFrom(ctx context.Context, acct int64, in SiteBlock) (Si
 }
 
 // userBlockedRules are the users' own lists on a server's Xray protocols, one rule each.
-func userBlockedRules(nodes []*Node, subs []*Sub) []map[string]any {
+func userBlockedRules(nodes []*Node, subs []*Sub, page bool) []map[string]any {
 	var out []map[string]any
 	for _, s := range subs {
 		var emails []string
@@ -285,7 +290,12 @@ func userBlockedRules(nodes []*Node, subs []*Sub) []map[string]any {
 		for i, d := range s.SiteBlock.Sites {
 			domains[i] = "domain:" + d
 		}
-		out = append(out, map[string]any{"ruleTag": fmt.Sprintf("sites-s%d", s.ID), "user": emails, "domain": domains, "outboundTag": "block"})
+		rule := map[string]any{"ruleTag": fmt.Sprintf("sites-s%d", s.ID), "user": emails, "domain": domains, "outboundTag": "block"}
+		if page {
+			out = append(out, withBlockPage(rule)...)
+		} else {
+			out = append(out, rule)
+		}
 	}
 	return out
 }

@@ -138,11 +138,12 @@ type monStore struct {
 	// asked for lately, and those an alert rule that looks at connections covers
 	watched   map[int64]time.Time
 	ruleFlows map[int64]bool
+	speed     map[int64]time.Time // whose speeds someone looked at, and when (livespeed.go)
 }
 
 func newMonStore() *monStore {
 	return &monStore{servers: map[int64]*netServer{}, fired: map[string]int64{}, watched: map[int64]time.Time{},
-		ruleFlows: map[int64]bool{}}
+		ruleFlows: map[int64]bool{}, speed: map[int64]time.Time{}}
 }
 
 // netWatchFor is how long after its live view (connections, overview) was last asked for a server's

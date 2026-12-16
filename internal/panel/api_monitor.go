@@ -515,6 +515,7 @@ func (p *Panel) apiPutSettings(w http.ResponseWriter, r *http.Request, a *Accoun
 	if err := readJSON(r, &s); err != nil {
 		return err
 	}
+	s.BlockPage = p.settings().BlockPage // only PUT /api/block-page changes it (it asks to confirm)
 	if was := p.settings(); was.AuditChanges && !s.AuditChanges && authOf(r).Token {
 		return errStatus(http.StatusForbidden, "turning the change log off needs a signed-in browser session - tokens, plugins and the assistant cannot do it")
 	}

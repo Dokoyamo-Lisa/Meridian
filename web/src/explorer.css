@@ -85,6 +85,17 @@ table.t tbody + tbody tr.sx-grp td { padding-top: 10px; }
   .lg.with-card .lg-body { grid-template-columns: minmax(0, 1fr); }
   .lg-card { position: static; max-height: none; }
 }
+/* the chart repaints only itself while light runs along its strands */
+.lg-chart { contain: layout paint; }
+.lg-wire .flow { will-change: stroke-dashoffset; }
+/* phones and iPads in split view: the columns share the width (LiveGraph's compact) */
+.lg.compact .lg-user { grid-template-columns: 14px minmax(0, 1fr) auto; gap: 6px; padding-right: 8px; }
+.lg.compact .lg-srv { padding: 0 8px; }
+.lg.compact .lg-chart { margin: 26px 8px 8px; }
+.lg-scroll { max-height: 72dvh; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
+@media (hover: none) {
+  .lg-user:hover { transform: none; }
+}
 @media (prefers-reduced-motion: reduce) {
   .lg-wire .flow { animation: none; }
 }

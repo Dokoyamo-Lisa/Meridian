@@ -575,15 +575,30 @@ export function Tabs<T extends string>(props: { value: T; tabs: [T, string, numb
     const left = on.offsetLeft - el.offsetLeft
     if (left < el.scrollLeft || left + on.offsetWidth > el.scrollLeft + el.clientWidth) el.scrollLeft = Math.max(0, left - 24)
   }, [props.value])
+  // the line under the chosen tab slides to the next one rather than jumping
+  const [ink, setInk] = useState<{ x: number; w: number } | null>(null)
+  useLayoutEffect(() => {
+    const el = strip.current
+    if (!el) return
+    const place = () => {
+      const on = el.querySelector<HTMLElement>('[aria-selected="true"]')
+      setInk(on ? { x: on.offsetLeft + 12, w: Math.max(0, on.offsetWidth - 24) } : null)
+    }
+    place()
+    const ro = new ResizeObserver(place)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [props.value, props.tabs.map((x) => x[1]).join('|')])
   return (
     // nav: a page's own sections, which the sidebar lists on wide screens - the strip shows on narrow ones only
-    <div class="tabs" role="tablist" ref={strip}>
+    <div class={'tabs' + (ink ? ' inked' : '')} role="tablist" ref={strip}>
       {props.tabs.map(([v, l, n]) => (
         <button type="button" role="tab" key={v} aria-selected={props.value === v} onClick={() => props.onChange(v)}>
           {l}
           {n !== undefined && <span class="count">{n}</span>}
         </button>
       ))}
+      {ink && <i class="tabs-ink" aria-hidden="true" style={{ width: ink.w + 'px', transform: `translateX(${ink.x}px)` }} />}
     </div>
   )
 }

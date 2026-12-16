@@ -11,7 +11,7 @@ itself, IPv4 and IPv6 on any port, without an answer. It only lets in:
 - **from whom each port takes**: *Everyone*, *Users and entries* (the users' registered addresses
   and the entries bound to the port), or *Entries only*;
 - **your entries** (`management-ssh`, ...): each one reaches the ports it is bound to, from the
-  address its credential last reported.
+  address its credential last reported and from its fixed addresses, if it has any.
 
 Some traffic always gets in:
 
@@ -107,6 +107,24 @@ port numbers.
   clock (`t`, Unix milliseconds), is refused, so a late report never brings an older address back.
   A clock more than 5 minutes ahead, or a report older than 10 minutes, is refused too.
 - Up to 12 reports a minute per entry, and up to 64 entries per server.
+
+## Fixed addresses
+
+An entry can also let in up to 6 **fixed addresses**: addresses or networks you write in, such as
+`203.0.113.10` or `198.51.100.0/24` (at least /8 for IPv4, /16 for IPv6). They suit a machine
+whose address does not change, like an office or another server. They work with or without a
+credential: what the credential reports is let in besides them, and a report never replaces them.
+
+Fixed addresses take over what the older **IP allowlist** did. On a server that still uses it, the
+port policy offers **Move its addresses here**. That turns the shared list's addresses and the
+server's own into entries named `allowlist` (six addresses each), bound to every approved port that
+is not open to everyone. Nothing changes on the server until the policy is on. Once the policy is on
+and applied, **Stop using the older allowlist** turns the allowlist off there. Until then both apply,
+and an address must pass both. Servers whose agent is older than 1.6.0 keep the IP allowlist.
+
+On each server's page these settings sit together under **Access control**: *Management ports*
+(the port policy, or the IP allowlist on older agents), *Who can use the proxies* (users must
+register their address) and *Protection* (the security mode).
 
 ## The apps
 

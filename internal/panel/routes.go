@@ -260,6 +260,9 @@ func (p *Panel) Handler() http.Handler {
 	handle("PUT /api/access/servers", p.authed(p.apiPutServerRule))
 	handle("PUT /api/access/site", p.sessionOnly(p.apiPutSiteRule))
 
+	handle("GET /api/block-page", p.authed(p.apiGetBlockPage)) // blocked sites' web pages (blockpage.go)
+	handle("PUT /api/block-page", p.authed(p.apiPutBlockPage))
+	handle("GET /blocked", p.handleBlocked)
 	handle("GET /api/settings", p.authed(p.apiGetSettings))
 	handle("PUT /api/settings", p.authed(p.apiPutSettings))
 	handle("GET /api/update", p.authed(p.apiUpdate))

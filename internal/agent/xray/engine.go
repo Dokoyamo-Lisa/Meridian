@@ -50,6 +50,9 @@ type Engine struct {
 	// nft.DirectMark); without it, routing resolves names before the private-address rule (nil:
 	// whether nft is installed).
 	KernelGuard func() bool
+	// BlockPage gives the block-page service's loopback ports (0, 0: not running) - the outbounds
+	// proto.BlockPageHTTPTag and BlockPageTLSTag go there, and stay blackholes without it
+	BlockPage func() (plain, secure int)
 
 	mu      sync.Mutex
 	api     *API
@@ -269,6 +272,7 @@ func (e *Engine) reserved() []int {
 // its rules instead (one more lookup per connection), so that rule sees them.
 func (e *Engine) guard(base map[string]any) {
 	obs, _ := base["outbounds"].([]any)
+	e.blockPage(obs)
 	for _, o := range obs {
 		m, ok := o.(map[string]any)
 		if !ok || m["protocol"] != "freedom" {
@@ -1486,6 +1490,44 @@ func (e *Engine) Collect(ctx context.Context, connLog, destLog bool) Collected {
 		e.agg = newAggregate()
 	}
 	return out
+}
+
+// blockPage turns the panel's two block-page outbounds (blackholes as sent) into redirects to the
+// agent's block-page service, marked so the kernel lets them reach its ports and nothing else
+// (nft.BlockPageMark). Without the service they stay blackholes: a blocked site stays blocked. Only
+// these two tags, exactly: a guest's outbounds have tags of their own (sharemerge.go). Whatever else
+// was written in them (a protocol's own code) is replaced.
+func (e *Engine) blockPage(obs []any) {
+	plain, secure := 0, 0
+	if e.BlockPage != nil {
+		plain, secure = e.BlockPage()
+	}
+	for _, o := range obs {
+		m, ok := o.(map[string]any)
+		if !ok {
+			continue
+		}
+		tag, _ := m["tag"].(string)
+		port := 0
+		switch tag {
+		case proto.BlockPageHTTPTag:
+			port = plain
+		case proto.BlockPageTLSTag:
+			port = secure
+		default:
+			continue
+		}
+		// in place: the engine already holds these maps (Apply's list of outbounds)
+		clear(m)
+		m["tag"] = tag
+		if plain == 0 || secure == 0 {
+			m["protocol"] = "blackhole"
+			continue
+		}
+		m["protocol"] = "freedom"
+		m["settings"] = map[string]any{"redirect": fmt.Sprintf("127.0.0.1:%d", port)}
+		m["streamSettings"] = map[string]any{"sockopt": map[string]any{"mark": nft.BlockPageMark}}
+	}
 }
 
 // collectWait is how long a report waits for the engine.

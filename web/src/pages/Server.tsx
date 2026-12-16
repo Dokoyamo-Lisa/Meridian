@@ -16,9 +16,7 @@ import { PanelLinkCard } from './PanelLink'
 import { DynamicDNSCard, DynamicDNSFields, isName, confirmCloudflare } from './DynamicDNS'
 import { openConsole } from './consoleStore'
 import { ShareCodeBox, SharingPanel } from './Sharing'
-import { SecurityModePanel } from './SecurityMode'
-import { ServerAllowlistPanel } from './Allowlist'
-import { ServerPolicyPanel } from './PortPolicy'
+import { AccessControl } from './AccessControl'
 import { PrepSummary, PrepareCard, ReinstallDialog, SetupScriptPanel } from './ServerPrep'
 
 interface Metric {
@@ -663,10 +661,8 @@ export function ServerPage(props: { id: number }) {
 
       <Defer height={200}>{() => <ServerActivity id={srv.id} />}</Defer>
       <PanelLinkCard server={srv} onChanged={res.reload} n="11" />
-      {!srv.guest && srv.status !== 'pending' && <SecurityModePanel server={srv} onChanged={res.reload} />}
+      {!srv.guest && srv.status !== 'pending' && <AccessControl server={srv} n="12" onChanged={res.reload} />}
       {!srv.guest && srv.status !== 'pending' && <SetupScriptPanel server={srv} n="13" onChanged={res.reload} />}
-      {!srv.guest && srv.status !== 'pending' && <ServerAllowlistPanel server={srv} n="14" onChanged={res.reload} />}
-      {!srv.guest && srv.status !== 'pending' && <ServerPolicyPanel server={srv} n="15" onChanged={res.reload} />}
       {reinstall && (
         <ReinstallDialog
           server={srv}

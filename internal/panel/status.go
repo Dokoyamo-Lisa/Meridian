@@ -527,6 +527,7 @@ func (p *Panel) apiStatus(w http.ResponseWriter, r *http.Request) {
 type statusLive struct {
 	T       int64                    `json:"t"`
 	Servers map[string][]statusPoint `json:"servers" doc:"Per server id: [time, up, down] since the given time"`
+	LiveMS  int                      `json:"live_ms,omitempty" doc:"For the supervisor: how often new points come now, in milliseconds - the agents report every second while the dashboard is open (agent 1.7.0)"`
 }
 
 type statusPoint [3]int64
@@ -534,7 +535,8 @@ type statusPoint [3]int64
 // apiStatusLive serves recent throughput per server (the last 30 minutes at most), to whoever may see
 // the dashboard.
 func (p *Panel) apiStatusLive(w http.ResponseWriter, r *http.Request) {
-	if _, err := p.statusViewer(w, r); err != nil {
+	sup, err := p.statusViewer(w, r)
+	if err != nil {
 		writeErr(w, err)
 		return
 	}
@@ -545,9 +547,13 @@ func (p *Panel) apiStatusLive(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, err)
 		return
 	}
+	var watched []int64
 	for _, s := range servers {
 		if s.FirstSeenAt == 0 || s.StatusHidden {
 			continue
+		}
+		if sup && s.Online && s.caps().LiveSpeed {
+			watched = append(watched, s.ID)
 		}
 		ls := p.live.get(s.ID)
 		if ls == nil {
@@ -561,6 +567,14 @@ func (p *Panel) apiStatusLive(w http.ResponseWriter, r *http.Request) {
 		}
 		if len(pts) > 0 {
 			out.Servers[strconv.FormatInt(s.ID, 10)] = pts
+		}
+	}
+	// the supervisor's dashboard: its servers report every second while it is open (livespeed.go);
+	// visitors of a public status page never change how often servers report
+	if sup {
+		p.mon.watchSpeed(watched, time.Now())
+		if len(watched) > 0 && p.liveFaster() {
+			out.LiveMS = liveMS
 		}
 	}
 	w.Header().Set("Cache-Control", "no-store")

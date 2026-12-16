@@ -4,6 +4,7 @@
 // network and the graph keeps only them (Enter opens the first); pointing at a user lights their
 // servers, pointing at a server its users; choosing a user opens their card - their speed over the
 // last minutes (kept while the page is open), each server and protocol, each address and where it is.
+import '../drawbridge.css' // the route map's styles and the chips and tiles that share them: with the pages that use them
 import { useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { mergeByAddress } from '../livegroup'
 import { OnlineIP, SpeedView, bits, flag, ServerBrief } from '../api'
@@ -159,8 +160,17 @@ export function LiveGraph(props: { rows: LiveRow[]; speed?: SpeedView; servers: 
   }, [srv, height])
   const sy = (j: number) => place[j] ?? 12
   const sIndex = new Map(srv.map((s, j) => [s.id, j]))
-  const x1 = UW
-  const x2 = Math.max(UW + 200, w - SW)
+  // a narrow screen (a phone, an iPad in split view) shares its width between the columns instead of
+  // pushing the servers out of sight
+  const compact = w < UW + 200 + SW
+  const uw = compact ? Math.max(140, Math.round(w * 0.52)) : UW
+  const sw = compact ? Math.max(118, Math.round(w * 0.36)) : SW
+  const x1 = uw
+  const x2 = compact ? Math.max(uw + 24, w - sw) : Math.max(UW + 200, w - SW)
+  // light runs along every strand while there are few; with many, only along the ones pointed at -
+  // dozens of moving lines cost a phone more than they tell
+  const wires = list.reduce((a, u) => a + u.servers.size, 0)
+  const flowing = (on: boolean) => wires <= 60 || (on && !!(focusUser || hs))
   const focusUser = hu || sel
   const lit = (uid: number, sid: number) => (focusUser ? focusUser === uid : hs ? hs === sid : true)
   const chosen = users.find((u) => u.id === sel)
@@ -169,7 +179,7 @@ export function LiveGraph(props: { rows: LiveRow[]; speed?: SpeedView; servers: 
     lim ? t('{ips} of {limit} allowed', { ips: tCount(ips, '{n} address', '{n} addresses'), limit: lim }) : tCount(ips, '{n} address', '{n} addresses')
 
   return (
-    <div class={'lg' + (chosen ? ' with-card' : '')}>
+    <div class={'lg' + (chosen ? ' with-card' : '') + (compact ? ' compact' : '')}>
       <div class="lg-tools">
         <div class="search lg-find">
           <Icon name="search" size="sm" />
@@ -234,7 +244,7 @@ export function LiveGraph(props: { rows: LiveRow[]; speed?: SpeedView; servers: 
                   return (
                     <g class={'lg-wire' + (on ? (focusUser || hs ? ' lit' : '') : ' dim') + (v ? '' : ' idle')}>
                       <path d={d} class="strand" style={{ strokeWidth: width(v, maxV) }} />
-                      {v > 0 && <path d={d} class="flow" style={{ animationDuration: pace(v) + 's' }} />}
+                      {v > 0 && flowing(on) && <path d={d} class="flow" style={{ animationDuration: pace(v) + 's' }} />}
                     </g>
                   )
                 }),
@@ -246,7 +256,7 @@ export function LiveGraph(props: { rows: LiveRow[]; speed?: SpeedView; servers: 
                 <button
                   type="button"
                   class={'lg-user' + (sel === u.id ? ' sel' : '') + (focusUser && focusUser !== u.id ? ' dim' : '') + (hs && !u.servers.has(hs) ? ' dim' : '') + (over ? ' over' : '')}
-                  style={{ top: uy(i) + 'px', width: UW - 14 + 'px', height: PH + 'px' }}
+                  style={{ top: uy(i) + 'px', width: uw - 14 + 'px', height: PH + 'px' }}
                   onMouseEnter={() => setHU(u.id)}
                   onMouseLeave={() => setHU(0)}
                   onFocus={() => setHU(u.id)}
@@ -256,7 +266,7 @@ export function LiveGraph(props: { rows: LiveRow[]; speed?: SpeedView; servers: 
                 >
                   <span class="lg-rank">{order === 'speed' && total(u) > 0 ? i + 1 : ''}</span>
                   <b>{u.name}</b>
-                  <Spark values={props.history.get(u.id) || [total(u)]} w={42} h={16} />
+                  {!compact && <Spark values={props.history.get(u.id) || [total(u)]} w={42} h={16} />}
                   <span class="lg-v">{total(u) ? bits(u.down) : t('idle')}</span>
                 </button>
               )
@@ -265,7 +275,7 @@ export function LiveGraph(props: { rows: LiveRow[]; speed?: SpeedView; servers: 
               <button
                 type="button"
                 class={'lg-srv' + (hs === s.id ? ' hot' : '') + (focusUser && !users.find((u) => u.id === focusUser)?.servers.has(s.id) ? ' dim' : '')}
-                style={{ top: sy(j) + 'px', left: x2 + 'px', width: SW - 6 + 'px', height: SH + 'px' }}
+                style={{ top: sy(j) + 'px', left: x2 + 'px', width: sw - 6 + 'px', height: SH + 'px' }}
                 onMouseEnter={() => setHS(s.id)}
                 onMouseLeave={() => setHS(0)}
                 onFocus={() => setHS(s.id)}

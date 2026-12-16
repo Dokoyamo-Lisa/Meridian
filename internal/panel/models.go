@@ -45,13 +45,14 @@ type Settings struct {
 	MaintenanceNote  string  `json:"maintenance_note" doc:"A line added to the maintenance message, e.g. when it ends"`
 	AgentTransport   string  `json:"agent_transport" doc:"How agents talk to the panel: ws = each over one lasting WebSocket (the default; an agent makes HTTP requests by itself while its WebSocket cannot be opened, e.g. behind a proxy that does not pass WebSockets) | http = HTTP requests only. Agents follow within a minute; nothing restarts"`
 
-	StatusPage    string          `json:"status_page" doc:"off | home (the site's front page is the status page; the panel stays at /overview) | page (at /status)"`
-	StatusDomain  string          `json:"status_domain" doc:"Optional domain that shows only the status page and the users' sign-in, e.g. status.example.com (point it at the panel)"`
-	StatusAbout   string          `json:"status_about" doc:"A line of text on the sign-in page, e.g. who runs the service"`
-	StatusHub     *serverLocation `json:"status_hub" doc:"Where the panel is drawn on the status page's globe, with an arc from each server; null = not drawn"`
-	StatusPublic  bool            `json:"status_public" doc:"Visitors see every server on the status page without signing in - where it is, up or down, load, bandwidth, traffic, expiry date - and sign in from its top-right button. Off: visitors see only the sign-in. Prices are never shown"`
-	StatusIPs     bool            `json:"status_ips" doc:"The status page shows each server's public IP addresses - to everyone who opens it, you included (the panel always shows them). Off by default"`
-	StatusNetwork bool            `json:"status_network" doc:"A server's details on the status page show its network profile: routes, network, usage, score and /24, with the address masked. The panel asks RIPEstat about its /24 and PeeringDB about its network, never about the address. Off by default"`
+	StatusPage    string            `json:"status_page" doc:"off | home (the site's front page is the status page; the panel stays at /overview) | page (at /status)"`
+	StatusDomain  string            `json:"status_domain" doc:"Optional domain that shows only the status page and the users' sign-in, e.g. status.example.com (point it at the panel)"`
+	StatusAbout   string            `json:"status_about" doc:"A line of text on the sign-in page, e.g. who runs the service"`
+	StatusHub     *serverLocation   `json:"status_hub" doc:"Where the panel is drawn on the status page's globe, with an arc from each server; null = not drawn"`
+	StatusPublic  bool              `json:"status_public" doc:"Visitors see every server on the status page without signing in - where it is, up or down, load, bandwidth, traffic, expiry date - and sign in from its top-right button. Off: visitors see only the sign-in. Prices are never shown"`
+	BlockPage     BlockPageSettings `json:"block_page" doc:"The block page (blockpage.go): changed only through PUT /api/block-page"`
+	StatusIPs     bool              `json:"status_ips" doc:"The status page shows each server's public IP addresses - to everyone who opens it, you included (the panel always shows them). Off by default"`
+	StatusNetwork bool              `json:"status_network" doc:"A server's details on the status page show its network profile: routes, network, usage, score and /24, with the address masked. The panel asks RIPEstat about its /24 and PeeringDB about its network, never about the address. Off by default"`
 	// what of the status page visitors and users get, while it shows the servers to everyone (the
 	// supervisor always sees all of it)
 	StatusOverview bool     `json:"status_overview" doc:"Visitors and users get the overview - the globe, the totals, resources, bandwidth, throughput and the latest events. Off: they start at the list of servers. On by default"`

@@ -282,3 +282,22 @@ func TestSoloRules(t *testing.T) {
 		t.Errorf("counted: %v", got)
 	}
 }
+
+// TestRenderBlockPage: the block-page mark reaches the service's two loopback ports and nothing else,
+// and is refused everywhere while the service is not running - before the rule that keeps users off
+// this host, so the two never mix.
+func TestRenderBlockPage(t *testing.T) {
+	spec := Spec{LocalOnly: []int{50000, 50001}, BlockPage: []int{50002, 50003, 70000}}
+	out := New().render(spec)
+	allow := `meta mark 0x4d590000 oifname "lo" ip daddr 127.0.0.1 tcp dport { 50002, 50003 } accept`
+	refuse := `meta mark 0x4d590000 counter reject`
+	direct := `meta mark 0x4d580000 oifname "lo" counter reject`
+	a, r, d := strings.Index(out, allow), strings.Index(out, refuse), strings.Index(out, direct)
+	if a < 0 || r < 0 || d < 0 || !(a < r && r < d) || strings.Contains(out, "70000") {
+		t.Errorf("block page rules (allow %d, refuse %d, direct %d):\n%s", a, r, d, out)
+	}
+	out = New().render(Spec{LocalOnly: []int{50000, 50001}})
+	if strings.Contains(out, "0x4d590000 oifname") || !strings.Contains(out, refuse) {
+		t.Errorf("without the service:\n%s", out)
+	}
+}

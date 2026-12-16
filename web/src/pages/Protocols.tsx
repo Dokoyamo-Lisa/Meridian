@@ -1,3 +1,4 @@
+import '../drawbridge.css' // the route map's styles and the chips and tiles that share them: with the pages that use them
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { ApiError, AppSupport, Cert, ExtNode, NodeView, ProtocolCatalog, ProtocolCheck, Server, User, del, get, patch, post } from '../api'
 import { covers as coversName, sharedName } from '../certname'
@@ -7,6 +8,8 @@ import { navigate, setQuery, useLocation } from '../router'
 import { Check, Code, Empty, ErrorBox, Field, Loading, Menu, Modal, PageHead, Search, Seg, Toggle, ask, errText, run, toast, useAsync, usePoll, SECONDARY } from '../ui'
 import { AccessDialog, accessOf, accessText, setNodeUsers } from './ProtoAccess'
 import { DrawBridge } from './DrawBridge'
+import { AddCategory } from './BlockPage'
+import { DIRECT } from './BridgeEditor'
 import { ProtoModern } from './ProtoModern'
 
 // waitAction polls a queued server action until the agent reports back.
@@ -76,6 +79,37 @@ function savedLayout(): 'classic' | 'modern' {
   }
 }
 
+function savedMap(): boolean | null {
+  try {
+    const v = localStorage.getItem('meridian.protocols.map')
+    return v === 'open' ? true : v === 'closed' ? false : null
+  } catch {
+    return null
+  }
+}
+
+// Folding servers on the Protocols page: d is whether a server starts folded (null: folded once there
+// are many protocols, FOLD_FROM), o what the person chose for single servers since.
+type Folding = { d: boolean | null; o: Record<number, boolean> }
+const FOLD_FROM = 24
+
+function savedFolding(): Folding {
+  try {
+    const v = JSON.parse(localStorage.getItem('meridian.protocols.fold') || 'null')
+    if (v && typeof v === 'object' && typeof v.o === 'object') return { d: typeof v.d === 'boolean' ? v.d : null, o: v.o }
+  } catch {
+    /* a convenience only */
+  }
+  return { d: null, o: {} }
+}
+
+// kindSummary says what a server runs in one line: "VLESS 3 · Hysteria2 · WireGuard"
+function kindSummary(nodes: NodeView[]): string {
+  const n = new Map<string, number>()
+  for (const x of nodes) n.set(x.kind, (n.get(x.kind) || 0) + 1)
+  return [...n].map(([k, c]) => (kindNames[k] || k) + (c > 1 ? ` ${c}` : '')).join(' · ')
+}
+
 function savedView(): 'cards' | 'list' {
   try {
     return localStorage.getItem('meridian.protocols.view') === 'list' ? 'list' : 'cards'
@@ -99,7 +133,16 @@ export function Protocols() {
   const [view, setViewState] = useState<'cards' | 'list'>(savedView)
   const [access, setAccess] = useState<{ n: NodeView; s: Server } | null>(null)
   const [layout, setLayoutState] = useState<'classic' | 'modern'>(savedLayout)
-  const [mapOpen, setMapOpen] = useState(false)
+  // the route map: as the person last left it; until then open once anything passes on
+  const [mapPick, setMapPick] = useState<boolean | null>(savedMap)
+  const setMapOpen = (v: boolean) => {
+    setMapPick(v)
+    try {
+      localStorage.setItem('meridian.protocols.map', v ? 'open' : 'closed')
+    } catch {
+      /* a convenience only */
+    }
+  }
   const setLayout = (v: 'classic' | 'modern') => {
     setLayoutState(v)
     try {
@@ -117,7 +160,19 @@ export function Protocols() {
       /* a convenience only */
     }
   }
+  const [folding, setFoldingState] = useState<Folding>(savedFolding)
+  const setFolding = (f: Folding) => {
+    setFoldingState(f)
+    try {
+      localStorage.setItem('meridian.protocols.fold', JSON.stringify(f))
+    } catch {
+      /* a convenience only */
+    }
+  }
+  // the server the page is at now, for the jump bar
+  const [at, setAt] = useState(0)
   const servers = list.data || []
+  const mapOpen = mapPick ?? servers.some((s) => s.nodes.some((n) => n.pass_node || n.pass_ext))
   const people = users.data || []
   const user = forUser ? people.find((u) => u.id === forUser) : undefined
   const editing = editId ? servers.flatMap((s) => s.nodes.map((n) => ({ s, n }))).find((x) => x.n.id === editId) : undefined
@@ -142,6 +197,36 @@ export function Protocols() {
     return ok
   }
   const userCan = user ? servers.reduce((a, s) => a + s.nodes.filter((n) => !n.pass_only && accessOf(user, n) !== 'none').length, 0) : 0
+  // folding: never while finding something, choosing for a user or looking at one server
+  const foldsByDefault = folding.d ?? count >= FOLD_FROM
+  const canFold = !filtered && !user && !only && servers.length > 1
+  const isFolded = (id: number) => canFold && (folding.o[id] ?? foldsByDefault)
+  const toggleFold = (id: number) => setFolding({ d: folding.d, o: { ...folding.o, [id]: !isFolded(id) } })
+  const anyOpen = shown.some((x) => x.s.nodes.length > 0 && !isFolded(x.s.id))
+  const jumpTo = (id: number) => {
+    if (isFolded(id)) setFolding({ d: folding.d, o: { ...folding.o, [id]: false } })
+    setAt(id)
+    requestAnimationFrame(() => document.getElementById(`srv-${id}`)?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' }))
+  }
+  const jumpBar = useRef<HTMLDivElement>(null)
+  // the jump bar follows the page: the server whose section is at the top
+  useEffect(() => {
+    if (modern || !list.data || shown.length < 2) return
+    const io = new IntersectionObserver(
+      (es) => {
+        const top = es.filter((e) => e.isIntersecting).sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top)[0]
+        if (top) setAt(Number((top.target as HTMLElement).dataset.server))
+      },
+      { rootMargin: '-120px 0px -60% 0px' },
+    )
+    for (const el of document.querySelectorAll<HTMLElement>('section[data-server]')) io.observe(el)
+    return () => io.disconnect()
+  }, [modern, list.data, shown.map((x) => x.s.id).join(), view])
+  // keep the current server's chip in view in the bar
+  useEffect(() => {
+    const el = jumpBar.current?.querySelector<HTMLElement>(`[data-jump="${at}"]`)
+    if (el && jumpBar.current) jumpBar.current.scrollTo({ left: el.offsetLeft - 40, behavior: 'smooth' })
+  }, [at])
 
   return (
     <>
@@ -234,7 +319,38 @@ export function Protocols() {
           />
         </div>
       )}
-      {!modern && list.data && servers.length > 0 && !user && !only && <DrawBridge servers={servers} onChanged={reload} />}
+      {!modern && list.data && servers.length > 0 && !user && !only && (
+        <div class={'pm-map' + (mapOpen ? ' open' : '')}>
+          <button type="button" class="pm-map-head" onClick={() => setMapOpen(!mapOpen)} aria-expanded={mapOpen}>
+            <Icon name="route" size="sm" />
+            <span>{t('DrawBridge · route map')}</span>
+            <small>{t('{n} passing', { n: servers.reduce((a, s) => a + s.nodes.filter((n) => n.pass_node || n.pass_ext).length, 0) })}</small>
+            <Icon name="chevron" size="sm" />
+          </button>
+          {mapOpen && <DrawBridge servers={servers} onChanged={reload} />}
+        </div>
+      )}
+      {!modern && list.data && shown.length > 1 && (
+        <nav class="proto-jump" aria-label={t('Go to a server')}>
+          <div class="proto-jump-list" ref={jumpBar}>
+          {shown.map(({ s, nodes }) =>
+            filtered && nodes.length === 0 ? null : (
+              <button type="button" data-jump={s.id} class={'proto-jump-s' + (at === s.id ? ' on' : '') + (s.status === 'offline' ? ' off' : '')} onClick={() => jumpTo(s.id)}>
+                <span class={'dot ' + (s.status === 'online' ? 'good' : s.status === 'offline' ? 'crit' : 'warn')} />
+                {s.name}
+                <small>{filtered ? nodes.length : s.nodes.length}</small>
+              </button>
+            ),
+          )}
+          </div>
+          {canFold && (
+            <button type="button" class="proto-jump-fold" onClick={() => setFolding({ d: anyOpen, o: {} })}>
+              <Icon name="chevron" size="sm" />
+              {anyOpen ? t('Fold all') : t('Unfold all')}
+            </button>
+          )}
+        </nav>
+      )}
       {user && (
         <div class="proto-user">
           <div class="grow">
@@ -282,11 +398,22 @@ export function Protocols() {
       )}
       {(modern ? [] : shown).map(({ s, nodes }) =>
         filtered && nodes.length === 0 ? null : (
-          <section class="panel">
+          <section class={'panel proto-srv' + (isFolded(s.id) ? ' folded' : '')} id={`srv-${s.id}`} data-server={s.id}>
             <div class="ph">
+              {canFold && s.nodes.length > 0 && (
+                <button type="button" class="proto-fold" onClick={() => toggleFold(s.id)} aria-expanded={!isFolded(s.id)} aria-label={isFolded(s.id) ? t('Show the protocols of {name}', { name: s.name }) : t('Fold {name}', { name: s.name })}>
+                  <Icon name="chevron" size="sm" />
+                </button>
+              )}
               <h2 class="h">
                 <a href={`/servers/${s.id}`}>{s.name}</a>
               </h2>
+              {isFolded(s.id) && (
+                <button type="button" class="proto-sum" onClick={() => toggleFold(s.id)}>
+                  {kindSummary(s.nodes)}
+                  {s.nodes.some((n) => n.pass_broken) && <span class="badge crit">{t('needs a look')}</span>}
+                </button>
+              )}
               <span class="pm">
                 {s.status === 'pending'
                   ? t('waiting for its agent - protocols start once it connects')
@@ -299,7 +426,7 @@ export function Protocols() {
                 </button>
               </span>
             </div>
-            {s.nodes.length === 0 ? (
+            {isFolded(s.id) ? null : s.nodes.length === 0 ? (
               <p class="muted" style="margin:0 0 8px">
                 {t('No protocols yet. VLESS with REALITY is the best start - it needs no domain and looks like a visit to a big website.')}
               </p>
@@ -421,6 +548,7 @@ function ProtoTable(props: {
                   <div class="cell-sub">
                     {t('port')} <span class="mono">{n.public_port || n.port}</span> {n.net === 'both' ? 'tcp+udp' : n.net}
                     {n.pass_broken ? <span class="crit-ink"> · {t('proxy pass blocked')}</span> : n.pass_name ? ` · ${t('through {name}', { name: n.pass_name })}` : ''}
+                    {fallbackNote(n) && <span class="faint"> · {fallbackNote(n)}</span>}
                   </div>
                 </td>
                 <td class="hide-sm">
@@ -449,6 +577,14 @@ function ProtoTable(props: {
 }
 
 // ---------------------------------------------------------------- one protocol
+
+// fallbackNote says how a protocol's proxy pass is backed up ('' = not at all)
+export function fallbackNote(n: NodeView): string {
+  const bk = n.pass_backups || []
+  const lines = bk.filter((b) => b !== DIRECT).length
+  if (!lines) return bk.includes(DIRECT) ? t('leaves directly if the exit fails') : ''
+  return tCount(lines, '{n} fallback', '{n} fallbacks')
+}
 
 export function AppDots(props: { apps: AppSupport[] }) {
   const ok = props.apps.filter((a) => a.ok)
@@ -623,6 +759,7 @@ export function ProtocolCard(props: {
       <span class={'ellipsis' + (n.pass_broken ? ' crit-ink' : '')}>
         {n.pass_name || (n.pass_ext ? t('external node #{id}', { id: n.pass_ext }) : t('protocol #{id}', { id: n.pass_node }))}
         {n.pass_broken ? ` · ${t('blocked')}` : ''}
+        {fallbackNote(n) && <span class="faint"> · {fallbackNote(n)}</span>}
       </span>,
     ])
   if (n.blocked_sites?.length) {
@@ -643,7 +780,7 @@ export function ProtocolCard(props: {
   facts.push([t('Online'), <span>{t('{n} IPs', { n: n.online })}</span>])
 
   return (
-    <div class={'proto' + (n.enabled ? '' : ' off') + (props.forUser && accessOf(props.forUser.user, n) !== 'none' && !n.pass_only ? ' chosen' : '')}>
+    <div class={'proto' + (n.enabled ? '' : ' off') + (n.pass_broken ? ' broken' : '') + (props.forUser && accessOf(props.forUser.user, n) !== 'none' && !n.pass_only ? ' chosen' : '')}>
       {props.forUser && (
         <label class="proto-for" title={n.pass_only ? t('It serves only proxy passes') : accessText(accessOf(props.forUser.user, n))}>
           <input
@@ -1060,6 +1197,10 @@ export function ProtocolEditor(props: { servers: Server[]; server?: Server; node
   const codeBox = useRef<HTMLTextAreaElement>(null)
   const [passNode, setPassNode] = useState(n?.pass_node || 0)
   const [passExt, setPassExt] = useState(n?.pass_ext || 0)
+  // fallback routes: other exits tried in order while the main one does not answer, and whether
+  // traffic finally leaves directly from this server (DIRECT, always last)
+  const [backups, setBackups] = useState<number[]>((n?.pass_backups || []).filter((b) => b !== DIRECT))
+  const [directLast, setDirectLast] = useState((n?.pass_backups || []).includes(DIRECT))
   const extNodes = useAsync(() => get<ExtNode[]>('/api/external-nodes'))
   const [passOnly, setPassOnly] = useState(!!n?.pass_only)
   // whether users may also connect to the chosen exit directly (a setting of the exit)
@@ -1245,6 +1386,8 @@ export function ProtocolEditor(props: { servers: Server[]; server?: Server; node
       if (k?.engine === 'xray') {
         req.pass_node = passNode
         req.pass_ext = passExt
+        // fallbacks need a main exit that is a protocol here; without one there are none
+        req.pass_backups = passNode > 0 ? [...backups.filter((b) => b !== passNode), ...(directLast ? [DIRECT] : [])] : []
       }
       if (kind !== 'wireguard') req.pass_only = passOnly
       if (canBlock(kind)) req.blocked_sites = blocked
@@ -1672,13 +1815,14 @@ export function ProtocolEditor(props: { servers: Server[]; server?: Server; node
                     onInput={(e) => setBlockedText(e.currentTarget.value)}
                   />
                 </Field>
+                <AddCategory text={blockedText} onChange={setBlockedText} />
               </details>
             ) : (
               kind && <p style="font-size:12px;margin:14px 0 0;color:var(--ink-3)">{t('{label} cannot block single sites: it carries traffic without knowing which site it is for.', { label: k?.label || kind })}</p>
             )}
 
             {kind && (xray || (kind !== 'wireguard' && !solo(kind))) && (
-              <details class="adv">
+              <details class="adv" open={!!(n?.pass_node || n?.pass_ext)}>
                 <summary>{xray ? t('Proxy pass, address override and more') : t('More')}</summary>
                 {xray && !d.cdn && (
                   <Field label={t('Address override')} hint={t("A different domain or IP in links for this protocol only. Empty = its own address, or the server's.")}>
@@ -1748,6 +1892,22 @@ export function ProtocolEditor(props: { servers: Server[]; server?: Server; node
                   </Field>
                 )}
                 {xray && passNode > 0 && (
+                  <FallbackRoutes
+                    list={backups.filter((b) => b !== passNode)}
+                    setList={setBackups}
+                    direct={directLast}
+                    setDirect={setDirectLast}
+                    choices={exits.filter((x) => x.node.id !== passNode)}
+                    nameOf={(id) => {
+                      const e = exitOf(id)
+                      const xs = e && props.servers.find((y) => y.id === e.server_id)
+                      return e && xs ? `${xs.name} · ${e.label}` : t('A removed protocol')
+                    }}
+                    server={server?.name || t('this server')}
+                    first={!(n?.pass_backups || []).length}
+                  />
+                )}
+                {xray && passNode > 0 && (
                   <Check
                     checked={exitDirect}
                     onChange={setExitDirect}
@@ -1784,6 +1944,88 @@ export function ProtocolEditor(props: { servers: Server[]; server?: Server; node
         </div>
       </form>
     </Modal>
+  )
+}
+
+// FallbackRoutes is the protocol window's list of backup exits: other exits tried in order while the
+// main one does not answer, and optionally leaving directly from this server as the last resort. Xray
+// checks every line each minute and switches by itself, so users keep the same link and never pick
+// another node. (DrawBridge's route editor can also build a new way through several servers.)
+function FallbackRoutes(props: {
+  list: number[]
+  setList: (v: number[]) => void
+  direct: boolean
+  setDirect: (v: boolean) => void
+  choices: { srv: Server; node: NodeView; then: string }[]
+  nameOf: (id: number) => string
+  server: string
+  first: boolean // no fallback yet: the first one costs one Xray restart, on a click
+}) {
+  const { list, setList } = props
+  const free = props.choices.filter((x) => !list.includes(x.node.id))
+  const move = (i: number, by: number) => {
+    const v = [...list]
+    ;[v[i], v[i + by]] = [v[i + by], v[i]]
+    setList(v)
+  }
+  const on = list.length > 0 || props.direct
+  return (
+    <div class="fallback">
+      <div class="fallback-head">
+        <b>{t('Fallback routes')}</b>
+        <small class="muted">
+          {t('While the main exit does not answer, traffic takes the first fallback that does, and comes back by itself once the main exit answers again. Every route is checked each minute. Users keep the same link: nobody has to switch nodes.')}
+        </small>
+      </div>
+      {list.length > 0 && (
+        <ol class="fallback-list">
+          {list.map((id, i) => (
+            <li key={id}>
+              <span class="fallback-rank">{i + 1}</span>
+              <span class="ellipsis">{props.nameOf(id)}</span>
+              <button type="button" class="icon-btn sm" disabled={i === 0} onClick={() => move(i, -1)} aria-label={t('Earlier')} title={t('Try it earlier')}>
+                ↑
+              </button>
+              <button type="button" class="icon-btn sm" disabled={i === list.length - 1} onClick={() => move(i, 1)} aria-label={t('Later')} title={t('Try it later')}>
+                ↓
+              </button>
+              <button type="button" class="icon-btn sm" onClick={() => setList(list.filter((x) => x !== id))} aria-label={t('Delete')} title={t('Remove this fallback')}>
+                <Icon name="close" size="sm" />
+              </button>
+            </li>
+          ))}
+        </ol>
+      )}
+      {free.length > 0 ? (
+        <select
+          class="input"
+          value=""
+          aria-label={t('Add a fallback route')}
+          onChange={(e) => {
+            const id = Number(e.currentTarget.value)
+            if (id) setList([...list, id])
+            e.currentTarget.value = ''
+          }}
+        >
+          <option value="">{list.length ? t('+ Add another fallback') : t('+ Add a fallback route')}</option>
+          {free.map((x) => (
+            <option value={x.node.id}>
+              {x.srv.name} · {x.node.label} :{x.node.port}
+              {x.then && ` → ${x.then}`}
+            </option>
+          ))}
+        </select>
+      ) : (
+        !list.length && <small class="muted">{t('No other exit can take over: add a protocol on another server first.')}</small>
+      )}
+      <Check
+        checked={props.direct}
+        onChange={props.setDirect}
+        label={t('As a last resort, leave directly from {server}', { server: props.server })}
+        hint={t('When no route answers, traffic reaches sites from this server instead of being blocked. Sites then see this server’s address.')}
+      />
+      {on && props.first && <small class="muted">{t('Checking routes may need one Xray restart on this server. It is shown as a restart needed and waits for your click.')}</small>}
+    </div>
   )
 }
 

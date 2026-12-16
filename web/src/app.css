@@ -381,6 +381,18 @@ pre.code { max-height: 420px; overflow: auto; white-space: pre; word-break: norm
 .tabs button[aria-selected="true"] { color: var(--ink); }
 .tabs button[aria-selected="true"]::after { content: ""; position: absolute; left: 12px; right: 12px; bottom: -1px; height: 1px; background: var(--accent); }
 .tabs .count { color: var(--ink-4); margin-left: 4px; font-size: 11.5px; }
+/* the line under the chosen tab slides from tab to tab (Tabs in ui.tsx) */
+.tabs { position: relative; scroll-behavior: smooth; -webkit-overflow-scrolling: touch; }
+.tabs button { transition: color .2s var(--ease); }
+.tabs.inked button[aria-selected="true"]::after { display: none; }
+.tabs-ink { position: absolute; left: 0; bottom: 0; height: 1.5px; border-radius: 1px; background: var(--accent); pointer-events: none; transition: transform .38s var(--ease-out), width .38s var(--ease-out); }
+:root:is([data-theme="postmodern"], [data-theme="minecraft"]) .tabs-ink { display: none; }
+:root[data-theme="minecraft"] .tabs.inked button[aria-selected="true"]::after { display: block; }
+/* a page eases in when it is opened; a tab's content when it is chosen. Opacity only: a transform
+   here would carry the page's windows (fixed, inside it) along while it runs */
+.page-in { animation: page-in .28s var(--ease) backwards; }
+.tab-pane { animation: page-in .22s var(--ease) backwards; }
+@keyframes page-in { from { opacity: 0; } }
 
 /* login */
 .login { min-height: 100vh; display: grid; place-items: center; padding: 24px; }
@@ -881,3 +893,164 @@ label.btn.disabled { opacity: .55; pointer-events: none; }
 .sk { display: block; height: 10px; border-radius: 3px; background: linear-gradient(90deg, var(--hover) 25%, var(--line-2) 50%, var(--hover) 75%); background-size: 300% 100%; animation: sk 1.6s ease-in-out infinite; }
 @keyframes sk { from { background-position: 100% 0; } to { background-position: 0 0; } }
 @media (max-width: 700px) { .nav-gap { margin: 0 4px; } }
+
+/* protocol window: fallback routes of a proxy pass */
+.fallback { display: grid; gap: 10px; margin: 6px 0 14px; padding: 12px 14px; border: 1px solid var(--line-2); border-radius: 10px; background: var(--accent-soft); }
+.fallback-head { display: grid; gap: 3px; }
+.fallback-head small { line-height: 1.45; }
+.fallback-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.fallback-list li { display: flex; align-items: center; gap: 6px; min-width: 0; padding: 6px 6px 6px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+.fallback-list li .ellipsis { flex: 1; min-width: 0; }
+.fallback-rank { flex: none; display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; font-size: 11px; font-weight: 600; color: var(--on-accent); background: var(--accent); }
+@media (pointer: coarse) { .fallback-list .icon-btn { min-width: 36px; min-height: 36px; } }
+
+/* Audit: the change log as a timeline */
+.audit-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 18px; }
+.audit-more { flex-basis: 100%; }
+.audit-more > summary { display: inline-block; cursor: pointer; font-size: 12px; color: var(--ink-3); list-style: none; }
+.audit-more > summary::-webkit-details-marker { display: none; }
+.audit-more[open] > summary { margin-bottom: 8px; color: var(--ink-2); }
+.audit-days { display: grid; gap: 22px; }
+.audit-day h3 { position: sticky; top: 0; z-index: 1; margin: 0 0 6px; padding: 6px 0; font-size: 13px; font-weight: 600; background: var(--page); }
+.audit-day h3 small { margin-left: 6px; font-weight: 400; color: var(--ink-3); }
+.audit-list { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); }
+.audit-item { border-bottom: 1px solid var(--line); }
+.audit-row { display: grid; grid-template-columns: max-content 10px minmax(0, 1fr) auto 16px; align-items: center; gap: 10px; width: 100%; padding: 10px 4px; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; border-radius: 8px; transition: background .18s ease; }
+.audit-row:hover { background: var(--hover); }
+.audit-row .ic { color: var(--ink-4); transition: transform .22s cubic-bezier(.2, .7, .2, 1); }
+.audit-item.open .audit-row .ic { transform: rotate(180deg); }
+.audit-time { min-width: 44px; font-size: 12px; color: var(--ink-3); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.audit-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ink-4); }
+.audit-dot.good { background: var(--good); } .audit-dot.warn { background: var(--warn); } .audit-dot.crit { background: var(--crit); } .audit-dot.accent { background: var(--accent); }
+.audit-what { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.audit-what small { display: block; margin-top: 2px; font-size: 11.5px; color: var(--ink-3); }
+.audit-row .badge { max-width: 220px; overflow: hidden; text-overflow: ellipsis; }
+.audit-detail { display: grid; gap: 8px; padding: 2px 4px 14px 72px; animation: rise .24s cubic-bezier(.2, .7, .2, 1); }
+.audit-servers { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.audit-tech > summary { cursor: pointer; font-size: 12px; color: var(--ink-3); }
+@media (max-width: 640px) {
+  .audit-row { grid-template-columns: 10px minmax(0, 1fr) 16px; row-gap: 4px; }
+  .audit-time { display: none; }
+  .audit-row .badge { grid-column: 2; grid-row: 2; justify-self: start; max-width: 100%; }
+  .audit-row .ic { grid-column: 3; grid-row: 1; }
+  .audit-detail { padding-left: 20px; }
+}
+
+/* ------------------------------------------------------------------ iPhone and iPad
+   Heights follow the visible screen (Safari's toolbars come and go; 100vh is taller than what shows),
+   nothing sits under the notch or the home indicator, and on a phone a window rises from the bottom
+   with its buttons always in reach. */
+.modal { max-height: calc(100dvh - 40px); }
+.scrim { padding: max(20px, env(safe-area-inset-top)) max(20px, env(safe-area-inset-right)) max(20px, env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left)); }
+.toasts { bottom: max(22px, calc(env(safe-area-inset-bottom) + 12px)); }
+@keyframes sheet-up { from { transform: translateY(40px); opacity: 0; } }
+@media (max-width: 560px) {
+  .scrim { place-items: end stretch; padding: 0; padding-top: max(24px, env(safe-area-inset-top)); }
+  .modal, .modal.wide { width: 100%; max-height: calc(100dvh - max(24px, env(safe-area-inset-top))); border-radius: 18px 18px 0 0; animation: sheet-up .34s var(--ease-out); }
+  .modal-foot { position: sticky; bottom: 0; z-index: 1; padding-bottom: max(18px, calc(env(safe-area-inset-bottom) + 10px)); background: var(--surface); border-top: 1px solid var(--line); }
+  .modal-foot .btn { flex: 1 1 auto; justify-content: center; }
+  .modal-foot .left { flex-basis: 100%; }
+  .modal-foot { flex-wrap: wrap; }
+}
+/* iOS zooms into any field whose text is smaller than 16px when it is tapped: on touch screens they are 16px */
+@media (pointer: coarse) and (max-width: 1100px) {
+  .input, select.input, textarea.input { font-size: 16px; }
+}
+/* touch: targets big enough for a finger, and no hover effects that stick after a tap */
+@media (pointer: coarse) {
+  .icon-btn { min-width: 36px; min-height: 36px; }
+  .tabs button { padding-top: 11px; padding-bottom: 11px; }
+  .seg button { padding: 7px 12px; }
+}
+/* iPad (portrait and landscape): two numbers a row where four do not fit, roomier tables */
+@media (min-width: 701px) and (max-width: 1180px) {
+  .t td { padding-top: 12px; padding-bottom: 12px; }
+}
+
+/* ------------------------------------------------------------------ Protocols: cards
+   A thin edge says the state at a glance (working, turned off, its proxy pass blocked); the buttons
+   sit at the bottom so a row of cards lines up; cards rise in one after another when the page opens. */
+.proto { position: relative; transition: border-color .2s, transform .25s var(--ease-out), box-shadow .25s var(--ease-out); }
+.proto::before { content: ""; position: absolute; left: -1px; top: 14px; bottom: 14px; width: 2px; border-radius: 2px; background: var(--good); opacity: .75; transition: background .25s; }
+.proto.off::before { background: var(--ink-4); }
+.proto.broken::before { background: var(--crit); opacity: 1; }
+.proto .kv > * { min-width: 0; }
+.proto .foot { margin-top: auto; padding-top: 4px; }
+@media (hover: hover) { .proto:hover { transform: translateY(-1px); box-shadow: 0 10px 24px -16px rgba(0, 0, 0, .45); } }
+.protos > .proto { animation: rise .38s var(--ease-out) backwards; }
+.protos > .proto:nth-child(2) { animation-delay: .03s; } .protos > .proto:nth-child(3) { animation-delay: .06s; }
+.protos > .proto:nth-child(4) { animation-delay: .09s; } .protos > .proto:nth-child(5) { animation-delay: .12s; }
+.protos > .proto:nth-child(n+6) { animation-delay: .15s; }
+:root:is([data-theme="postmodern"], [data-theme="minecraft"], [data-theme="time"]) .proto::before { display: none; }
+@media (max-width: 560px) {
+  .protos { grid-template-columns: minmax(0, 1fr); }
+  .proto .foot .btn { flex: 1 1 auto; justify-content: center; }
+}
+/* a card's open menu stays above the cards after it (a card is positioned for its state edge) */
+.proto:focus-within, .proto:has(.menu) { z-index: 3; }
+
+/* ------------------------------------------------------------------ a server's Access control (AccessControl.tsx)
+   Three parts as cards that say where each stands; the chosen part's panel below, without its own
+   heading line (it is the same panel the server page showed on its own). */
+.ac-parts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 2px 0 16px; }
+.ac-parts button { display: grid; gap: 3px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: none; color: var(--ink-2); text-align: left; cursor: pointer; transition: border-color .2s, background .2s, color .2s; }
+.ac-parts button b { font-weight: 500; font-size: 13px; }
+.ac-parts button small { font-size: 11.5px; color: var(--ink-3); }
+.ac-parts button:hover { border-color: var(--line-2); }
+.ac-parts button.on { border-color: var(--accent); background: var(--accent-soft); color: var(--ink); }
+.ac-body > .panel, .ac-older > .panel { border-top: 0; padding-top: 0; margin-bottom: 0; }
+.ac-body > .panel > .ph .pn, .ac-older > .panel > .ph .pn { display: none; }
+.ac-body > .panel > .ph .h { font-size: 15px; }
+.ac-older { margin-top: 18px; padding-top: 12px; border-top: 1px dashed var(--line-2); }
+.ac-older > summary { cursor: pointer; font-size: 12.5px; color: var(--ink-3); margin-bottom: 10px; }
+@media (max-width: 640px) { .ac-parts { grid-template-columns: minmax(0, 1fr); } }
+
+/* ------------------------------------------------------------------ Protocols: finding a server among many
+   A bar of the servers that stays under the top bar (jump to one; it follows the page), and server
+   sections that fold to one line saying what they run. */
+.proto-jump { position: sticky; top: var(--top); z-index: 6; display: flex; align-items: center; gap: 8px; margin: 0 calc(var(--pad) * -1) 18px; padding: 8px var(--pad); background: color-mix(in srgb, var(--page) 88%, transparent); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); border-bottom: 1px solid var(--line); }
+.proto-jump-list { display: flex; gap: 6px; flex: 1; min-width: 0; overflow-x: auto; scrollbar-width: none; scroll-snap-type: x proximity; mask-image: linear-gradient(90deg, #000 calc(100% - 24px), transparent); }
+.proto-jump-list::-webkit-scrollbar { display: none; }
+.proto-jump-s, .proto-jump-fold { display: inline-flex; align-items: center; gap: 7px; flex: none; height: 30px; padding: 0 11px; border: 1px solid var(--line); border-radius: 999px; background: none; color: var(--ink-2); font-size: 12.5px; white-space: nowrap; cursor: pointer; scroll-snap-align: start; transition: color .2s, border-color .2s, background .2s; }
+.proto-jump-s small { color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.proto-jump-s:hover { border-color: var(--line-2); color: var(--ink); }
+.proto-jump-s.on { border-color: var(--accent); background: var(--accent-soft); color: var(--ink); }
+.proto-jump-s.off { color: var(--ink-3); }
+.proto-jump-fold { color: var(--ink-3); }
+.proto-jump-fold .ic { transform: rotate(-90deg); }
+.proto-srv { scroll-margin-top: calc(var(--top) + 60px); }
+.proto-srv.folded { margin-bottom: 0; padding-bottom: 2px; }
+.proto-srv.folded .ph { margin-bottom: 10px; }
+.proto-fold { display: grid; place-items: center; width: 26px; height: 26px; margin-right: -4px; border: 0; border-radius: 6px; background: none; color: var(--ink-3); cursor: pointer; }
+.proto-fold:hover { background: var(--hover); color: var(--ink); }
+.proto-fold .ic { transition: transform .25s var(--ease-out); }
+.proto-srv.folded .proto-fold .ic { transform: rotate(-90deg); }
+.proto-sum { display: inline-flex; align-items: center; gap: 8px; min-width: 0; padding: 0; border: 0; background: none; color: var(--ink-3); font-size: 12.5px; text-align: left; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.proto-sum:hover { color: var(--ink-2); }
+.proto-srv:not(.folded) > .ph ~ * { animation: page-in .3s var(--ease-out) backwards; }
+@media (max-width: 560px) {
+  .proto-sum { flex: 1 1 100%; order: 3; }
+  .proto-jump-s, .proto-jump-fold { height: 34px; }
+  .proto-jump-fold { padding: 0 10px; }
+}
+
+/* ------------------------------------------------------------------ Servers: small cards (Servers.tsx › ServerCard)
+   The Protocols page's card (.proto: the state as its edge) made smaller: a glance at many servers. */
+.scards { display: grid; grid-template-columns: repeat(auto-fill, minmax(232px, 1fr)); gap: 10px; margin: 4px 0 18px; }
+.scard { gap: 7px; padding: 12px 13px 11px; cursor: pointer; animation: rise .38s var(--ease-out) backwards; }
+.scard.off { opacity: .75; }
+.scard .head { gap: 8px; min-height: 26px; }
+.scard .head input[type="checkbox"] { margin: 0; }
+.scard .head .btn { height: 26px; padding: 0 7px; }
+.scard-name { font-weight: 500; font-size: 14px; color: var(--ink); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.scard-where { margin-top: -3px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.scard-nums { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; padding-top: 7px; border-top: 1px solid var(--line); font-size: 11px; color: var(--ink-3); }
+.scard-nums span { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.scard-nums b { font-weight: 500; font-size: 13px; color: var(--ink); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.scard-meters { display: grid; grid-template-columns: auto 1fr auto 1fr; align-items: center; gap: 6px 7px; }
+.scards > .scard:nth-child(2) { animation-delay: .03s; } .scards > .scard:nth-child(3) { animation-delay: .06s; }
+.scards > .scard:nth-child(4) { animation-delay: .09s; } .scards > .scard:nth-child(n+5) { animation-delay: .12s; }
+.sc-grp { scroll-margin-top: calc(var(--top) + 60px); }
+.sc-grp > .sx-gh { border-bottom: 1px solid var(--line); margin-bottom: 8px; }
+tbody[data-group] { scroll-margin-top: calc(var(--top) + 60px); }
+@media (max-width: 560px) { .scards { grid-template-columns: minmax(0, 1fr); } }

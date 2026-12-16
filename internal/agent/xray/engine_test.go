@@ -238,3 +238,38 @@ func TestLockWithin(t *testing.T) {
 		t.Errorf("waited %v", d)
 	}
 }
+
+// TestBlockPageOutbounds: the panel's two block-page outbounds (blackholes as sent) go to the
+// block-page service's ports, marked for it, while it runs - whatever was written in them - and stay
+// blackholes while it does not; a look-alike tag (a guest's) is left alone.
+func TestBlockPageOutbounds(t *testing.T) {
+	base := json.RawMessage(`{"outbounds":[{"tag":"direct","protocol":"freedom"},
+		{"tag":"block-page-http","protocol":"blackhole"},
+		{"tag":"block-page-tls","protocol":"freedom","settings":{"redirect":"203.0.113.9:443"},"streamSettings":{"sockopt":{"mark":7}}},
+		{"tag":"g1.block-page-tls","protocol":"blackhole"}],"routing":{"rules":[]}}`)
+	for _, running := range []bool{true, false} {
+		e := &Engine{RunDir: t.TempDir(), APIPort: 50000, KernelGuard: func() bool { return true }, Reserved: func() []int { return []int{50000, 50001} },
+			BlockPage: func() (int, int) {
+				if running {
+					return 50002, 50003
+				}
+				return 0, 0
+			}}
+		r, err := e.render(&proto.Xray{Base: base}, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ob := func(tag string) string { b, _ := json.Marshal(r.outbounds[tag]); return string(b) }
+		if running {
+			if ob("block-page-http") != `{"protocol":"freedom","settings":{"redirect":"127.0.0.1:50002"},"streamSettings":{"sockopt":{"mark":1297678336}},"tag":"block-page-http"}` ||
+				ob("block-page-tls") != `{"protocol":"freedom","settings":{"redirect":"127.0.0.1:50003"},"streamSettings":{"sockopt":{"mark":1297678336}},"tag":"block-page-tls"}` {
+				t.Errorf("running: %s %s", ob("block-page-http"), ob("block-page-tls"))
+			}
+		} else if ob("block-page-http") != `{"protocol":"blackhole","tag":"block-page-http"}` || ob("block-page-tls") != `{"protocol":"blackhole","tag":"block-page-tls"}` {
+			t.Errorf("not running: %s %s", ob("block-page-http"), ob("block-page-tls"))
+		}
+		if ob("g1.block-page-tls") != `{"protocol":"blackhole","tag":"g1.block-page-tls"}` {
+			t.Errorf("a guest's: %s", ob("g1.block-page-tls"))
+		}
+	}
+}

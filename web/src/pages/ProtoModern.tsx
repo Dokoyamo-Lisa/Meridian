@@ -3,6 +3,7 @@
 // where it passes its traffic. A strip of numbers on top doubles as quick filters (everything that
 // passes, has backups, is turned off or needs a look); a chip opens the protocol, the server's name its
 // page. The route map (DrawBridge) sits above it, folded away until wanted.
+import '../drawbridge.css' // the route map's styles and the chips and tiles that share them: with the pages that use them
 import { useMemo, useState } from 'preact/hooks'
 import { NodeView, Server, flag } from '../api'
 import { t, tCount } from '../i18n.ts'

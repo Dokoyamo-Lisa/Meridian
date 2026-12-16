@@ -414,3 +414,53 @@ func TestPortPolicyConvenience(t *testing.T) {
 		t.Errorf("the summary with a problem: %v", acc)
 	}
 }
+
+// TestPortPolicyFixedAddresses: an entry can let in addresses and networks written in (for machines
+// whose address does not change, as the older IP allowlist did) besides what its credential reports;
+// they reach the agent with the entry, are checked where they enter, and count as letting the entry in.
+func TestPortPolicyFixedAddresses(t *testing.T) {
+	h := newHarness(t)
+	b := h.browser()
+	b.login("owner", "owner-password-1")
+	tokyo := id(b.must("POST", "/api/servers", map[string]any{"name": "Tokyo", "address": "203.0.113.20"}, 201)["server"].(map[string]any)["id"])
+	helloCaps(t, h, tokyo, "203.0.113.20", proto.Caps{Systemd: true, Nftables: true, PortPolicy: true})
+	h.p.live.put(tokyo, proto.Live{Inventory: inventory(22)})
+	path := func(rest string) string { return fmt.Sprintf("/api/servers/%d/policy%s", tokyo, rest) }
+	b.must("PUT", path("/ports"), map[string]any{"proto": "tcp", "port": 22, "access": "entries"}, 200)
+
+	// bad input is refused where it enters
+	b.must("POST", path("/entries"), map[string]any{"name": "office", "ports": []any{"tcp/22"}, "fixed": []any{"not-an-address"}}, 400)
+	b.must("POST", path("/entries"), map[string]any{"name": "office", "ports": []any{"tcp/22"}, "fixed": []any{"10.0.0.0/4"}}, 400)
+	b.must("POST", path("/entries"), map[string]any{"name": "office", "ports": []any{"tcp/22"},
+		"fixed": []any{"203.0.113.1", "203.0.113.2", "203.0.113.3", "203.0.113.4", "203.0.113.5", "203.0.113.6", "203.0.113.7"}}, 400)
+
+	made := b.must("POST", path("/entries"), map[string]any{"name": "office", "ports": []any{"tcp/22"}, "fixed": []any{"198.51.100.7", " 198.51.100.0/24 ", "198.51.100.7"}}, 200)
+	e := made["entry"].(map[string]any)
+	if fmt.Sprint(e["fixed"]) != "[198.51.100.7 198.51.100.0/24]" || len(e["reported"].([]any)) != 0 {
+		t.Fatalf("the new entry: %v", e)
+	}
+	b.must("PUT", path(""), map[string]any{"on": true, "confirm": true}, 200)
+	v := b.must("GET", path(""), nil, 200)
+	if st := v["entries"].([]any)[0].(map[string]any)["status"]; st == "no-address" {
+		t.Errorf("an entry with fixed addresses has no address: %v", st)
+	}
+	st := stateOf(t, h, tokyo)
+	if st.Policy == nil || len(st.Policy.Entries) != 1 || fmt.Sprint(st.Policy.Entries[0].Addrs) != "[198.51.100.7 198.51.100.0/24]" {
+		t.Fatalf("what the agent gets: %+v", st.Policy)
+	}
+
+	// a report adds to the fixed ones; editing them keeps what was reported
+	eid := int64(e["id"].(float64))
+	if code, m := h.report(made["credential"].(string), "192.0.2.50", time.Now().UnixMilli(), true); code != 200 {
+		t.Fatalf("report: %d %v", code, m)
+	}
+	b.must("PUT", path(fmt.Sprintf("/entries/%d", eid)), map[string]any{"fixed": []any{"2001:db8::/32"}}, 200)
+	st = stateOf(t, h, tokyo)
+	if got := fmt.Sprint(st.Policy.Entries[0].Addrs); got != "[2001:db8::/32 192.0.2.50]" {
+		t.Errorf("after editing the fixed addresses: %s", got)
+	}
+	b.must("PUT", path(fmt.Sprintf("/entries/%d", eid)), map[string]any{"fixed": []any{}}, 200)
+	if got := fmt.Sprint(stateOf(t, h, tokyo).Policy.Entries[0].Addrs); got != "[192.0.2.50]" {
+		t.Errorf("without fixed addresses: %s", got)
+	}
+}

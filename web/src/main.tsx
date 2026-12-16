@@ -6,7 +6,6 @@ import './postmodern.css'
 import './time.css'
 import './minecraft.css'
 import './stranding.css'
-import './drawbridge.css'
 import './explorer.css'
 import './mark.css'
 import './cjk.css'
@@ -67,6 +66,17 @@ setPrefetch((href) => {
   const hit = byPath.find(([p]) => (p.endsWith('/') ? path.startsWith(p) : path === p))
   void hit?.[1].prefetch().catch(() => {})
 })
+
+// Page: the page for the address, eased in when the address changes (not when only its query does,
+// as tabs and filters do)
+function Page() {
+  const loc = useLocation()
+  return (
+    <div class="page-in" key={loc.path}>
+      <Routes />
+    </div>
+  )
+}
 
 function Routes() {
   const loc = useLocation()
@@ -135,7 +145,7 @@ function Shell() {
           </footer>
         }
       >
-        <Routes />
+        <Page />
       </Frame>
       <PluginEvents />
       <QuickSearch />
@@ -146,9 +156,6 @@ function Shell() {
 function App() {
   const s = useSession()
   useLang()
-  useEffect(() => {
-    void loadSession()
-  }, [])
   // the first-paint loader in index.html keeps turning until we know who is signed in
   useEffect(() => {
     if (s.ready) document.getElementById('boot')?.remove()
@@ -164,4 +171,13 @@ function App() {
   )
 }
 
+// Start-up runs side by side, not one after another: who is signed in, the language's words and the
+// code of the page the address opens are all asked for at once; the panel draws once the words are in
+// (the loader in index.html stays until the session is known).
+void loadSession()
+{
+  const path = location.pathname
+  const hit = isHome(path) ? Overview : byPath.find(([p]) => (p.endsWith('/') ? path.startsWith(p) : path === p))?.[1]
+  void hit?.prefetch().catch(() => {}) // a failure shows on the page itself, with a way to reload
+}
 void loadLang().then(() => render(<App />, document.getElementById('app')!))

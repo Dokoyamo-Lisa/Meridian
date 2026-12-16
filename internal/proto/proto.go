@@ -68,6 +68,9 @@ type State struct {
 	// Allow is the server's IP allowlist, which the supervisor turned on with a confirmed click
 	// (Caps.HostAllow; 1.5.5 and later): nil = off.
 	Allow *HostAllow `json:"allow,omitempty"`
+	// BlockPage: web pages of the protocols' and users' blocked sites are sent to a page saying why,
+	// which the supervisor turned on (Caps.BlockPage; 1.7.0): nil = off, they are only blocked.
+	BlockPage *BlockPage `json:"block_page,omitempty"`
 	// UserAllow: the server's protocols, WireGuard and forwards take new connections only from the
 	// addresses its users registered (and the allowlist's and the panel's) - po0's way, turned on by the
 	// supervisor for this server (Caps.UserAllow; 1.5.5): nil = off.
@@ -624,6 +627,12 @@ type ReportAck struct {
 	// live view of this server open, or an alert rule looks at them. Only with Lean: older panels get
 	// them always.
 	NetFlows bool `json:"net_flows,omitempty"`
+	// LiveMS (1.7.0): someone is watching this server's speed now (the Monitor's live view, the
+	// supervisor's dashboard): report this often, in milliseconds (500 to 5000), for as long as the
+	// panel keeps answering so - and some seconds after, should an answer be lost. Only the pace of
+	// reports changes: the counts still go at most every few seconds and are counted exactly once, as
+	// before. 0: the pace State.Agent asks for.
+	LiveMS int `json:"live_ms,omitempty"`
 }
 
 // LeanReports is the Lean of this contract: see ReportAck.Lean.
@@ -757,6 +766,11 @@ type Caps struct {
 	// BlockSites: the agent keeps mieru and AnyTLS from a protocol's blocked sites (SoloNode.Blocked;
 	// 1.4.4 and later).
 	BlockSites bool `json:"block_sites,omitempty"`
+	// BlockPage: the agent answers blocked web pages with a redirect to the block page
+	// (State.BlockPage; 1.7.0)
+	BlockPage bool `json:"block_page,omitempty"`
+	// LiveSpeed: reports faster while someone watches (ReportAck.LiveMS)
+	LiveSpeed bool `json:"live_speed,omitempty"`
 	// RestartAll: the agent understands ActionRestartAll (1.3.1 and later).
 	RestartAll bool `json:"restart_all,omitempty"`
 	// Protect: the agent offers fixes with its findings and does them on request (ActionProtect;
@@ -1422,3 +1436,24 @@ func ParseInboundTag(tag string) (int64, bool) {
 
 // WGName is the kernel interface name of a WireGuard node.
 func WGName(node int64) string { return fmt.Sprintf("uwg%d", node) }
+
+// BlockPage is where the agent sends web pages of blocked sites (State.BlockPage). The panel routes
+// a blocked site's TCP port 80 to the outbound BlockPageHTTPTag and port 443 to BlockPageTLSTag,
+// both sent as blackholes: the agent alone turns its own into redirects to its block-page service
+// (loopback only, a firewall mark of its own), so anywhere it does not - a guest's, a service that
+// did not start - they stay blocked. The service answers every request with a redirect to URL and
+// nothing else; over HTTPS with a certificate of its own, which names no site - the browser warns
+// that it is not the site's, and only a person who goes on reaches the page.
+type BlockPage struct {
+	// URL is the page: https, no user name or password. The agent adds "?c=" and the category of the
+	// blocked site when Categories has it.
+	URL string `json:"url"`
+	// Categories are the blocked sites the page knows a reason for: category -> domains (each with
+	// its subdomains).
+	Categories map[string][]string `json:"categories,omitempty"`
+}
+
+const (
+	BlockPageHTTPTag = "block-page-http"
+	BlockPageTLSTag  = "block-page-tls"
+)

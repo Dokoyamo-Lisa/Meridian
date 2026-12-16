@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"net/netip"
 	"sort"
+	"time"
 
 	"meridian/internal/proto"
 )
@@ -21,6 +22,7 @@ type speedView struct {
 	Users      []userSpeed `json:"users" doc:"Users with any speed now, fastest first"`
 	Unmeasured []string    `json:"unmeasured" doc:"Online servers whose agent does not measure speed yet (upgrade it)"`
 	Interval   float64     `json:"interval" doc:"Seconds each measurement covers: the agents' report interval, and 5 at least (faster reports are taken together)"`
+	LiveMS     int         `json:"live_ms,omitempty" doc:"With live=1: how often the speeds change now, in milliseconds - the agents report every second while someone watches (agent 1.7.0). Absent: at the report interval"`
 }
 
 type userSpeed struct {
@@ -75,6 +77,19 @@ func (p *Panel) apiLiveSpeed(w http.ResponseWriter, r *http.Request, a *Account)
 	every := p.settings().ReportInterval
 	fresh := now() - int64(3*every) - 5 // a server that missed two reports has no speed now (and slack for fast reports)
 	out := speedView{Users: []userSpeed{}, Unmeasured: []string{}, Interval: max(every, 5)}
+	// the live tab: its servers report every second while it is open (livespeed.go)
+	if r.URL.Query().Get("live") == "1" {
+		var ids []int64
+		for _, s := range servers {
+			if s.Online && s.caps().LiveSpeed {
+				ids = append(ids, s.ID)
+			}
+		}
+		p.mon.watchSpeed(ids, time.Now())
+		if len(ids) > 0 && p.liveFaster() {
+			out.LiveMS = liveMS
+		}
+	}
 	userRate := map[int64][2]int64{}
 	ipRate := map[ipKey][2]int64{}
 	nodeRate := map[int64][]nodeSpeed{}

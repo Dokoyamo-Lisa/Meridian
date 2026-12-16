@@ -47,7 +47,12 @@ func run(ctx context.Context, a *api, panel, dataDir string, st *state) error {
 	}
 	slog.Info("demo agents running", "servers", len(agents), "version", version)
 	last, synced, freshened := t, t, int64(0)
-	tick := time.NewTicker(10 * time.Second)
+	// every second: each server reports every 10 seconds, or every second while someone watches it
+	tick := time.NewTicker(time.Second)
+	sent := map[*demoAgent]int64{}
+	for _, g := range agents {
+		sent[g] = t
+	}
 	defer tick.Stop()
 	for {
 		select {
@@ -85,6 +90,10 @@ func run(ctx context.Context, a *api, panel, dataDir string, st *state) error {
 			batch = true
 		}
 		for _, g := range agents {
+			if !batch && !g.due(t, sent[g]) {
+				continue
+			}
+			sent[g] = t
 			rep := &proto.Report{Live: g.live(t)}
 			if batch {
 				rep.Batch = g.batch(last, t, true)

@@ -575,7 +575,12 @@ func (p *Panel) compileServer(ctx context.Context, id int64) (*proto.State, erro
 	outs := append(append(codeOut, plan.outbounds...), passOut...)
 	rules := append(append(codeRules, plan.rules...), passRules...)
 	// a protocol's blocked sites come before all of those: nothing it carries reaches them
-	rules = append(append(blockedRules(nodes), userBlockedRules(nodes, subs)...), rules...)
+	// their web pages go to the block page, when it is on and the agent can (blockpage.go)
+	st.BlockPage = p.blockPageFor(srv)
+	rules = append(append(blockedRules(nodes, st.BlockPage != nil), userBlockedRules(nodes, subs, st.BlockPage != nil)...), rules...)
+	if st.BlockPage != nil {
+		outs = append(outs, blockPageOutbounds()...)
+	}
 	// devices over a user's limit are turned away before anything else (limits.go)
 	rules = append(p.limitsFor(srv, nodes, subs, st), rules...)
 	// a failover's later stages come back in through loopback inbounds of their own: their rules

@@ -377,6 +377,8 @@ export interface PolicyEntry {
   credential: boolean
   credential_at: number
   hint: string
+  /** Addresses or networks written in, let in besides what the credential reports (at most 6). */
+  fixed: string[]
 }
 
 /** A proxy app's or script's way to report an entry's address. */
@@ -1265,6 +1267,8 @@ export interface SpeedView {
   users: { user_id: number; up: number; down: number; ips: SpeedIP[]; protocols: { server_id: number; node_id: number; up: number; down: number }[] }[]
   unmeasured: string[]
   interval: number
+  /** With live=1: how often the speeds change now (the agents report every second while someone watches). */
+  live_ms?: number
 }
 
 export function rate(n: number | undefined): string {
@@ -1537,4 +1541,24 @@ export interface PingMonitor {
   created_at: number
   updated_at: number
   latest: PingLatest[]
+}
+
+/** A kind of site the block page knows a reason for (GET /api/block-page). */
+export interface BlockCategory {
+  id: string
+  name: string
+  domains: string[]
+  reason: string
+}
+
+/** The block page: where blocked sites' web pages go once it is on. */
+export interface BlockPageView {
+  settings: { on: boolean; url: string; reasons: Record<string, string>; at?: number; by?: string }
+  /** Where they go now (empty: the panel has no https address and no page of your own is set). */
+  page_url: string
+  categories: BlockCategory[]
+  /** Servers whose agent can do it (1.7.0). */
+  ready: number
+  /** The supervisor's servers whose agent is older: there blocked sites are only blocked. */
+  waiting: string[]
 }

@@ -10,6 +10,7 @@
 // in the route editor (BridgeEditor.tsx): servers chosen on a peering chart, in order, a protocol on
 // each. Lines may be as long as there are servers, share servers and end at the same exit; they never
 // come back to a server they crossed.
+import '../drawbridge.css' // the route map's styles and the chips and tiles that share them: with the pages that use them
 import { createPortal } from 'preact/compat'
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { IPChoice, Server, flag, patch } from '../api'
@@ -180,6 +181,8 @@ function RouteMap(props: { byNode: Map<number, Entry>; selected: number; onSelec
   // where nodes were dragged to, in this browser
   const [moved, setMoved] = useState(loadPos)
   const drag = useRef<{ id: number; sx: number; sy: number; ox: number; oy: number; on: boolean } | null>(null)
+  const hold = useRef(0) // the long press that opens a node's menu on touch screens
+  useEffect(() => () => clearTimeout(hold.current), [])
   const box = useRef<HTMLDivElement>(null)
   const focus = hover || props.selected
   const lit = useMemo(() => (focus ? reach(g.edges, focus) : null), [g, focus])
@@ -268,6 +271,16 @@ function RouteMap(props: { byNode: Map<number, Entry>; selected: number; onSelec
     if (e.button !== 0) return
     const p = at(n)
     drag.current = { id: n.id, sx: e.clientX, sy: e.clientY, ox: p.x, oy: p.y, on: false }
+    // a touch screen has no right click: holding a node still opens its menu instead
+    clearTimeout(hold.current)
+    if (e.pointerType !== 'mouse') {
+      const { clientX, clientY } = e
+      hold.current = window.setTimeout(() => {
+        if (!drag.current || drag.current.on) return
+        drag.current = null
+        props.onMenu(new MouseEvent('contextmenu', { clientX, clientY }), { node: n.id })
+      }, 520)
+    }
     try {
       ;(e.currentTarget as Element).setPointerCapture(e.pointerId)
     } catch {
@@ -281,9 +294,11 @@ function RouteMap(props: { byNode: Map<number, Entry>; selected: number; onSelec
     const dy = (e.clientY - d.sy) / zoom
     if (!d.on && Math.hypot(dx, dy) < 4) return
     d.on = true
+    clearTimeout(hold.current)
     setMoved({ ...moved, [String(d.id)]: [Math.max(4, Math.round((d.ox + dx) / 4) * 4), Math.max(24, Math.round((d.oy + dy) / 4) * 4)] })
   }
   const up = (n: GNode) => {
+    clearTimeout(hold.current)
     const d = drag.current
     drag.current = null
     if (!d) return

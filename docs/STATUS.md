@@ -1,6 +1,23 @@
 # Meridian status
 
-Last updated 2026-12-06 (version 1.6.6).
+Last updated 2026-12-16 (version 1.7.0).
+
+## Tested for 1.7.0
+
+- **The block page** (`TestBlockPage`, `TestBlockedPage`, `internal/agent/blockpage`, `TestRenderBlockPage`,
+  `TestBlockPageOutbounds`): off by default and on only with a confirmation and an https page; the
+  general settings cannot change it; only the supervisor's own servers with agent 1.7.0 get it, as two
+  blackhole outbounds the agent turns into redirects to its loopback service; nftables lets that mark
+  reach those two ports and nothing else; the service answers only with a redirect, its certificate
+  names no site, and slow or oversized requests are cut off; the built-in page escapes the
+  supervisor's words and runs no script. Looked at by hand on a local demo panel (settings, page,
+  speed-test button); not yet on a real server.
+- **Speeds every second while watched** (`TestLiveSpeedWatch`, `TestLiveReports`): the Monitor's live
+  tab and the supervisor's dashboard ask for it, a plain look or a public visitor do not; agents go
+  back to their pace 15 seconds after the last ask. On the local demo: speeds changed every second
+  with the tab open and every 10 seconds again after it was closed.
+- **Fixed addresses in the port policy** (`TestPortPolicyFixedAddresses`), **access control**, the
+  Protocols jump bar and the Servers cards: UI tests and by hand on the local demo.
 
 ## Tested for 1.6.6
 

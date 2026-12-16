@@ -90,20 +90,25 @@ type policyEntry struct {
 	ReportedAt   int64
 	Via          string
 	CreatedAt    int64
+	Fixed        []string // addresses and networks written in by the supervisor (allowAddr's form)
 }
 
-const policyEntryCols = `id, server_id, name, ports, token_hash, token_hint, token_at, addr4, t4, addr6, t6, reported_at, via, created_at`
+const policyEntryCols = `id, server_id, name, ports, token_hash, token_hint, token_at, addr4, t4, addr6, t6, reported_at, via, created_at, fixed`
 
 func scanPolicyEntry(r interface{ Scan(...any) error }) (*policyEntry, error) {
 	e := &policyEntry{}
-	var ports string
+	var ports, fixed string
 	if err := r.Scan(&e.ID, &e.ServerID, &e.Name, &ports, &e.tokenHash, &e.TokenHint, &e.TokenAt, &e.Addr4, &e.T4,
-		&e.Addr6, &e.T6, &e.ReportedAt, &e.Via, &e.CreatedAt); err != nil {
+		&e.Addr6, &e.T6, &e.ReportedAt, &e.Via, &e.CreatedAt, &fixed); err != nil {
 		return nil, err
 	}
 	_ = json.Unmarshal([]byte(ports), &e.Ports)
 	if e.Ports == nil {
 		e.Ports = []string{}
+	}
+	_ = json.Unmarshal([]byte(fixed), &e.Fixed)
+	if e.Fixed == nil {
+		e.Fixed = []string{}
 	}
 	return e, nil
 }
@@ -125,7 +130,8 @@ func (p *Panel) policyEntries(ctx context.Context, serverID int64) ([]*policyEnt
 	return out, rows.Err()
 }
 
-func (e *policyEntry) addrs() []string {
+// reported are the addresses the entry's credential reported (an IPv4 address, an IPv6 /64).
+func (e *policyEntry) reported() []string {
 	var out []string
 	for _, a := range []string{e.Addr4, e.Addr6} {
 		if a != "" {
@@ -133,6 +139,42 @@ func (e *policyEntry) addrs() []string {
 		}
 	}
 	return out
+}
+
+// addrs are what the entry lets in: its fixed addresses, then what its credential reported - at most
+// proto.PolicyMaxAddrs, the most an agent takes (policyFixedMax keeps room for the two reported).
+func (e *policyEntry) addrs() []string {
+	out := append(append([]string{}, e.Fixed...), e.reported()...)
+	if len(out) > proto.PolicyMaxAddrs {
+		out = out[:proto.PolicyMaxAddrs]
+	}
+	return out
+}
+
+// policyFixedMax is the most fixed addresses an entry takes: an agent takes proto.PolicyMaxAddrs per
+// entry, and two stay for what its credential reports (IPv4 and IPv6).
+const policyFixedMax = proto.PolicyMaxAddrs - 2
+
+// cleanFixed checks an entry's fixed addresses as the supervisor wrote them: addresses or networks
+// (allowAddr), each once, at most policyFixedMax.
+func cleanFixed(in []string) ([]string, error) {
+	out := []string{}
+	for _, s := range in {
+		if strings.TrimSpace(s) == "" {
+			continue
+		}
+		a, err := allowAddr(s)
+		if err != nil {
+			return nil, errStatus(http.StatusBadRequest, err.Error())
+		}
+		if !slices.Contains(out, a) {
+			out = append(out, a)
+		}
+	}
+	if len(out) > policyFixedMax {
+		return nil, errStatus(http.StatusBadRequest, fmt.Sprintf("an entry takes up to %d fixed addresses - put the others in another entry", policyFixedMax))
+	}
+	return out, nil
 }
 
 // policyOn: the server's policy is on now (and its trial, if any, not over).
@@ -300,6 +342,7 @@ type policyEntryView struct {
 	Credential   bool     `json:"credential" doc:"It has a credential"`
 	CredentialAt int64    `json:"credential_at" doc:"When the credential was issued"`
 	Hint         string   `json:"hint" doc:"The credential's last four characters"`
+	Fixed        []string `json:"fixed" doc:"Addresses or networks written in, let in besides what the credential reports"`
 }
 
 func (p *Panel) policyView(ctx context.Context, r *http.Request, s *Server) (*policyView, error) {
@@ -392,8 +435,8 @@ func (p *Panel) policyView(ctx context.Context, r *http.Request, s *Server) (*po
 		return v.Ports[i].Proto < v.Ports[j].Proto
 	})
 	for _, e := range entries {
-		ev := policyEntryView{ID: e.ID, Name: e.Name, Ports: e.Ports, Reported: e.addrs(), ReportedAt: e.ReportedAt, Via: e.Via,
-			Active: active[e.ID], Credential: e.tokenHash != "", CredentialAt: e.TokenAt, Hint: e.TokenHint}
+		ev := policyEntryView{ID: e.ID, Name: e.Name, Ports: e.Ports, Reported: e.reported(), ReportedAt: e.ReportedAt, Via: e.Via,
+			Active: active[e.ID], Credential: e.tokenHash != "", CredentialAt: e.TokenAt, Hint: e.TokenHint, Fixed: e.Fixed}
 		if ev.Reported == nil {
 			ev.Reported = []string{}
 		}
@@ -403,7 +446,7 @@ func (p *Panel) policyView(ctx context.Context, r *http.Request, s *Server) (*po
 		switch {
 		case !v.On:
 			ev.Status = "off"
-		case len(ev.Reported) == 0:
+		case len(ev.Reported)+len(ev.Fixed) == 0:
 			ev.Status = "no-address"
 		case v.Applied:
 			ev.Status = "applied"
@@ -739,6 +782,7 @@ func accessWords(access string) string {
 type policyEntryInput struct {
 	Name  *string   `json:"name" doc:"A name: letters, digits, dots, dashes and underscores (management-ssh)"`
 	Ports *[]string `json:"ports" doc:"The ports it may reach, as the server reported them (tcp/22)"`
+	Fixed *[]string `json:"fixed" doc:"Addresses or networks it lets in besides what its credential reports (203.0.113.10, 198.51.100.0/24), at most 6 - for machines whose address does not change. [] = none"`
 }
 
 type policyEntryOutput struct {
@@ -853,15 +897,35 @@ func (p *Panel) apiAddPolicyEntry(w http.ResponseWriter, r *http.Request, a *Acc
 			return err
 		}
 	}
+	fixed := []string{}
+	if in.Fixed != nil {
+		if fixed, err = cleanFixed(*in.Fixed); err != nil {
+			return err
+		}
+	}
 	p.policyMu.Lock()
 	defer p.policyMu.Unlock()
 	id, token, err := p.createEntry(r.Context(), s, name, ports)
 	if err != nil {
 		return err
 	}
-	p.event(s.AccountID, "info", "port_policy", s.ID, 0, a.ID, fmt.Sprintf("%s added the entry %s to %s (%s)", a.Username, name, s.Name, portsWords(ports)), nil)
+	if len(fixed) > 0 {
+		b, _ := json.Marshal(fixed)
+		if _, err := p.db.Exec1(`UPDATE policy_entries SET fixed = ? WHERE id = ?`, string(b), id); err != nil {
+			return err
+		}
+	}
+	p.event(s.AccountID, "info", "port_policy", s.ID, 0, a.ID, fmt.Sprintf("%s added the entry %s to %s (%s%s)", a.Username, name, s.Name, portsWords(ports), fixedWords(fixed)), nil)
 	p.touchServers(s.ID)
 	return p.entryOutput(w, r, s, id, token)
+}
+
+// fixedWords says an entry's fixed addresses for the timeline ("" = none).
+func fixedWords(fixed []string) string {
+	if len(fixed) == 0 {
+		return ""
+	}
+	return "; fixed " + strings.Join(fixed, ", ")
 }
 
 func portsWords(ports []string) string {
@@ -890,7 +954,7 @@ func (p *Panel) apiPutPolicyEntry(w http.ResponseWriter, r *http.Request, a *Acc
 	if err != nil {
 		return err
 	}
-	name, ports := e.Name, e.Ports
+	name, ports, fixed := e.Name, e.Ports, e.Fixed
 	if in.Name != nil {
 		if name, err = cleanEntryName(*in.Name); err != nil {
 			return err
@@ -901,14 +965,20 @@ func (p *Panel) apiPutPolicyEntry(w http.ResponseWriter, r *http.Request, a *Acc
 			return err
 		}
 	}
+	if in.Fixed != nil {
+		if fixed, err = cleanFixed(*in.Fixed); err != nil {
+			return err
+		}
+	}
 	b, _ := json.Marshal(ports)
-	if _, err := p.db.Exec1(`UPDATE policy_entries SET name = ?, ports = ? WHERE id = ?`, name, string(b), e.ID); err != nil {
+	fb, _ := json.Marshal(fixed)
+	if _, err := p.db.Exec1(`UPDATE policy_entries SET name = ?, ports = ?, fixed = ? WHERE id = ?`, name, string(b), string(fb), e.ID); err != nil {
 		if strings.Contains(strings.ToLower(err.Error()), "unique") {
 			return errStatus(http.StatusConflict, fmt.Sprintf("%s already has an entry %s", s.Name, name))
 		}
 		return err
 	}
-	p.event(s.AccountID, "info", "port_policy", s.ID, 0, a.ID, fmt.Sprintf("%s changed the entry %s on %s: %s", a.Username, name, s.Name, portsWords(ports)), nil)
+	p.event(s.AccountID, "info", "port_policy", s.ID, 0, a.ID, fmt.Sprintf("%s changed the entry %s on %s: %s%s", a.Username, name, s.Name, portsWords(ports), fixedWords(fixed)), nil)
 	p.touchServers(s.ID)
 	return p.entryOutput(w, r, s, e.ID, "")
 }

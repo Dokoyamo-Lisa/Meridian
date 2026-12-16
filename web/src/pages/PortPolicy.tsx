@@ -2,7 +2,7 @@
 // the supervisor approved and who may reach each, the supervisor's entries with their credentials, and
 // what the agent applied. Every change asks first and goes from this browser only.
 import { useEffect, useState } from 'preact/hooks'
-import { PolicyAccess, PolicyEntry, PolicyPort, PortPolicyView, Server, ago, del, get, post, put, until } from '../api'
+import { AllowlistView, PolicyAccess, PolicyEntry, PolicyPort, PortPolicyView, Server, ago, del, get, post, put, until } from '../api'
 import { t, tCount } from '../i18n.ts'
 import { Icon } from '../icons'
 import { Code, ErrorBox, Loading, ask, errText, toast, useAsync } from '../ui'
@@ -56,6 +56,12 @@ function stateBadge(p: PolicyPort, on: boolean) {
   return p.allowed ? <span class="badge good">{t('Open')}</span> : <span class="badge warn">{t('Closed now')}</span>
 }
 
+// FIXED_MAX is the most fixed addresses an entry takes (the panel's policyFixedMax)
+const FIXED_MAX = 6
+
+// splitAddrs reads addresses written one per line or separated by commas or spaces
+const splitAddrs = (text: string) => text.split(/[\s,]+/).map((x) => x.trim()).filter(Boolean)
+
 function entryBadge(e: PolicyEntry) {
   switch (e.status) {
     case 'applied':
@@ -89,6 +95,12 @@ export function ServerPolicyPanel(props: { server: Server; n: string; onChanged:
   const [ports, setPorts] = useState<string[]>([])
   const [editing, setEditing] = useState<number | null>(null)
   const [editPorts, setEditPorts] = useState<string[]>([])
+  // an entry's fixed addresses, as written: for machines whose address does not change
+  const [fixedText, setFixedText] = useState('')
+  const [editingFixed, setEditingFixed] = useState<number | null>(null)
+  const [editFixed, setEditFixed] = useState('')
+  // the older IP allowlist this server still uses (Allowlist.tsx), to move into entries here
+  const shared = useAsync(() => (s.allowlist?.on ? get<AllowlistView>('/api/allowlist') : Promise.resolve(null)), [s.id, s.allowlist?.on])
 
   // while the server has not applied what the panel sends, look again every few seconds
   useEffect(() => {
@@ -211,12 +223,13 @@ export function ServerPolicyPanel(props: { server: Server; n: string; onChanged:
         for (const x of out.filter((x) => x.error)) toast(`${x.server}: ${x.error}`)
         setCredentials(made.map((x) => ({ name: t('{name} on {server}', { name: name.trim(), server: x.server }), value: x.credential })))
       } else {
-        const out = await post<{ credential: string; entry: PolicyEntry }>(`${base}/entries`, { name: name.trim(), ports })
+        const out = await post<{ credential: string; entry: PolicyEntry }>(`${base}/entries`, { name: name.trim(), ports, fixed: splitAddrs(fixedText) })
         setCredential({ name: out.entry.name, value: out.credential })
       }
       setName('')
       setPorts([])
       setAlsoOn([])
+      setFixedText('')
     }, t('Entry added'))
 
   const recommended = async () => {
@@ -306,6 +319,56 @@ export function ServerPolicyPanel(props: { server: Server; n: string; onChanged:
     })
     if (ok) await run(() => del(`${base}/entries/${e.id}`), t('Entry removed'))
   }
+  const saveFixed = (e: PolicyEntry) =>
+    run(async () => {
+      await put(`${base}/entries/${e.id}`, { fixed: splitAddrs(editFixed) })
+      setEditingFixed(null)
+    }, t('Saved'))
+
+  // moveAllowlist puts the addresses of the older IP allowlist (the shared list and this server's own)
+  // into entries here, bound to every port that is not open to everyone - six to an entry
+  const moveAllowlist = async () => {
+    const addrs = [...new Set([...(shared.data?.allowlist.entries || []), ...(s.allowlist?.entries || [])].map((e) => e.addr).filter(Boolean))]
+    const bound = approvable.filter((p) => p.access === 'entries' || p.access === 'users').map((p) => p.key)
+    const groups: string[][] = []
+    for (let i = 0; i < addrs.length; i += FIXED_MAX) groups.push(addrs.slice(i, i + FIXED_MAX))
+    const ok = await ask({
+      title: t('Move the IP allowlist of {name} into the port policy?', { name: s.name }),
+      body: (
+        <>
+          <p style="margin-top:0">
+            {tCount(addrs.length, 'Its address ({list}) becomes an entry with a fixed address', 'Its {n} addresses ({list}) become entries with fixed addresses', { list: addrs.join(', ') })}
+            {bound.length ? t(', bound to {ports}.', { ports: bound.join(', ') }) : t('. No port is approved for entries yet: bind them once you approved SSH.')}
+          </p>
+          <p class="muted" style="margin-bottom:0">{t('Nothing changes on the server until the port policy is on. The older allowlist stays as it is until you stop using it.')}</p>
+        </>
+      ),
+      confirm: t('Move them'),
+    })
+    if (!ok) return
+    await run(async () => {
+      const taken = new Set(v!.entries.map((e) => e.name.toLowerCase()))
+      for (const [i, g] of groups.entries()) {
+        let n = i ? `allowlist-${i + 1}` : 'allowlist'
+        while (taken.has(n)) n += '-x'
+        taken.add(n)
+        await post(`${base}/entries`, { name: n, ports: bound, fixed: g })
+      }
+    }, t('Moved into the port policy'))
+  }
+
+  // stopAllowlist ends the older IP allowlist on this server once the port policy does its work
+  const stopAllowlist = async () => {
+    const ok = await ask({
+      title: t('Stop using the older IP allowlist on {name}?', { name: s.name }),
+      body: <p style="margin-top:0">{t('The port policy keeps deciding who reaches {name}: only its approved ports, from whom each takes. Its entries are kept.', { name: s.name })}</p>,
+      confirm: t('Stop using it'),
+    })
+    if (!ok) return
+    const cur = s.allowlist!
+    await run(() => put(`/api/servers/${s.id}/allowlist`, { on: false, users: !!cur.users, entries: cur.entries, tcp: cur.tcp, udp: cur.udp, confirm: true }), t('The older allowlist is off on {name}', { name: s.name }))
+  }
+
   const saveEntry = (e: PolicyEntry) =>
     run(async () => {
       await put(`${base}/entries/${e.id}`, { ports: editPorts })
@@ -380,6 +443,26 @@ export function ServerPolicyPanel(props: { server: Server; n: string; onChanged:
         </div>
       )}
       {err && <ErrorBox error={err} />}
+      {v.supported && s.allowlist?.on && (
+        <div class="callout warn">
+          <Icon name="info" size="sm" />
+          <div style="flex:1;min-width:0">
+            {v.on
+              ? t('{name} still uses the older IP allowlist besides the port policy: both must let an address in. Move its addresses here, then stop using it.', { name: s.name })
+              : t('{name} uses the older IP allowlist. The port policy does the same with more care: move its addresses here as fixed entries, turn the policy on, then stop using the allowlist.', { name: s.name })}
+            <div class="row" style="gap:6px;margin-top:8px;flex-wrap:wrap">
+              <button class="btn sm" disabled={busy || !shared.data} onClick={() => void moveAllowlist()}>
+                {t('Move its addresses here')}
+              </button>
+              {v.on && v.applied && (
+                <button class="btn sm ghost" disabled={busy} onClick={() => void stopAllowlist()}>
+                  {t('Stop using the older allowlist')}
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
 
       <h3 style="font-size:13px;margin:16px 0 6px">{t('Ports')}</h3>
       <p class="faint" style="font-size:12px;margin:0 0 6px">
@@ -479,7 +562,7 @@ export function ServerPolicyPanel(props: { server: Server; n: string; onChanged:
 
       <h3 style="font-size:13px;margin:16px 0 6px">{t('Entries')}</h3>
       <p class="faint" style="font-size:12px;margin:0 0 6px">
-        {t('An entry (like management-ssh) reaches the ports it is bound to from the address its credential last reported - IPv4, and IPv6 as its /64. A new report replaces the address of its kind.')}
+        {t('An entry (like management-ssh) reaches the ports it is bound to from the address its credential last reported - IPv4, and IPv6 as its /64. A new report replaces the address of its kind. For a machine whose address does not change, write its address in as a fixed one instead.')}
       </p>
       {credentials && credentials.length > 0 && (
         <div class="callout good">
@@ -525,7 +608,7 @@ export function ServerPolicyPanel(props: { server: Server; n: string; onChanged:
               <tr>
                 <th>{t('Entry')}</th>
                 <th>{t('Ports')}</th>
-                <th>{t('Reported')}</th>
+                <th>{t('Addresses')}</th>
                 <th>{t('In force on the server')}</th>
                 <th />
               </tr>
@@ -555,8 +638,29 @@ export function ServerPolicyPanel(props: { server: Server; n: string; onChanged:
                     )}
                   </td>
                   <td>
-                    <span class="mono">{e.reported.length ? e.reported.join(', ') : '-'}</span>
-                    {e.reported_at > 0 && <div class="cell-sub">{`${ago(e.reported_at)}${e.via ? ` · ${e.via}` : ''}`}</div>}
+                    {editingFixed === e.id ? (
+                      <>
+                        <textarea class="input mono" rows={3} value={editFixed} placeholder={'203.0.113.10\n198.51.100.0/24'} disabled={busy} aria-label={t('Fixed addresses')} onInput={(ev) => setEditFixed(ev.currentTarget.value)} />
+                        <div class="row" style="gap:6px;margin-top:6px">
+                          <button class="btn primary" disabled={busy} onClick={() => void saveFixed(e)}>
+                            {t('Save')}
+                          </button>
+                          <button class="btn ghost" disabled={busy} onClick={() => setEditingFixed(null)}>
+                            {t('Cancel')}
+                          </button>
+                        </div>
+                      </>
+                    ) : (
+                      <>
+                        {(e.fixed || []).length > 0 && (
+                          <div>
+                            <span class="mono">{e.fixed.join(', ')}</span> <span class="badge">{t('fixed')}</span>
+                          </div>
+                        )}
+                        {e.reported.length > 0 ? <span class="mono">{e.reported.join(', ')}</span> : !(e.fixed || []).length && '-'}
+                        {e.reported_at > 0 && <div class="cell-sub">{t('reported {when}', { when: `${ago(e.reported_at)}${e.via ? ` · ${e.via}` : ''}` })}</div>}
+                      </>
+                    )}
                   </td>
                   <td>
                     {entryBadge(e)}
@@ -573,6 +677,16 @@ export function ServerPolicyPanel(props: { server: Server; n: string; onChanged:
                         }}
                       >
                         {t('Ports')}
+                      </button>
+                      <button
+                        class="btn ghost sm"
+                        disabled={busy}
+                        onClick={() => {
+                          setEditingFixed(e.id)
+                          setEditFixed((e.fixed || []).join('\n'))
+                        }}
+                      >
+                        {t('Fixed addresses')}
                       </button>
                       <button class="btn ghost sm" disabled={busy} onClick={() => void newCredential(e)}>
                         {t('New credential')}
@@ -601,6 +715,14 @@ export function ServerPolicyPanel(props: { server: Server; n: string; onChanged:
           <input class="input mono" value={name} placeholder="management-ssh" maxLength={40} disabled={busy} onInput={(e) => setName(e.currentTarget.value)} />
         </label>
         {approvable.length > 0 && <div style="margin-top:6px">{portPicker(ports, setPorts)}</div>}
+        {alsoOn.length === 0 && (
+          <label style="display:block;margin-top:6px">
+            <span class="faint" style="font-size:11.5px">
+              {t('Fixed addresses (optional): addresses or networks that do not change, one per line, at most {n}', { n: FIXED_MAX })}
+            </span>
+            <textarea class="input mono" rows={2} value={fixedText} placeholder={'203.0.113.10\n198.51.100.0/24'} disabled={busy} onInput={(e) => setFixedText(e.currentTarget.value)} />
+          </label>
+        )}
         {peers.length > 0 && (
           <div style="margin-top:6px">
             <span class="faint" style="font-size:11.5px">

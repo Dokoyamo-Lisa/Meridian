@@ -159,6 +159,16 @@ older ones keep 10 s for anything under 5); at 5 s and slower an agent's state i
 address) are measured over the last reports covering at least 5 seconds, so they change with every
 report but a pause of a second or two in a download does not read as idle.
 
+Speeds every second, only while someone watches (`livespeed.go`): the Monitor's live tab
+(`GET /api/live/speed?live=1`) and the supervisor's dashboard on the status page (`GET
+/api/status/live`, never a visitor's) note the servers they show, and for 20 seconds after that the
+panel's answer to each of their reports asks for the next in a second (`ReportAck.LiveMS`, agents
+with `Caps.LiveSpeed`, 1.7.0). The agent keeps that pace for 15 seconds after the last answer that
+asked for it, then goes back to its own. Only the pace of reports changes - everything above holds:
+the counts still go in batches at most every 5 seconds and are recorded once, so totals are exactly
+what they would be. The pages ask every second while the answers say so (`live_ms`); a closed or
+hidden page stops asking, and the servers slow down by themselves.
+
 What changes seldom in the live data - the ports in use, the port inventory and policy, certificates,
 ports other panels take, shares (`proto.LiveSlow`) - goes only when it changed, once the panel's answer
 says it keeps each server's last report (`ReportAck.Same`, a value new with every start of the panel),
@@ -356,6 +366,20 @@ confirmed restart (`Inst.Waits`, reported as pending). Snell and WireGuard refus
 them can act on it. A user can have a list of their own on chosen protocols (`subs.site_block`): the
 rule `sites-s<id>` on that user's emails, or `SoloUser.Blocked` added to the protocol's in their own
 process. Hysteria2's ACL knows no users, so it refuses that.
+
+The block page (`blockpage.go`, `Settings.BlockPage`, off by default, `PUT /api/block-page` with
+`confirm`) sends the web pages of those Xray rules somewhere that says why. With it, each `sites-*`
+rule becomes three: TCP 80 to `block-page-http`, TCP 443 to `block-page-tls`, everything else
+(QUIC included) to `block`. The panel sends both outbounds as blackholes and `State.BlockPage` (the
+page and its categories) only to its own servers whose agent has `Caps.BlockPage` (1.7.0). The agent
+alone turns them into `freedom` redirects to its block-page service (`internal/agent/blockpage`): two
+loopback listeners that answer every request with a 302 to the page and do nothing else, over TLS
+with an in-memory certificate naming "Rosélune block page" and no site. The outbounds carry
+`nft.BlockPageMark`, which nftables lets reach those two ports and nothing else, before the
+`DirectMark` rule that keeps users off the host. A guest's outbounds have tags of their own and stay
+blackholes, and so do the panel's while the service is not running. So the browser warns first; a
+person who goes on sees the page, and declining, apps, HSTS sites, QUIC and older agents stay
+blocked. The built-in page is `GET /blocked?c=<category>` (no script, the visitor's language).
 
 Rules and balancers apply live (`adrules` replaces both together). A fastest-first balancer needs
 Xray's `observatory` (it probes the `lb` outbounds every minute), which Xray reads only when it

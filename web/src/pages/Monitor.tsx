@@ -150,32 +150,34 @@ export function Monitor() {
           ['recordings', t('Recordings')],
         ]}
       />
-      {tab === 'sites' && <SitesView subs={subs.data || []} servers={servers.data || []} />}
-      {tab === 'network' && <NetworkTab servers={servers.data || []} />}
-      {tab === 'users' && (
-        <>
-          <div class="row wrap" style="margin-bottom:14px">
-            <Seg<View>
-              value={view}
-              onChange={(v) => go('users', v)}
-              options={[
-                ['live', t('Online now')],
-                ['ips', t('Addresses')],
-                ['blocks', t('Blocked')],
-              ]}
-              label={t('Show')}
-            />
-          </div>
-          {view === 'live' && <LiveTab servers={servers.data || []} />}
-          {view === 'ips' && <IPsTab subName={subName} srvName={srvName} servers={servers.data || []} />}
-          {view === 'blocks' && <BlocksTab />}
-        </>
-      )}
-      {tab === 'alerts' && <AlertsTab servers={servers.data || []} />}
-      {tab === 'recordings' && <RecordingsTab servers={servers.data || []} />}
-      {tab === 'events' && <EventsTab servers={servers.data || []} />}
-      {tab === 'health' && <HealthTab servers={servers.data || []} />}
-      {tab === 'ping' && <PingTab servers={servers.data || []} />}
+      <div class="tab-pane" key={tab + (tab === 'users' ? ':' + view : '')}>
+        {tab === 'sites' && <SitesView subs={subs.data || []} servers={servers.data || []} />}
+        {tab === 'network' && <NetworkTab servers={servers.data || []} />}
+        {tab === 'users' && (
+          <>
+            <div class="row wrap" style="margin-bottom:14px">
+              <Seg<View>
+                value={view}
+                onChange={(v) => go('users', v)}
+                options={[
+                  ['live', t('Online now')],
+                  ['ips', t('Addresses')],
+                  ['blocks', t('Blocked')],
+                ]}
+                label={t('Show')}
+              />
+            </div>
+            {view === 'live' && <LiveTab servers={servers.data || []} />}
+            {view === 'ips' && <IPsTab subName={subName} srvName={srvName} servers={servers.data || []} />}
+            {view === 'blocks' && <BlocksTab />}
+          </>
+        )}
+        {tab === 'alerts' && <AlertsTab servers={servers.data || []} />}
+        {tab === 'recordings' && <RecordingsTab servers={servers.data || []} />}
+        {tab === 'events' && <EventsTab servers={servers.data || []} />}
+        {tab === 'health' && <HealthTab servers={servers.data || []} />}
+        {tab === 'ping' && <PingTab servers={servers.data || []} />}
+      </div>
     </>
   )
 }
@@ -202,7 +204,8 @@ const VIEW_KEY = 'meridian.live.view'
 // and protocols, counted once), and under them each address once, with its protocols and speeds.
 function LiveTab(props: { servers: ServerBrief[] }) {
   const live = useAsync(() => get<LiveRow[]>('/api/live'))
-  const speed = useAsync(() => get<SpeedView>('/api/live/speed'))
+  // live=1: while this tab is open, the servers report every second (livespeed.go)
+  const speed = useAsync(() => get<SpeedView>('/api/live/speed?live=1'))
   const now = useAsync(() => get<LiveNow>('/api/overview'))
   const [q, setQ] = useState('')
   const [block, setBlock] = useState<LiveRow | null>(null)
@@ -216,7 +219,11 @@ function LiveTab(props: { servers: ServerBrief[] }) {
       /* private mode */
     }
   }
-  // each user's speed over the last few minutes, while the page is open (the sparklines)
+  const pace = useLivePace(5000)
+  // the speeds: every second while the servers report that often for this tab, else at the usual pace
+  const speedPace = speed.data?.live_ms ? Math.min(pace, Math.max(500, speed.data.live_ms)) : pace
+  // each user's speed over the last three minutes, while the page is open (the sparklines)
+  const keep = Math.ceil(180000 / speedPace)
   const history = useRef(new Map<number, number[]>())
   useEffect(() => {
     const users = speed.data?.users || []
@@ -224,17 +231,16 @@ function LiveTab(props: { servers: ServerBrief[] }) {
     for (const u of users) {
       const h = history.current.get(u.user_id) || []
       h.push(u.up + u.down)
-      history.current.set(u.user_id, h.slice(-36))
+      history.current.set(u.user_id, h.slice(-keep))
       seen.add(u.user_id)
     }
-    for (const [id, h] of history.current) if (!seen.has(id)) history.current.set(id, [...h, 0].slice(-36))
+    for (const [id, h] of history.current) if (!seen.has(id)) history.current.set(id, [...h, 0].slice(-keep))
   }, [speed.data])
-  const pace = useLivePace(5000)
   usePoll(() => {
     void live.reload()
-    void speed.reload()
     void now.reload()
   }, pace)
+  usePoll(() => void speed.reload(), speedPace)
   if (!live.data) return live.error ? <ErrorBox error={live.error} retry={live.reload} /> : <Loading />
   const sp = speed.data
   const userSpeed = new Map((sp?.users || []).map((u) => [u.user_id, u]))
@@ -282,7 +288,7 @@ function LiveTab(props: { servers: ServerBrief[] }) {
       )}
       <div class="row wrap" style="margin-bottom:12px">
         <span class="muted grow" style="font-size:12.5px">
-          {t('Updates every {n} s', { n: pace / 1000 })}
+          {speedPace < pace ? t('Speeds update every {n} s while this page is open', { n: speedPace / 1000 }) : t('Updates every {n} s', { n: pace / 1000 })}
           {sp ? ` · ${t("speed over each server's last {n} s", { n: sp.interval })}` : ''}
           {now.data && (
             <span title={t("What every server's network carries now. A proxy pass counts on both its servers - the users' speed above counts each user once.")}>

@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Rosélune API",
-    "version": "1.6.6",
+    "version": "1.7.0",
     "description": "Everything the web panel does, as JSON over HTTP. Authenticate with an API token (Authorization: Bearer mrd_...) or the supervisor's browser session. Users who sign in to their own page reach only the User page operations. Errors are {\"error\": \"...\"} with a 4xx/5xx status."
   },
   "tags": [
@@ -938,6 +938,16 @@
         "summary": "Speed now, per user and per client address",
         "description": "What the agents measured over their last report. A user going through a proxy pass is counted once, where they connect; the servers' network rates and the bandwidth counters are not part of it.",
         "operationId": "getLiveSpeed",
+        "parameters": [
+          {
+            "description": "1: someone watches - the servers' agents report every second for the next 20 seconds (only the pace of reports changes; traffic is counted as before)",
+            "in": "query",
+            "name": "live",
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -10525,6 +10535,112 @@
         }
       }
     },
+    "/api/block-page": {
+      "get": {
+        "tags": [
+          "Settings"
+        ],
+        "summary": "The block page",
+        "description": "Where blocked sites' web pages go once it is on: the page (your own, or the panel's built-in one at /blocked), what it says, the kinds of sites it knows a reason for (speedtest) with their domains, and which servers can do it (agent 1.7.0). A protocol's or user's blocked sites (TCP 80 and 443) are answered by the server's agent with a redirect to the page - over HTTPS after the browser's certificate warning, since the agent cannot show the site's certificate; declining, apps, sites the browser knows must be secure and QUIC stay blocked as before.",
+        "operationId": "getBlockPage",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BlockPageOutput"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Settings"
+        ],
+        "summary": "Set the block page",
+        "description": "on turns it on or off (turning it on needs confirm: true - users then see their browser's certificate warning first); url is your own https page (empty: the built-in one, which needs the panel's public address to be https); reasons are what the built-in page says by category (speedtest, other), up to 300 characters each - empty goes back to the built-in words. Applies to every server of yours within a second.",
+        "operationId": "putBlockPage",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BlockPageInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BlockPageOutput"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        }
+      }
+    },
+    "/blocked": {
+      "get": {
+        "tags": [
+          "Settings"
+        ],
+        "summary": "The built-in block page",
+        "description": "Where the agents send blocked web pages when no page of your own is set: the panel's name and why the site is blocked (c: its category, e.g. speedtest), in the visitor's language (lang, or the browser's). Nothing about who asks or which address they wanted.",
+        "operationId": "getBlocked",
+        "responses": {
+          "200": {
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [],
+        "x-scope": "public"
+      }
+    },
     "/brand/logo": {
       "get": {
         "tags": [
@@ -11925,6 +12041,10 @@
           "interval": {
             "description": "Seconds each measurement covers: the agents' report interval, and 5 at least (faster reports are taken together)",
             "type": "number"
+          },
+          "live_ms": {
+            "description": "With live=1: how often the speeds change now, in milliseconds - the agents report every second while someone watches (agent 1.7.0). Absent: at the report interval",
+            "type": "integer"
           }
         }
       },
@@ -14129,6 +14249,12 @@
             "type": "boolean"
           },
           "block_sites": {
+            "type": "boolean"
+          },
+          "block_page": {
+            "type": "boolean"
+          },
+          "live_speed": {
             "type": "boolean"
           },
           "restart_all": {
@@ -18477,6 +18603,10 @@
             },
             "description": "Per server id: [time, up, down] since the given time",
             "type": "object"
+          },
+          "live_ms": {
+            "description": "For the supervisor: how often new points come now, in milliseconds - the agents report every second while the dashboard is open (agent 1.7.0)",
+            "type": "integer"
           }
         }
       },
@@ -20252,6 +20382,13 @@
           "hint": {
             "description": "The credential's last four characters",
             "type": "string"
+          },
+          "fixed": {
+            "description": "Addresses or networks written in, let in besides what the credential reports",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
           }
         }
       },
@@ -20371,6 +20508,13 @@
           },
           "ports": {
             "description": "The ports it may reach, as the server reported them (tcp/22)",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "fixed": {
+            "description": "Addresses or networks it lets in besides what its credential reports (203.0.113.10, 198.51.100.0/24), at most 6 - for machines whose address does not change. [] = none",
             "items": {
               "type": "string"
             },
@@ -20791,6 +20935,14 @@
             "description": "Visitors see every server on the status page without signing in - where it is, up or down, load, bandwidth, traffic, expiry date - and sign in from its top-right button. Off: visitors see only the sign-in. Prices are never shown",
             "type": "boolean"
           },
+          "block_page": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/BlockPageSettings"
+              }
+            ],
+            "description": "The block page (blockpage.go): changed only through PUT /api/block-page"
+          },
           "status_ips": {
             "description": "The status page shows each server's public IP addresses - to everyone who opens it, you included (the panel always shows them). Off by default",
             "type": "boolean"
@@ -20865,6 +21017,35 @@
           "net_flows": {
             "description": "The most connections one live report carries, the busiest first (100-5000, default 200); what the rest carried is counted together",
             "type": "integer"
+          }
+        }
+      },
+      "BlockPageSettings": {
+        "type": "object",
+        "properties": {
+          "on": {
+            "description": "Blocked sites' web pages go to the page (after the browser's certificate warning)",
+            "type": "boolean"
+          },
+          "url": {
+            "description": "Your own page (https); empty: the panel's built-in page at /blocked",
+            "type": "string"
+          },
+          "reasons": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "What the built-in page says, by category (speedtest) and for every other blocked site (other); empty: the built-in words",
+            "type": "object"
+          },
+          "at": {
+            "description": "When it was last changed",
+            "format": "int64",
+            "type": "integer"
+          },
+          "by": {
+            "description": "Who changed it",
+            "type": "string"
           }
         }
       },
@@ -21632,6 +21813,89 @@
               "$ref": "#/components/schemas/AgentSkipped"
             },
             "type": "array"
+          }
+        }
+      },
+      "BlockPageOutput": {
+        "type": "object",
+        "properties": {
+          "settings": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/BlockPageSettings"
+              }
+            ],
+            "description": "As set"
+          },
+          "page_url": {
+            "description": "Where blocked web pages go (empty: the panel has no https address; set your own page)",
+            "type": "string"
+          },
+          "categories": {
+            "description": "The kinds of sites the page knows a reason for",
+            "items": {
+              "$ref": "#/components/schemas/BlockCategory"
+            },
+            "type": "array"
+          },
+          "ready": {
+            "description": "Servers whose agent can do it",
+            "type": "integer"
+          },
+          "waiting": {
+            "description": "The supervisor's servers whose agent is older than 1.7.0: there blocked sites are only blocked",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        }
+      },
+      "BlockCategory": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "description": "speedtest",
+            "type": "string"
+          },
+          "name": {
+            "description": "Its name",
+            "type": "string"
+          },
+          "domains": {
+            "description": "Its sites, each with its subdomains: add them to a protocol's or user's blocked sites",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "reason": {
+            "description": "What the page says by default for these sites",
+            "type": "string"
+          }
+        }
+      },
+      "BlockPageInput": {
+        "type": "object",
+        "properties": {
+          "on": {
+            "description": "Turn it on or off; leave out to keep",
+            "type": "boolean"
+          },
+          "url": {
+            "description": "Your own page (https); empty: the built-in one; leave out to keep",
+            "type": "string"
+          },
+          "reasons": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "What the built-in page says, by category (speedtest, other), up to 300 characters each; an empty value goes back to the built-in words; leave out to keep",
+            "type": "object"
+          },
+          "confirm": {
+            "description": "Required to turn it on: users then see their browser's certificate warning before the page",
+            "type": "boolean"
           }
         }
       },

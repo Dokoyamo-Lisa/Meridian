@@ -1,5 +1,6 @@
 import { ServerBrief } from '../api'
 import { t, tCount } from '../i18n.ts'
+import { AddCategory } from './BlockPage'
 import { Check, Field } from '../ui'
 
 // One user's blocked sites: the sites, and the protocols they hold on. Xray protocols, mieru and AnyTLS
@@ -51,6 +52,7 @@ export function SiteBlockFields(props: { servers: ServerBrief[]; value: SiteBloc
           onInput={(e) => props.onChange({ ...v, text: e.currentTarget.value })}
         />
       </Field>
+      <AddCategory text={v.text} onChange={(text) => props.onChange({ ...v, text })} />
       <Field label={t('On these protocols')}>
         <div class="row" style="gap:6px">
           <button type="button" class="btn sm" onClick={() => props.onChange({ ...v, protocols: usable })}>

@@ -30,6 +30,7 @@ import (
 	"time"
 
 	"meridian/internal/agent/acme"
+	"meridian/internal/agent/blockpage"
 	"meridian/internal/agent/cores"
 	"meridian/internal/agent/health"
 	"meridian/internal/agent/hy"
@@ -103,20 +104,21 @@ func (c *Config) Save() error {
 }
 
 type Agent struct {
-	cfg     *Config
-	client  *Client
-	xray    *xray.Engine
-	hy      *hy.Engine
-	nft     *nft.Engine
-	wg      *wg.Engine
-	realm   *realm.Engine
-	facts   slowFacts // host facts looked up at the pace they change (slowfacts.go)
-	certs   *acme.Manager
-	sampler *sys.Sampler
-	out     *outbox
-	started time.Time
-	boot    string // the kernel's boot id (see Baselines)
-	tooNew  string // the revision of a state this agent is too old for: asked for again only once it changes
+	blockPage *blockpage.Service
+	cfg       *Config
+	client    *Client
+	xray      *xray.Engine
+	hy        *hy.Engine
+	nft       *nft.Engine
+	wg        *wg.Engine
+	realm     *realm.Engine
+	facts     slowFacts // host facts looked up at the pace they change (slowfacts.go)
+	certs     *acme.Manager
+	sampler   *sys.Sampler
+	out       *outbox
+	started   time.Time
+	boot      string // the kernel's boot id (see Baselines)
+	tooNew    string // the revision of a state this agent is too old for: asked for again only once it changes
 
 	mu          sync.Mutex
 	state       *proto.State
@@ -126,6 +128,8 @@ type Agent struct {
 	events      []proto.AgentEvent
 	lastHello   time.Time
 	rateAt      time.Time            // the last report's speeds were measured up to then (rates.go)
+	liveEvery   time.Duration        // someone watches the speed: report this often (ReportAck.LiveMS)
+	liveUntil   time.Time            // ... until then, unless the panel says so again
 	batchAt     time.Time            // when the last batch of counts went
 	netAt       time.Time            // when the network monitor's counts last went into the outbox
 	rateWins    map[int]*rateWindow  // the last reports' counts behind the speeds, per panel (0: the home panel)
@@ -204,6 +208,10 @@ func New(cfg *Config) (*Agent, error) {
 	a.hy = &hy.Engine{Base: DataDir, ConfDir: filepath.Join(ConfDir, "hy2"), RunDir: RunDir, AuthPort: cfg.APIPort + 1,
 		Events: a.event}
 	a.realm = &realm.Engine{Base: DataDir, ConfDir: filepath.Join(ConfDir, "realm")}
+	// blocked web pages: a redirect to the page saying why (blockpage/), on the two ports after the
+	// agent's own pair when they are free
+	a.blockPage = &blockpage.Service{Pref: cfg.APIPort + 2}
+	a.xray.BlockPage = a.blockPage.Ports
 	// the users' own servers' control sockets: the account's to write, outside RunDir (root's alone)
 	a.solo = &solo.Engine{Base: DataDir, ConfDir: filepath.Join(ConfDir, "solo"), RunDir: SoloRunDir(),
 		Events: a.event}
@@ -542,6 +550,8 @@ func (a *Agent) apply(ctx context.Context, st *proto.State, fresh bool) {
 	} else {
 		// a core that could not be downloaded keeps running as it is; everything else applies
 		ready := a.prepare(ctx, st)
+		// the block page first: Xray's two outbounds for it need its ports (off: they only block)
+		note("block page", a.blockPage.Set(st.BlockPage))
 		xr, hys, solos, waiting := a.withCerts(full)
 		grace := graceOf(full.Grace) // users taken off whose open connections may stay a while
 		a.xray.SetGrace(grace)
@@ -871,6 +881,9 @@ func (a *Agent) nftSpec(st *proto.State) (spec nft.Spec) {
 	// the Xray API and the Hysteria auth/stats endpoints listen on loopback without passwords:
 	// only root (the agent and the cores) may connect to them
 	spec.LocalOnly = append([]int{a.cfg.APIPort}, a.hy.LocalPorts()...)
+	if p, t := a.blockPage.Ports(); p > 0 && t > 0 {
+		spec.BlockPage = []int{p, t}
+	}
 	if st.Xray != nil {
 		for _, in := range st.Xray.Inbounds {
 			var obj struct {
@@ -1409,9 +1422,33 @@ const batchEvery = 5 * time.Second
 // netBatchEvery: how often the network monitor's counts join the outbox (see report).
 const netBatchEvery = time.Minute
 
+// liveFor is how long reports stay fast after the panel last asked for it: a lost answer does not end
+// the live view at once, and a closed one ends soon.
+const liveFor = 15 * time.Second
+
+// watched takes what the panel's answer says of the live view (ReportAck.LiveMS).
+func (a *Agent) watched(ms int, t time.Time) {
+	if ms < 500 {
+		a.liveEvery, a.liveUntil = 0, time.Time{}
+		return
+	}
+	a.liveEvery = time.Duration(min(ms, 5000)) * time.Millisecond
+	a.liveUntil = t.Add(liveFor)
+}
+
+// nextReport is the time to the next report: the panel's pace, or the live view's while someone
+// watches and it is faster. Only reports go faster: the counts still go every batchEvery at most.
+func (a *Agent) nextReport(t time.Time) time.Duration {
+	every := reportEvery(a.current())
+	if a.liveEvery > 0 && a.liveEvery < every && t.Before(a.liveUntil) {
+		return a.liveEvery
+	}
+	return every
+}
+
 func (a *Agent) reportLoop(ctx context.Context) {
 	a.sampler.Sample()
-	interval := func() time.Duration { return reportEvery(a.current()) }
+	interval := func() time.Duration { return a.nextReport(time.Now()) }
 	timer := time.NewTimer(2 * time.Second)
 	for {
 		select {
@@ -1606,6 +1643,7 @@ func (a *Agent) report(ctx context.Context) {
 	caps.Solo = true        // runs mieru and Snell, one process per user (solo/)
 	caps.AnyTLS = true      // and AnyTLS, with sing-box
 	caps.BlockSites = true  // keeps them from a protocol's blocked sites (solo/)
+	caps.BlockPage = true   // sends blocked web pages to the block page (blockpage/)
 	caps.RestartAll = true  // restarts everything on request (restartAll)
 	caps.Protect = true     // offers fixes with findings and does them on request (protect/)
 	caps.Prepare = true     // prepares the server by itself and says how it goes (prepare.go)
@@ -1613,6 +1651,7 @@ func (a *Agent) report(ctx context.Context) {
 	caps.Guard = true       // runs the security mode the supervisor turns on (guard.go)
 	caps.Setup = true       // runs the supervisor's setup script after the cores (setup.go)
 	caps.Rates = true       // measures speed now, per user and per client address (rates.go)
+	caps.LiveSpeed = true   // reports faster while someone watches (ReportAck.LiveMS)
 	caps.UpgradeSolo = true // upgrades mieru, Snell and AnyTLS on request (solo/)
 	caps.HostAllow = true   // keeps the server's own ports to the IP allowlist (nft allow_in)
 	caps.UserAllow = true   // lets only users' registered addresses reach its services (nft users)
@@ -1673,6 +1712,7 @@ func (a *Agent) report(ctx context.Context) {
 		return
 	}
 	a.out.ack(ack.Ack)
+	a.watched(ack.LiveMS, time.Now())
 	a.same.delivered(ack, sameNow, sameFull)
 	if batch != nil {
 		a.batchAt = time.Now()

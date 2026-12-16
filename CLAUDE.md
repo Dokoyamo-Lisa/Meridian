@@ -45,6 +45,11 @@ step-by-step procedures.
   change log (`audit.go`) records every write with secret-named values redacted - name new secret
   fields so `secretName` catches them (password, token, key, secret ...); no
   subscription format ever turns certificate checks off; keep `make check` clean.
+- **The block page only redirects** (`blockpage.go`, `internal/agent/blockpage`): off by default and
+  turned on with a confirmation; the agent's service answers blocked sites' web pages with a redirect
+  and nothing else - it never connects anywhere, passes nothing on and keeps nothing of the request;
+  its certificate names no site; its outbounds reach only its loopback ports (`nft.BlockPageMark`) and
+  stay blackholes wherever the agent has not set them up.
 - **Only working protocol combinations**: `xraySettings.check` refuses anything that would not work
   on the server or in the listed apps, and app support is computed by the subscription renderers.
 - **External services: reputable providers over HTTPS only** (GitHub, Let's Encrypt, DB-IP,

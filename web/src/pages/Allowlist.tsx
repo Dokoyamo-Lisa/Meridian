@@ -186,6 +186,10 @@ export function AllowlistSettings(props: { n: string }) {
       <p class="muted" style="margin-top:0">
         {t('On a server where you turn it on (its page), only the addresses here and its own can reach SSH and the other ports Rosélune does not serve; to everyone else those look closed. Nothing else changes: users connect as before, the server keeps its link to the panel, and the panel’s own server keeps the panel’s ports open.')}
       </p>
+      <div class="callout">
+        <Icon name="info" size="sm" />
+        <div>{t('This is the older way. On servers with agent 1.6.0 or later, use the port policy instead (each server’s page › Access control › Management ports): its entries take fixed addresses like these, and it can move a server’s allowlist there in one click.')}</div>
+      </div>
       {v.waiting.length > 0 && (
         <div class="callout warn">
           <Icon name="alert" size="sm" />
@@ -300,7 +304,7 @@ function parsePorts(s: string): number[] | null {
 }
 
 /** Whether one server uses the allowlist, and what it adds (its page). */
-export function ServerAllowlistPanel(props: { server: Server; n: string; onChanged: () => void }) {
+export function ServerAllowlistPanel(props: { server: Server; n: string; onChanged: () => void; part?: 'ports' }) {
   const s = props.server
   const cur: ServerAllow = s.allowlist || { on: false, users: false, until: 0, entries: [], tcp: [], udp: [] }
   const [entries, setEntries] = useState<AllowEntry[]>(cur.entries)
@@ -476,6 +480,7 @@ export function ServerAllowlistPanel(props: { server: Server; n: string; onChang
         </div>
       )}
       {err && <ErrorBox error={err} />}
+      {props.part !== 'ports' && (
       <Check
         checked={users}
         onChange={setUsers}
@@ -483,6 +488,7 @@ export function ServerAllowlistPanel(props: { server: Server; n: string; onChang
         label={t('Users must register their address (protocols)')}
         hint={t('Its protocols, WireGuard and forwards let in only addresses users registered - from their page, or by themselves with the Loon plugin or the Surge / Shadowrocket module - like po0. How many each user may register is set per user and plan. Needs agent 1.5.5.')}
       />
+      )}
       <Check
         checked={on}
         onChange={setOn}
@@ -533,3 +539,65 @@ export function ServerAllowlistPanel(props: { server: Server; n: string; onChang
   )
 }
 
+
+// UsersMustRegister is whether a server's protocols, WireGuard and forwards take only the addresses its
+// users registered (userips.go) - a setting stored with the server's IP allowlist, shown on its own in
+// the server's Access control.
+export function UsersMustRegister(props: { server: Server; onChanged: () => void }) {
+  const s = props.server
+  const cur: ServerAllow = s.allowlist || { on: false, users: false, until: 0, entries: [], tcp: [], udp: [] }
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState('')
+  const can = !!s.caps?.user_allow
+  const change = async (users: boolean) => {
+    const ok = await ask({
+      title: users ? t('Let only registered addresses reach {name}’s protocols?', { name: s.name }) : t('Let every address reach {name}’s protocols again?', { name: s.name }),
+      body: users ? (
+        <>
+          <p style="margin-top:0">
+            {t('From now on {name}’s protocols, WireGuard and forwards take new connections only from addresses your users registered - on their own page, or by themselves with the Loon plugin or the Surge / Shadowrocket module - plus your allowlist and the panel’s addresses.', { name: s.name })}
+          </p>
+          <p class="muted" style="margin-bottom:0">
+            <b>{t('Users who registered no address are cut off on {name}', { name: s.name })}</b>
+            {t(' until they do. Connections already open stay. SSH and the panel’s link are not affected.')}
+          </p>
+        </>
+      ) : (
+        <p style="margin-top:0">{t('Anyone with a link can connect to {name} again; the addresses users registered are kept for next time.', { name: s.name })}</p>
+      ),
+      confirm: users ? t('Registered addresses only') : t('Let everyone in'),
+      danger: users,
+    })
+    if (!ok) return
+    setBusy(true)
+    setErr('')
+    try {
+      await put(`/api/servers/${s.id}/allowlist`, { on: cur.on, users, entries: cur.entries, tcp: cur.tcp, udp: cur.udp, confirm: true })
+      toast(t('Saved'))
+      props.onChanged()
+    } catch (e) {
+      setErr(errText(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <div>
+      {err && <ErrorBox error={err} />}
+      <p class="muted" style="margin-top:0">
+        {t('By default anyone with a user’s link can connect. Turn this on and {name}’s protocols, WireGuard and forwards take only the addresses users registered - like po0. SSH and the panel are set under Management ports.', { name: s.name })}
+      </p>
+      <Check
+        checked={!!cur.users}
+        onChange={(v) => void change(v)}
+        disabled={busy || (!can && !cur.users)}
+        label={t('Users must register their address')}
+        hint={
+          can
+            ? t('Users register from their own page, or by themselves with the Loon plugin or the Surge / Shadowrocket module. How many each user may register is set per user and plan.')
+            : t('Needs agent 1.5.5 or later on this server - upgrade it on this page (nobody is disconnected by that).')
+        }
+      />
+    </div>
+  )
+}

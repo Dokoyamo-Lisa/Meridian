@@ -15,6 +15,7 @@ import { Updates } from './Updates'
 import { DynamicDNSSettings } from './DynamicDNS'
 import { MaintenanceSettings, TurnstileSettings } from './SignInGuard'
 import { AllowlistSettings } from './Allowlist'
+import { BlockPageSettings } from './BlockPage'
 import { CustomCSSSettings } from './CustomCSS'
 import { Backups } from './Backups'
 import { restartEverywhere } from './restartAll'
@@ -849,6 +850,7 @@ function Security() {
         <MaintenanceSettings />
       </div>
       <AllowlistSettings n="05" />
+      <BlockPageSettings n="06" />
       {totp && <TotpSetup data={totp} onClose={() => setTotp(null)} />}
       {disabling && <Disable2FA onClose={() => setDisabling(false)} />}
     </>

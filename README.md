@@ -78,7 +78,7 @@ Add servers, give each person a link, and see everything that happens - for a te
 
 - **Traffic rules:** sites, countries, ports or BitTorrent go directly, through another server, through a provider's proxy, across a load balancer, or nowhere.
 - **DrawBridge:** join servers into lines - people connect to a nearby server and leave the internet from another, across as many servers as you like. Choose them on a chart, give each line backup routes in order, and the route map shows it all; right-click anything there to change it.
-- **Blocked sites:** write *anthropic.com, google.com* on one protocol, or for one person on the protocols you tick.
+- **Blocked sites:** write *anthropic.com, google.com* on one protocol, or for one person on the protocols you tick - or add a whole kind at once, such as speed tests. A **block page** (off by default) can show why when someone opens one in a browser: after the browser's certificate warning, since a server cannot show the site's own certificate.
 - **Country rules:** block countries on every server, and choose who may open the panel.
 
 ### See what happens

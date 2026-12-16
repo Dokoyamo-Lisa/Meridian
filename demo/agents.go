@@ -23,12 +23,14 @@ type demoAgent struct {
 	boot    int64
 	started int64
 	rev     string
-	pings   []proto.PingTarget
-	fwds    []int64
-	cores   map[string]proto.CoreStatus
-	ports   []int
-	kinds   map[int64]string
-	since   map[string]int64 // device address -> online since
+	// liveUntil: the panel asked for a report every second (someone watches, ReportAck.LiveMS) - until then
+	liveUntil int64
+	pings     []proto.PingTarget
+	fwds      []int64
+	cores     map[string]proto.CoreStatus
+	ports     []int
+	kinds     map[int64]string
+	since     map[string]int64 // device address -> online since
 }
 
 func newAgent(w *world, s *server, panel, version string, apiPort int, boot int64) (*demoAgent, error) {
@@ -61,15 +63,24 @@ func (g *demoAgent) hello() *proto.Hello {
 		IPv4: m.IPv4, IPv6: m.IPv6, IPv6Gone: m.IPv6 == "", BootTime: g.boot, StartedAt: g.started, Addrs: addrs, Virt: m.Virt,
 		Caps: proto.Caps{Systemd: systemd, WireGuard: true, Conntrack: true, Nftables: true, Iptables: true, Certs: true,
 			APIPort: g.apiPort, RestartPending: true, Relay: true, PortHop: true, Limits: true, NoIPv6: false, WG6: m.IPv6 != "",
-			Cut: true, Solo: true, AnyTLS: true, RestartAll: true, Protect: true, Rates: true, BlockSites: true},
+			Cut: true, Solo: true, AnyTLS: true, RestartAll: true, Protect: true, Rates: true, BlockSites: true, LiveSpeed: true},
 	}
 }
 
 func (g *demoAgent) report(ctx context.Context, rep *proto.Report) error {
 	rep.Instance = instance(g.s.token)
-	_, err := g.c.Report(ctx, rep)
+	ack, err := g.c.Report(ctx, rep)
+	if err == nil {
+		g.liveUntil = 0
+		if ack.LiveMS > 0 {
+			g.liveUntil = time.Now().Unix() + 15 // as the agent: some seconds past the last answer
+		}
+	}
 	return err
 }
+
+// due says whether this server reports at t: every 10 seconds, or every second while watched.
+func (g *demoAgent) due(t, last int64) bool { return t-last >= 10 || t < g.liveUntil }
 
 // sync takes the newest state from the panel - which protocols, cores, forwards and pings it asks
 // for - and says it is in place.

@@ -51,6 +51,11 @@ const WGMark = 0x4d570000
 // the user asked for an address or for a name that resolves there.
 const DirectMark = 0x4d580000
 
+// BlockPageMark marks the two Xray outbounds that carry blocked web pages to the agent's block-page
+// service (internal/agent/blockpage). Such a connection reaches the service's loopback ports
+// (Spec.BlockPage) and nothing else - not even while the service is not running.
+const BlockPageMark = 0x4d590000
+
 // noReach4 and noReach6 are what users may never reach through the server (with the host's own
 // addresses, which are refused by interface: they go out through "lo").
 var (
@@ -70,6 +75,8 @@ type Spec struct {
 	UDPPorts []int
 	// LocalOnly are loopback TCP ports of control endpoints that only root may connect to
 	LocalOnly []int
+	// BlockPage are the block-page service's loopback ports, the only ones BlockPageMark reaches
+	BlockPage []int
 	// Geo is the country rule; nil = none
 	Geo *GeoSpec
 	// Hysteria are the Hysteria2 nodes: their port hopping ranges are redirected to their ports
@@ -716,6 +723,11 @@ func (e *Engine) render(spec Spec) string {
 	if local := uniqPorts(spec.LocalOnly); len(local) > 0 {
 		w("    oifname \"lo\" tcp dport { %s } meta skuid != 0 counter reject with tcp reset", joinInts(local))
 	}
+	// blocked web pages reach the block-page service and nothing else (see BlockPageMark)
+	if bp := uniqPorts(spec.BlockPage); len(bp) > 0 {
+		w("    meta mark 0x%08x oifname \"lo\" ip daddr 127.0.0.1 tcp dport { %s } accept", BlockPageMark, joinInts(bp))
+	}
+	w("    meta mark 0x%08x counter reject", BlockPageMark)
 	// what users ask the proxies for never reaches this host or a private network (see DirectMark)
 	w("    meta mark 0x%08x oifname \"lo\" counter reject", DirectMark)
 	w("    meta mark 0x%08x ip daddr @noreach4 counter reject", DirectMark)

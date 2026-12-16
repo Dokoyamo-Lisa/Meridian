@@ -88,6 +88,8 @@ export interface StatusPayload {
 export interface LivePayload {
   t: number
   servers: Record<string, [number, number, number][]> // [time, up, down] bytes per second
+  /** For the supervisor: how often new points come now (the agents report every second while the dashboard is open). */
+  live_ms?: number
 }
 
 export interface Usage {

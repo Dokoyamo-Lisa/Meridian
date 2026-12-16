@@ -1,12 +1,15 @@
-// Audit: the change log and what became of each change on each server, a server's configuration
-// revisions, gaps in what was collected, the health findings' history and users' forwarding usage by
-// day and rule. Each record says what was observed, where, and what is not known.
+// Audit: the change log as a day-by-day timeline in plain words (auditwords.ts) - who changed what,
+// and whether the servers took it - with the request and the technical record one click away. Then
+// the health findings' history, users' forwarding usage, each server's configuration revisions and
+// the records that could not be collected. Each record says what was observed and what is not known.
 
 import { useMemo, useState } from 'preact/hooks'
 import { User, bytes, dateTime, get, ServerBrief, SERVERS_BRIEF } from '../api'
-import { t, tCount } from '../i18n.ts'
+import { dayLabel, describe, outcome as resultOf } from '../auditwords'
+import { Icon } from '../icons'
+import { intlLocale, t, tCount } from '../i18n.ts'
 import { setQuery, useLocation } from '../router'
-import { Empty, ErrorBox, Loading, PageHead, Search, Tabs, useAsync, useResource } from '../ui'
+import { Empty, ErrorBox, Loading, PageHead, Search, Seg, Tabs, useAsync, useResource } from '../ui'
 
 type Tab = 'changes' | 'revisions' | 'gaps' | 'health' | 'forwarding'
 
@@ -176,23 +179,25 @@ export function Audit() {
   const servers = useResource<ServerBrief[]>(SERVERS_BRIEF)
   return (
     <>
-      <PageHead title={t('Audit')} sub={t('What was changed and by whom, what the servers did with it, what was not collected, and the history of health findings.')} />
+      <PageHead title={t('Audit')} sub={t('Who changed what, and whether the servers took it.')} />
       <Tabs<Tab>
         value={tab}
         onChange={(next) => setQuery('tab', next === 'changes' ? null : next)}
         tabs={[
           ['changes', t('Changes')],
-          ['revisions', t('Revisions')],
-          ['gaps', t('Gaps')],
           ['health', t('Health history')],
           ['forwarding', t('Forwarding usage')],
+          ['revisions', t('Server configurations')],
+          ['gaps', t('Missing records')],
         ]}
       />
-      {tab === 'changes' && <Changes servers={servers.data || []} />}
-      {tab === 'revisions' && <Revisions servers={servers.data || []} />}
-      {tab === 'gaps' && <Gaps servers={servers.data || []} />}
-      {tab === 'health' && <HealthHistory servers={servers.data || []} />}
-      {tab === 'forwarding' && <Forwarding />}
+      <div class="tab-pane" key={tab}>
+        {tab === 'changes' && <Changes servers={servers.data || []} />}
+        {tab === 'revisions' && <Revisions servers={servers.data || []} />}
+        {tab === 'gaps' && <Gaps servers={servers.data || []} />}
+        {tab === 'health' && <HealthHistory servers={servers.data || []} />}
+        {tab === 'forwarding' && <Forwarding />}
+      </div>
     </>
   )
 }
@@ -215,7 +220,7 @@ function Changes(props: { servers: ServerBrief[] }) {
   const [channel, setChannel] = useState('')
   const [outcome, setOutcome] = useState('')
   const [q, setQ] = useState('')
-  const [days, setDays] = useState(30)
+  const [days, setDays] = useState(7)
   const [open, setOpen] = useState<number | null>(null)
   const path = useMemo(() => {
     const p = new URLSearchParams({ limit: '200', from: String(Math.floor(Date.now() / 1000) - days * 86400) })
@@ -226,135 +231,152 @@ function Changes(props: { servers: ServerBrief[] }) {
     return '/api/audit/changes?' + p
   }, [server, channel, outcome, q, days])
   const list = useAsync(() => get<Change[]>(path), [path])
+  const serverName = (id: number) => props.servers.find((s) => s.id === id)?.name
+  // the changes by day, newest first (as the panel sends them)
+  const byDay = useMemo(() => {
+    const out: { day: string; items: Change[] }[] = []
+    for (const c of list.data || []) {
+      const day = dayLabel(c.ts)
+      if (out.length && out[out.length - 1].day === day) out[out.length - 1].items.push(c)
+      else out.push({ day, items: [c] })
+    }
+    return out
+  }, [list.data])
+  const more = !!(server || channel)
   return (
     <>
-      <div class="row wrap" style="gap:8px;margin-bottom:12px">
-        <Search value={q} onInput={setQ} placeholder={t('Path, who, request or error')} />
-        <ServerPick servers={props.servers} value={server} onChange={setServer} />
-        <select class="input" style="max-width:180px" value={channel} onChange={(e) => setChannel(e.currentTarget.value)} aria-label={t('Channel')}>
-          <option value="">{t('Every channel')}</option>
-          {channelEntries().map(([k, v]) => (
-            <option value={k}>{v}</option>
-          ))}
-        </select>
-        <select class="input" style="max-width:150px" value={outcome} onChange={(e) => setOutcome(e.currentTarget.value)} aria-label={t('Result')}>
-          <option value="">{t('Any result')}</option>
-          <option value="ok">{t('Accepted')}</option>
-          <option value="failed">{t('Refused or failed')}</option>
-        </select>
-        <select class="input" style="max-width:130px" value={days} onChange={(e) => setDays(Number(e.currentTarget.value))} aria-label={t('Period')}>
-          {[1, 7, 30, 90, 365].map((d) => (
-            <option value={d}>{tCount(d, 'Last day', 'Last {n} days')}</option>
-          ))}
-        </select>
+      <div class="audit-bar">
+        <Search value={q} onInput={setQ} placeholder={t('Search changes')} />
+        <Seg<number>
+          value={days}
+          onChange={setDays}
+          label={t('Period')}
+          options={[
+            [1, t('Today')],
+            [7, t('7 days')],
+            [30, t('30 days')],
+            [365, t('Year')],
+          ]}
+        />
+        <Seg<string>
+          value={outcome}
+          onChange={setOutcome}
+          label={t('Result')}
+          options={[
+            ['', t('All')],
+            ['failed', t('Refused only')],
+          ]}
+        />
+        <details class="audit-more" open={more}>
+          <summary>{more ? t('Filters on') : t('More filters')}</summary>
+          <div class="row wrap" style="gap:8px">
+            <ServerPick servers={props.servers} value={server} onChange={setServer} />
+            <select class="input" style="max-width:180px" value={channel} onChange={(e) => setChannel(e.currentTarget.value)} aria-label={t('Made from')}>
+              <option value="">{t('Made from anywhere')}</option>
+              {channelEntries().map(([k, v]) => (
+                <option value={k}>{v}</option>
+              ))}
+            </select>
+          </div>
+        </details>
       </div>
       {!list.data ? (
         list.error ? <ErrorBox error={list.error} retry={list.reload} /> : <Loading />
       ) : list.data.length === 0 ? (
         <Empty title={t('No changes in this period')}>{t("Changes made through the panel, its API, plugins, the assistant and users' pages appear here.")}</Empty>
       ) : (
-        <div class="table-wrap">
-          <table class="t">
-            <thead>
-              <tr>
-                <th>{t('When')}</th>
-                <th>{t('Who')}</th>
-                <th>{t('What')}</th>
-                <th>{t('Result')}</th>
-                <th class="hide-sm">{t('Servers')}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {list.data.map((c) => (
-                <>
-                  <tr key={c.id} onClick={() => setOpen(open === c.id ? null : c.id)} style="cursor:pointer" aria-expanded={open === c.id}>
-                    <td class="nowrap">{dateTime(c.ts)}</td>
-                    <td>
-                      {c.actor}
-                      <div class="cell-sub">
-                        {channelLabel(c.channel)} · {c.ip}
-                      </div>
-                    </td>
-                    <td>
-                      <span class="mono">
-                        {c.method} {c.path}
-                      </span>
-                    </td>
-                    <td>
-                      <span class={'badge ' + (c.status >= 400 ? 'crit' : 'good')}>{c.status}</span>
-                      {c.error && <div class="cell-sub">{c.error}</div>}
-                    </td>
-                    <td class="hide-sm">
-                      {c.servers.length === 0 ? (
-                        <span class="faint">{t('none')}</span>
-                      ) : (
-                        c.servers.map((s) => {
-                          const [l, sev] = outcomeInfo(s.outcome)
-                          return (
-                            <div>
-                              {s.server} <span class={'badge ' + sev}>{l}</span>
-                            </div>
-                          )
-                        })
-                      )}
-                    </td>
-                  </tr>
-                  {open === c.id && (
-                    <tr>
-                      <td colSpan={5}>
-                        <ChangeDetail c={c} />
-                      </td>
-                    </tr>
-                  )}
-                </>
-              ))}
-            </tbody>
-          </table>
+        <div class="audit-days">
+          {byDay.map((g) => (
+            <section class="audit-day" key={g.day}>
+              <h3>
+                {g.day} <small>{tCount(g.items.length, '{n} change', '{n} changes')}</small>
+              </h3>
+              <ol class="audit-list">
+                {g.items.map((c) => {
+                  const w = describe(c.method, c.route, c.resources, serverName)
+                  const r = resultOf(c.status, c.servers)
+                  const on = open === c.id
+                  return (
+                    <li key={c.id} class={'audit-item' + (on ? ' open' : '')}>
+                      <button type="button" class="audit-row" onClick={() => setOpen(on ? null : c.id)} aria-expanded={on}>
+                        <span class="audit-time">{clockTime(c.ts)}</span>
+                        <span class={'audit-dot ' + r.tone} aria-hidden="true" />
+                        <span class="audit-what">
+                          <b>{w.what}</b>
+                          {w.where && <span class="muted"> · {w.where}</span>}
+                          <small>
+                            {c.actor} · {channelLabel(c.channel)}
+                          </small>
+                        </span>
+                        <span class={'badge ' + r.tone}>{r.label}</span>
+                        <Icon name="chevron" size="sm" />
+                      </button>
+                      {on && <ChangeDetail c={c} />}
+                    </li>
+                  )
+                })}
+              </ol>
+            </section>
+          ))}
+          {list.data.length >= 200 && <p class="faint">{t('Showing the latest 200 changes. Search or choose a shorter period to find older ones.')}</p>}
         </div>
       )}
     </>
   )
 }
 
+// clockTime is the hour and minute of a moment, for a list already grouped by day
+function clockTime(ts: number): string {
+  return new Date(ts * 1000).toLocaleTimeString(intlLocale(), { hour: '2-digit', minute: '2-digit' })
+}
+
 function ChangeDetail(props: { c: Change }) {
   const c = props.c
   return (
-    <div style="padding:6px 0">
-      <div class="cell-sub">
-        {t('Route')} <span class="mono">{c.route}</span> · {t('took {ms} ms', { ms: c.ms })} · {t('change #{id}', { id: c.id })}
-        {Object.keys(c.resources).length > 0 && (
-          <>
-            {' '}
-            · {t('names')}{' '}
-            {Object.entries(c.resources)
-              .map(([k, v]) => `${k} ${v}`)
-              .join(', ')}
-          </>
-        )}
-      </div>
-      {c.body !== undefined ? (
-        <pre class="code" style="max-height:240px;overflow:auto;white-space:pre-wrap">{JSON.stringify(c.body, null, 2)}</pre>
-      ) : (
-        <p class="faint">{c.note || t('The request was not kept (the change log keeps requests only while that is on).')}</p>
+    <div class="audit-detail">
+      {c.error && <div class="callout crit">{c.error}</div>}
+      {c.servers.length > 0 && (
+        <ul class="audit-servers">
+          {c.servers.map((s) => {
+            const [l, sev] = outcomeInfo(s.outcome)
+            return (
+              <li>
+                <b>{s.server}</b> <span class={'badge ' + sev}>{l}</span>
+                {s.revision?.applied_at ? <span class="muted"> · {dateTime(s.revision.applied_at)}</span> : null}
+                {s.revision?.errors && <div class="cell-sub crit-ink">{s.revision.errors}</div>}
+                {s.revision?.pending && <div class="cell-sub">{t('waits for a restart: {msg}', { msg: s.revision.pending })}</div>}
+              </li>
+            )
+          })}
+        </ul>
       )}
-      {c.servers.map((s) => (
-        <div class="cell-sub" style="margin-top:4px">
-          <b>{s.server}</b>:{' '}
-          {s.revision ? (
-            <>
-              {t('revision')} <span class="mono">{s.revision.rev.slice(0, 12)}</span> {t('compiled {time}', { time: dateTime(s.revision.compiled_at) })}
-              {s.revision.applied_at ? t(', applied {time}', { time: dateTime(s.revision.applied_at) }) : t(', not reported by the agent yet')}
-              {s.revision.errors ? ` - ${t('errors: {msg}', { msg: s.revision.errors })}` : ''}
-              {s.revision.pending ? ` - ${t('waits for a restart: {msg}', { msg: s.revision.pending })}` : ''}
-            </>
-          ) : (
-            t('which revision carried it is not known (the panel restarted before it was compiled, or it is not compiled yet)')
-          )}
+      {c.body !== undefined ? (
+        <>
+          <div class="cell-sub">{t('What was asked for')}</div>
+          <pre class="code" style="max-height:240px;overflow:auto;white-space:pre-wrap">{JSON.stringify(c.body, null, 2)}</pre>
+        </>
+      ) : (
+        c.note && <p class="faint">{c.note}</p>
+      )}
+      <details class="audit-tech">
+        <summary>{t('Technical details')}</summary>
+        <div class="cell-sub">
+          <span class="mono">
+            {c.method} {c.path}
+          </span>{' '}
+          · {t('answer {status}', { status: c.status })} · {t('took {ms} ms', { ms: c.ms })} · {t('change #{id}', { id: c.id })} · {c.ip}
         </div>
-      ))}
-      <p class="faint" style="margin-bottom:0">
-        {t('The values before the change are not kept; the request shows what was asked for. Whether the change had the effect its author wanted is not something the panel can see.')}
-      </p>
+        {c.servers.map((s) =>
+          s.revision ? (
+            <div class="cell-sub">
+              {s.server}: {t('revision')} <span class="mono">{s.revision.rev.slice(0, 12)}</span> {t('compiled {time}', { time: dateTime(s.revision.compiled_at) })}
+            </div>
+          ) : null,
+        )}
+        <p class="faint" style="margin-bottom:0">
+          {t('The values before the change are not kept; the request shows what was asked for.')}
+        </p>
+      </details>
     </div>
   )
 }

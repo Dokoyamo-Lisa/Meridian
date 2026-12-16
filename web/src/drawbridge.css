@@ -232,6 +232,7 @@
 .pm-map-head small { margin-left: auto; letter-spacing: .12em; color: var(--ink-3); }
 .pm-map-head .ic:last-child { transition: transform .25s; transform: rotate(-90deg); }
 .pm-map.open .pm-map-head .ic:last-child { transform: none; }
+.pm-map.open > :not(.pm-map-head) { animation: page-in .3s var(--ease-out) backwards; }
 .pm-map .dbx { margin: 0; padding: 4px 14px 14px; border-top: 1px solid var(--line); }
 
 .pm-strip { display: grid; grid-template-columns: repeat(auto-fit, minmax(118px, 1fr)); border: 1px solid var(--line); margin-bottom: 12px; }
@@ -433,3 +434,4 @@
 :root[data-theme="stranding"] .pp-live path { filter: drop-shadow(0 0 5px #6fa4ff); }
 :root[data-theme="stranding"] .pp-live path.flow { stroke: #e4efff; }
 :root[data-theme="stranding"] .rx-step, :root[data-theme="stranding"] .dbx-stats dd { text-shadow: 0 0 16px rgba(80, 140, 255, .4); }
+.dbx-node { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }

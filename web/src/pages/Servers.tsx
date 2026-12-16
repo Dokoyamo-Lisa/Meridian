@@ -1,5 +1,6 @@
+import '../drawbridge.css' // the route map's styles and the chips and tiles that share them: with the pages that use them
 import { ComponentChildren } from 'preact'
-import { useMemo, useState } from 'preact/hooks'
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { AgentsUpgraded, SERVERS_BRIEF, Server, ServerBrief, bits, bytes, size, flag, pct, post } from '../api'
 import { t, tCount } from '../i18n.ts'
 import { Icon } from '../icons'
@@ -70,6 +71,25 @@ function parseSearch(q: string) {
   return out
 }
 
+// what the page was last left showing: the table or small cards, and how it groups when its link
+// does not say (a convenience only - the link still wins)
+function saved(key: string, ok: string[], fallback: string): string {
+  try {
+    const v = localStorage.getItem(key)
+    if (v && ok.includes(v)) return v
+  } catch {
+    /* a convenience only */
+  }
+  return fallback
+}
+function keep(key: string, v: string) {
+  try {
+    localStorage.setItem(key, v)
+  } catch {
+    /* a convenience only */
+  }
+}
+
 export interface ServerGroup {
   key: string
   title?: ComponentChildren
@@ -86,13 +106,20 @@ export function Servers() {
   usePoll(() => void list.reload(), useLivePace(10000))
   const [sel, setSel] = useState<Set<number>>(new Set())
   const [folded, setFolded] = useState<Set<string>>(new Set())
+  const [view, setViewState] = useState<'table' | 'cards'>(() => saved('meridian.servers.view', ['table', 'cards'], 'table') as 'table' | 'cards')
+  const setView = (v: 'table' | 'cards') => {
+    setViewState(v)
+    keep('meridian.servers.view', v)
+  }
+  // the group the jump bar shows as the one at the top of the page
+  const [at, setAt] = useState('')
   const adding = loc.query.get('add') === '1'
   const version = useSession().meta?.version
   const all = list.data || []
 
   const q = loc.query.get('q') || ''
   const only = (loc.query.get('only') || '') as Only
-  const group = (loc.query.get('group') || 'none') as GroupBy
+  const group = (loc.query.get('group') || saved('meridian.servers.group', ['none', 'country', 'status', 'agent'], 'none')) as GroupBy
   const sort = (loc.query.get('sort') || 'name') as SortBy
   const set = (k: string, v: string) => setQuery(k, v)
   const old = (s: ServerBrief) => !!(s.agent_version && version && s.agent_version !== version)
@@ -340,6 +367,38 @@ export function Servers() {
     </button>
   )
   const filtering = !!(q || only)
+  const grouped = group !== 'none' && groups.length > 1
+  const anyOpen = groups.some((g) => !folded.has(g.key))
+  const jumpTo = (key: string) => {
+    if (folded.has(key))
+      setFolded((x) => {
+        const n = new Set(x)
+        n.delete(key)
+        return n
+      })
+    setAt(key)
+    requestAnimationFrame(() =>
+      document.querySelector(`[data-group="${CSS.escape(key)}"]`)?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' }),
+    )
+  }
+  const jumpBar = useRef<HTMLDivElement>(null)
+  // the bar follows the page: the group whose heading is nearest the top
+  useEffect(() => {
+    if (!grouped) return
+    const io = new IntersectionObserver(
+      (es) => {
+        const top = es.filter((e) => e.isIntersecting).sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top)[0]
+        if (top) setAt((top.target as HTMLElement).dataset.group || '')
+      },
+      { rootMargin: '-120px 0px -60% 0px' },
+    )
+    for (const el of document.querySelectorAll<HTMLElement>('[data-group]')) io.observe(el)
+    return () => io.disconnect()
+  }, [grouped, group, view, groups.map((g) => g.key).join(), folded.size])
+  useEffect(() => {
+    const el = jumpBar.current?.querySelector<HTMLElement>(`[data-jump="${CSS.escape(at)}"]`)
+    if (el && jumpBar.current) jumpBar.current.scrollTo({ left: el.offsetLeft - 40, behavior: 'smooth' })
+  }, [at])
 
   return (
     <>
@@ -417,13 +476,30 @@ export function Servers() {
             <span class="grow" />
             <label class="sx-sel">
               <span>{t('Group')}</span>
-              <select class="input sm" value={group} onChange={(e) => set('group', e.currentTarget.value === 'none' ? '' : e.currentTarget.value)}>
+              <select
+                class="input sm"
+                value={group}
+                onChange={(e) => {
+                  const v = e.currentTarget.value
+                  keep('meridian.servers.group', v)
+                  set('group', v === 'none' ? '' : v)
+                }}
+              >
                 <option value="none">{t('No groups')}</option>
                 <option value="country">{t('By country')}</option>
                 <option value="status">{t('By status')}</option>
                 <option value="agent">{t('By agent version')}</option>
               </select>
             </label>
+            <Seg
+              value={view}
+              onChange={setView}
+              label={t('View')}
+              options={[
+                ['table', t('Table')],
+                ['cards', t('Cards')],
+              ]}
+            />
             <label class="sx-sel">
               <span>{t('Order')}</span>
               <select class="input sm" value={sort} onChange={(e) => set('sort', e.currentTarget.value === 'name' ? '' : e.currentTarget.value)}>
@@ -442,6 +518,11 @@ export function Servers() {
           {chosen.length > 0 && (
             <div class="bulkbar" role="region" aria-label={t('Selected servers')}>
               <b>{t('{n} selected', { n: chosen.length })}</b>
+              {chosen.length < shown.length && (
+                <button class="btn sm ghost" onClick={() => setSel(new Set(shown.map((s) => s.id)))}>
+                  {t('Select all {n} shown', { n: shown.length })}
+                </button>
+              )}
               <span class="grow" />
               <button class="btn sm" onClick={() => void installMissing(chosen)}>
                 <Icon name="download" size="sm" />
@@ -479,9 +560,27 @@ export function Servers() {
               <span class="faint">{t("this view's link keeps the filters")}</span>
             </p>
           )}
+          {grouped && shown.length > 0 && (
+            <nav class="proto-jump" aria-label={t('Go to a group')}>
+              <div class="proto-jump-list" ref={jumpBar}>
+                {groups.map((g) => (
+                  <button type="button" data-jump={g.key} class={'proto-jump-s' + (at === g.key ? ' on' : '')} onClick={() => jumpTo(g.key)}>
+                    <span class={'dot ' + (g.rows.some((x) => x.status === 'offline') ? 'crit' : g.rows.every((x) => x.status === 'online') ? 'good' : 'warn')} />
+                    {g.title}
+                    <small>{g.rows.length}</small>
+                  </button>
+                ))}
+              </div>
+              <button type="button" class="proto-jump-fold" onClick={() => setFolded(anyOpen ? new Set(groups.map((g) => g.key)) : new Set())}>
+                <Icon name="chevron" size="sm" />
+                {anyOpen ? t('Fold all') : t('Unfold all')}
+              </button>
+            </nav>
+          )}
           <div>
             {shown.length ? (
               <ServerTable
+                cards={view === 'cards'}
                 groups={groups}
                 folded={folded}
                 fold={(k) =>
@@ -518,6 +617,7 @@ export function Servers() {
 // ServerTable: the servers, under a heading per group when they are grouped. A long list draws a page
 // at a time and more as it is scrolled (useShown).
 function ServerTable(props: {
+  cards?: boolean
   groups: ServerGroup[]
   folded: Set<string>
   fold: (key: string) => void
@@ -530,6 +630,37 @@ function ServerTable(props: {
   const all = props.groups.flatMap((g) => g.rows)
   const [n, more] = useShown([all.length, props.groups.length], 40)
   let left = n
+  if (props.cards) {
+    return (
+      <div class="scards-wrap">
+        {props.groups.map((g) => {
+          const open = !props.folded.has(g.key)
+          const rows = open ? g.rows.slice(0, Math.max(0, left)) : []
+          left -= rows.length
+          return (
+            <div class="sc-grp" data-group={g.title ? g.key : undefined}>
+              {g.title && (
+                <button type="button" class="sx-gh" aria-expanded={open} onClick={() => props.fold(g.key)}>
+                  <Icon name="chevron" size="sm" />
+                  <b>{g.title}</b>
+                  <span>{g.summary}</span>
+                  <i class="sx-gh-bar" style={{ '--on': String(g.rows.filter((x) => x.status === 'online').length / Math.max(1, g.rows.length)) } as any} />
+                </button>
+              )}
+              {rows.length > 0 && (
+                <div class="scards">
+                  {rows.map((s) => (
+                    <ServerCard s={s} picked={sel.has(s.id)} toggle={toggle} old={!!(s.agent_version && props.version && s.agent_version !== props.version)} />
+                  ))}
+                </div>
+              )}
+            </div>
+          )
+        })}
+        <More onMore={more} done={left > 0 || n >= all.length} at={n} />
+      </div>
+    )
+  }
   return (
     <div class="table-wrap">
       <table class="t">
@@ -568,7 +699,7 @@ function ServerTable(props: {
           const rows = open ? g.rows.slice(0, Math.max(0, left)) : []
           left -= rows.length
           return (
-            <tbody>
+            <tbody data-group={g.title ? g.key : undefined}>
               {g.title && (
                 <tr class="sx-grp">
                   <td colSpan={9}>
@@ -593,6 +724,98 @@ function ServerTable(props: {
   )
 }
 
+// problemLine is the one thing about a server that wants a look, if any, under its status
+function problemLine(s: ServerBrief, old: boolean) {
+  return s.apply_errors ? (
+    <div class="cell-sub crit-ink">{t('apply error')}</div>
+  ) : s.pending_restart ? (
+    <div class="cell-sub warn-ink">{t('restart needed')}</div>
+  ) : (s.missing || []).length > 0 ? (
+    <div class="cell-sub warn-ink">{t('without {names}', { names: coreList(s.missing) })}</div>
+  ) : s.access?.problem ? (
+    <div class="cell-sub crit-ink" title={s.access.problem}>
+      {t('port policy problem')}
+    </div>
+  ) : old ? (
+    <div class="cell-sub">{t('older agent')}</div>
+  ) : null
+}
+
+// ServerCard: one server as a small card, like the Protocols page's - its state as the edge, its
+// place, its protocols, who is on it now and how busy it is. The card opens the server's page.
+function ServerCard(props: { s: ServerBrief; picked: boolean; old: boolean; toggle: (id: number, on: boolean) => void }) {
+  const s = props.s
+  const nodes = s.nodes.filter((x) => !x.pass_only)
+  const edge = s.status === 'offline' ? ' broken' : s.status === 'pending' ? ' off' : ''
+  return (
+    <div class={'proto scard' + edge + (props.picked ? ' chosen' : '')} onClick={() => navigate(`/servers/${s.id}`)}>
+      <div class="head">
+        <span class={'dot ' + statusDot(s.status) + (s.status === 'online' ? ' live' : '')} title={s.status === 'online' ? t('Online') : s.status === 'offline' ? t('Offline') : t('Waiting for agent')} />
+        <a class="scard-name" href={`/servers/${s.id}`} onClick={(e) => e.stopPropagation()}>
+          {s.name}
+        </a>
+        <span class="grow" />
+        {s.status === 'online' && s.caps?.console && (
+          <button
+            class="btn sm ghost"
+            title={t('Console of {name}', { name: s.name })}
+            aria-label={t('Open the console of {name}', { name: s.name })}
+            onClick={(e) => {
+              e.stopPropagation()
+              openConsole({ id: s.id, name: s.name })
+            }}
+          >
+            <Icon name="terminal" size="sm" />
+          </button>
+        )}
+        <input type="checkbox" aria-label={t('Select {name}', { name: s.name })} checked={props.picked} onClick={(e) => e.stopPropagation()} onChange={(e) => props.toggle(s.id, e.currentTarget.checked)} />
+      </div>
+      <div class="cell-sub scard-where">
+        {s.country ? flag(s.country) + ' ' : ''}
+        {s.city ? s.city + ' · ' : ''}
+        {s.address || s.ipv4 || s.ipv6 || t('address not reported yet')}
+      </div>
+      {problemLine(s, props.old)}
+      <div class="row wrap" style="gap:4px">
+        {nodes.length === 0 && <span class="faint mini">{t('no protocols yet')}</span>}
+        {nodes.slice(0, 4).map((n) => (
+          <span class={'badge' + (n.enabled ? '' : ' off')} title={t('port {port}', { port: n.port })}>
+            {n.label}
+          </span>
+        ))}
+        {nodes.length > 4 && (
+          <span class="badge" title={nodes.slice(4).map((n) => n.label).join(', ')}>
+            +{nodes.length - 4}
+          </span>
+        )}
+        {s.forwards > 0 && <span class="badge">{t('{n} fwd', { n: s.forwards })}</span>}
+      </div>
+      <div class="scard-nums">
+        <span>
+          <b>{s.status === 'online' ? s.online_ips : '—'}</b>
+          {t('online')}
+        </span>
+        <span>
+          <b>{s.sys ? bits(s.sys.tx_rate) : '—'}</b>
+          {t('now')}
+        </span>
+        <span>
+          <b>{bytes(s.bw_used)}</b>
+          {s.bw_limit > 0 ? t('of {size}', { size: size(s.bw_limit) }) : t('this cycle')}
+        </span>
+      </div>
+      {s.sys && (
+        <div class="scard-meters">
+          <span class="faint mini">{t('CPU')}</span>
+          <Meter pct={s.sys.cpu} label={t('CPU')} />
+          <span class="faint mini">{t('MEM')}</span>
+          <Meter pct={pct(s.sys.mem_used, s.sys.mem_total)} label={t('Memory')} />
+        </div>
+      )}
+    </div>
+  )
+}
+
 function ServerRow(props: { s: ServerBrief; picked: boolean; old: boolean; toggle: (id: number, on: boolean) => void }) {
   const s = props.s
   const nodes = s.nodes.filter((x) => !x.pass_only)
@@ -612,19 +835,7 @@ function ServerRow(props: { s: ServerBrief; picked: boolean; old: boolean; toggl
       </td>
       <td>
         <StatusWord status={s.status} />
-        {s.apply_errors ? (
-          <div class="cell-sub crit-ink">{t('apply error')}</div>
-        ) : s.pending_restart ? (
-          <div class="cell-sub warn-ink">{t('restart needed')}</div>
-        ) : (s.missing || []).length > 0 ? (
-          <div class="cell-sub warn-ink">{t('without {names}', { names: coreList(s.missing) })}</div>
-        ) : s.access?.problem ? (
-          <div class="cell-sub crit-ink" title={s.access.problem}>
-            {t('port policy problem')}
-          </div>
-        ) : props.old ? (
-          <div class="cell-sub">{t('older agent')}</div>
-        ) : null}
+        {problemLine(s, props.old)}
       </td>
       <td class="hide-sm">
         <div class="row wrap" style="gap:4px">
