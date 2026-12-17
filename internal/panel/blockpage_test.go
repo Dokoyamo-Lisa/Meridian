@@ -367,3 +367,99 @@ func TestBlockCategories(t *testing.T) {
 		}
 	}
 }
+
+// TestBlockKinds: the supervisor turns a built-in kind of site off, gives one more sites or fewer, and
+// adds kinds of their own; the servers get them as set, the page names an own kind by its name with
+// its reason (escaped), and bad kinds are refused with what to do.
+func TestBlockKinds(t *testing.T) {
+	h := newHarness(t)
+	b := h.browser()
+	b.login("owner", "owner-password-1")
+	srv := id(b.must("POST", "/api/servers", map[string]any{"name": "Tokyo", "address": "203.0.113.9"}, 201)["server"].(map[string]any)["id"])
+	helloCaps(t, h, srv, "203.0.113.9", proto.Caps{Systemd: true, Nftables: true, BlockPage: true})
+	set := h.p.settings()
+	set.PublicURL = "https://panel.example.com"
+	set.SiteTitle = "Demo"
+	if err := h.p.saveSettings(set); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, bad := range []any{
+		[]any{map[string]any{"id": "Bad Name", "name": "x", "add": []string{"a.example"}}},
+		[]any{map[string]any{"id": "other", "name": "x", "add": []string{"a.example"}}},
+		[]any{map[string]any{"id": "streaming", "add": []string{"a.example"}}},                    // no name
+		[]any{map[string]any{"id": "streaming", "name": "Streaming"}},                             // no site
+		[]any{map[string]any{"id": "streaming", "name": "Streaming", "add": []string{"1.2.3.4"}}}, // an address
+		[]any{map[string]any{"id": "torrent", "off": true}, map[string]any{"id": "torrent"}},      // twice
+	} {
+		b.must("PUT", "/api/block-page", map[string]any{"kinds": bad}, 400)
+	}
+	many := []string{}
+	for i := range 199 {
+		many = append(many, fmt.Sprintf("s%d.example", i))
+	}
+	tooMany := []any{}
+	for i := range 3 {
+		tooMany = append(tooMany, map[string]any{"id": fmt.Sprintf("k%d", i), "name": "K", "add": many})
+	}
+	b.must("PUT", "/api/block-page", map[string]any{"kinds": tooMany}, 400) // more sites than an agent takes
+
+	v := b.must("PUT", "/api/block-page", map[string]any{
+		"on": true, "confirm": true,
+		"kinds": []any{
+			map[string]any{"id": "gambling", "off": true},
+			map[string]any{"id": "speedtest", "add": []string{"https://Speed.Example/test", "speed.example"}, "drop": []string{"fast.com", "not-there.example"}},
+			map[string]any{"id": "adult"}, // as built: not kept
+			map[string]any{"id": "streaming", "name": " Streaming ", "add": []string{"video.example"}},
+		},
+		"reasons": map[string]any{"streaming": "<b>Video</b> takes too much."},
+	}, 200)
+	kinds := v["settings"].(map[string]any)["kinds"].([]any)
+	if len(kinds) != 3 {
+		t.Fatalf("kinds kept: %v", kinds)
+	}
+	byID := map[string]map[string]any{}
+	for _, c := range v["categories"].([]any) {
+		byID[c.(map[string]any)["id"].(string)] = c.(map[string]any)
+	}
+	if byID["gambling"]["off"] != true || byID["streaming"]["name"] != "Streaming" || byID["streaming"]["builtin"] != false {
+		t.Errorf("categories: %v", byID)
+	}
+	ds := fmt.Sprint(byID["speedtest"]["domains"])
+	if !strings.Contains(ds, "speed.example") || strings.Contains(ds, "fast.com") || strings.Count(ds, "speed.example") != 1 {
+		t.Errorf("speed tests: %s", ds)
+	}
+
+	st, err := h.p.compileServer(t.Context(), srv)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st.BlockPage == nil || st.BlockPage.Categories["gambling"] != nil || fmt.Sprint(st.BlockPage.Categories["streaming"]) != "[video.example]" {
+		t.Fatalf("the state: %+v", st.BlockPage)
+	}
+
+	get := func(q string) string {
+		resp, err := http.Get(h.srv.URL + "/blocked" + q)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		raw, _ := io.ReadAll(resp.Body)
+		return string(raw)
+	}
+	body := get("?c=streaming&lang=en")
+	if !strings.Contains(body, `<span class="tag">Streaming</span>`) || !strings.Contains(body, "&lt;b&gt;Video&lt;/b&gt; takes too much.") ||
+		!strings.Contains(body, "Demo has blocked your visit to this page") || !strings.Contains(body, "Why?") || !strings.Contains(body, "Hello!") {
+		t.Errorf("own kind's page: %s", body)
+	}
+	// a kind turned off is any other blocked site
+	if body = get("?c=gambling&lang=zh-Hans"); !strings.Contains(body, `<span class="tag">已拦截</span>`) || !strings.Contains(body, "Demo 阻断了您对此网页的访问") || !strings.Contains(body, "为什么？") {
+		t.Errorf("a kind turned off: %s", body)
+	}
+
+	// a kind taken away takes its words with it
+	v = b.must("PUT", "/api/block-page", map[string]any{"kinds": []any{}}, 200)
+	if rs, _ := v["settings"].(map[string]any)["reasons"].(map[string]any); rs["streaming"] != nil {
+		t.Errorf("the words of a kind that is gone: %v", v["settings"])
+	}
+}

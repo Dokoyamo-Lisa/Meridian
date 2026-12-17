@@ -60,21 +60,68 @@
 :root[data-theme="farewell"] .proto-jump { background: rgba(244, 241, 234, .94); }
 :root[data-theme="farewell"][data-face="night"] .proto-jump { background: rgba(6, 10, 20, .9); }
 
+/* ------------------------------------------------------------------ the overview, as the drafts set it
+   Its heading is a band of picture across the window - by day the cyanotype developing, by night the
+   city in the rain - with the date and hour over the title and the one line of how things are. The
+   figures stand under it, large, a label over each; what needs the supervisor is numbered i., ii. */
+:root[data-theme="farewell"] body { overflow-x: clip; }
+:root[data-theme="farewell"] .page-head.page-hero { position: relative; isolation: isolate; overflow: hidden; align-items: flex-end; min-height: 300px; box-sizing: border-box; margin: -8px calc(50% - 50vw) 44px; padding: 40px max(var(--pad), calc(50vw - var(--maxw) / 2 + var(--pad))) 54px; color: #f6f3ec; }
+:root[data-theme="farewell"] .page-head.page-hero::before { content: ""; position: absolute; inset: 0; z-index: -2; background: #173a78 url(/farewell/cyano-band.webp) 100% 50% / cover no-repeat; animation: fw-expose 3.2s cubic-bezier(.2, .7, .2, 1) both; }
+:root[data-theme="farewell"] .page-head.page-hero .over { display: block; margin-bottom: 8px; font: 12px/1.4 var(--mono); letter-spacing: .28em; color: #bccde9; }
+:root[data-theme="farewell"] .page-head.page-hero h1 { font: 500 64px/1.1 var(--font-d); letter-spacing: .1em; color: #f6f3ec; }
+:root[data-theme="farewell"] .page-head.page-hero h1::after { display: none; }
+:root[data-theme="farewell"] .page-head.page-hero .sub { margin-top: 8px; font-size: 15px; letter-spacing: .06em; color: #d7e2f3; }
+:root[data-theme="farewell"] .page-head.page-hero .sub :is(.crit-ink, .warn-ink) { color: #fff; }
+:root[data-theme="farewell"] .page-head.page-hero .btn { border-color: rgba(246, 243, 236, .5); background: rgba(10, 24, 52, .6); color: #f6f3ec; -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
+:root[data-theme="farewell"] .page-head.page-hero .btn:hover { border-color: #f6f3ec; background: rgba(10, 24, 52, .45); }
+:root[data-theme="farewell"][data-face="night"] .page-head.page-hero { min-height: 360px; }
+:root[data-theme="farewell"][data-face="night"] .page-head.page-hero::before { background: linear-gradient(90deg, rgba(6, 10, 20, .88), rgba(6, 10, 20, .4) 50%, rgba(6, 10, 20, .1)), linear-gradient(rgba(6, 10, 20, 0) 50%, #060a14), #060a14 url(/farewell/city.webp) 100% 40% / cover no-repeat; animation: fw-lights-on 2.2s linear both; }
+:root[data-theme="farewell"][data-face="night"] .page-head.page-hero::after { content: ""; position: absolute; left: -10%; right: -10%; top: -520px; bottom: 0; z-index: -1; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='260' height='520' fill='none' stroke-width='1' stroke-linecap='round'%3E%3Cpath d='M84.2 78.4v66.0' stroke='rgba(200,220,255,0.23)'/%3E%3Cpath d='M139.3 190.2v42.3' stroke='rgba(200,220,255,0.32)'/%3E%3Cpath d='M9.7 225.5v42.8' stroke='rgba(200,220,255,0.24)'/%3E%3Cpath d='M110.4 430.0v45.0' stroke='rgba(200,220,255,0.26)'/%3E%3Cpath d='M163.1 492.8v63.1' stroke='rgba(200,220,255,0.3)'/%3E%3Cpath d='M253.8 24.2v74.3' stroke='rgba(200,220,255,0.28)'/%3E%3Cpath d='M37.5 61.3v52.3' stroke='rgba(200,220,255,0.38)'/%3E%3Cpath d='M47.0 302.4v65.6' stroke='rgba(200,220,255,0.29)'/%3E%3Cpath d='M142.4 32.7v42.4' stroke='rgba(200,220,255,0.26)'/%3E%3Cpath d='M176.9 222.3v52.6' stroke='rgba(200,220,255,0.34)'/%3E%3Cpath d='M117.8 155.9v71.8' stroke='rgba(200,220,255,0.36)'/%3E%3Cpath d='M63.5 298.7v61.0' stroke='rgba(200,220,255,0.4)'/%3E%3Cpath d='M189.7 149.7v79.2' stroke='rgba(200,220,255,0.24)'/%3E%3Cpath d='M108.7 393.7v46.1' stroke='rgba(200,220,255,0.32)'/%3E%3C/svg%3E") 0 0 / 260px 520px repeat; opacity: .7; transform: rotate(6deg); animation: fw-rain .75s linear infinite; pointer-events: none; }
+@keyframes fw-lights-on { 0%, 18% { filter: brightness(.08); } 21% { filter: brightness(.5); } 24% { filter: brightness(.2); } 34% { filter: brightness(.6); } 37% { filter: brightness(.35); } 100% { filter: none; } }
+:root[data-theme="farewell"][data-face="night"] .page-head.page-hero .over { color: #93a1bc; }
+:root[data-theme="farewell"][data-face="night"] .page-head.page-hero h1 { color: #dceaff; text-shadow: 0 0 22px rgba(120, 170, 255, .35); }
+:root[data-theme="farewell"][data-face="night"] .page-head.page-hero .sub { color: #c6d1e6; }
+:root[data-theme="farewell"][data-face="night"] .page-head.page-hero .btn { border-color: rgba(190, 210, 255, .22); background: rgba(5, 7, 13, .45); color: #dfe9ff; }
+:root[data-theme="farewell"] .kpis { border: 0; margin-bottom: 48px; }
+:root[data-theme="farewell"] .kpi { display: flex; flex-direction: column; padding: 4px 28px; border-left: 1px solid rgba(23, 58, 120, .2); }
+:root[data-theme="farewell"] .kpi:first-child { padding-left: 0; border-left: 0; }
+:root[data-theme="farewell"] .kpi .l { order: -1; margin: 0 0 2px; font-size: 13px; letter-spacing: .14em; color: var(--ink-3); }
+:root[data-theme="farewell"] .kpis .kpi .v { font: 500 52px/1.05 var(--font-d); font-variant-numeric: lining-nums tabular-nums; letter-spacing: 0; color: var(--accent-ink); }
+:root[data-theme="farewell"] .kpi .v .unit { font-size: 24px; color: var(--ink-4); }
+:root[data-theme="farewell"] .kpi .s { margin-top: 4px; font-size: 13px; color: var(--ink-3); }
+:root[data-theme="farewell"][data-face="night"] .kpi { border-left-color: rgba(169, 200, 255, .14); }
+:root[data-theme="farewell"][data-face="night"] .kpis .kpi .v { color: #dceaff; text-shadow: 0 0 18px rgba(120, 170, 255, .3); }
+:root[data-theme="farewell"] .alerts-box .list { counter-reset: fw-al; }
+:root[data-theme="farewell"] .alerts-box .li { counter-increment: fw-al; align-items: flex-start; gap: 16px; padding-top: 14px; padding-bottom: 14px; }
+:root[data-theme="farewell"] .alerts-box .list .li .dot { display: none; }
+:root[data-theme="farewell"] .alerts-box .list .li::before { content: counter(fw-al, lower-roman) "."; flex: none; width: 30px; font: italic 400 24px/1 var(--font-d); color: var(--accent-ink); }
+@media (max-width: 860px) {
+  :root[data-theme="farewell"] .page-head.page-hero { min-height: 240px; padding-bottom: 36px; }
+  :root[data-theme="farewell"] .page-head.page-hero h1 { font-size: 44px; }
+  :root[data-theme="farewell"] .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 26px; }
+  :root[data-theme="farewell"] .kpi:nth-child(3) { padding-left: 0; border-left: 0; }
+  :root[data-theme="farewell"] .kpis .kpi .v { font-size: 38px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  :root[data-theme="farewell"] .page-head.page-hero::before, :root[data-theme="farewell"] .page-head.page-hero::after { animation: none; }
+}
+
 /* ------------------------------------------------------------------ signing in
-   By day the rose in Prussian blue fills the window and the form stands on its right, in white; by
-   night the crowd in the rain, darkened from the left, and the form on the left. The one red thing
-   is the button that signs in. A petal sways at the foot of the page. */
-:root[data-theme="farewell"] .login { position: relative; isolation: isolate; justify-items: end; padding: 24px max(24px, 11vw); color: #f6f3ec; }
-/* the print, developing: the picture alone, the form stays sharp over it */
+   As the drafts set it. By day the rose in Prussian blue fills the window, developing, and the form
+   stands on its right in white: the panel's name large in italic, the words of the page spaced wide,
+   ruled fields, and the one red thing - the button that signs in. A petal sways at the foot, the day's
+   date in the corner. By night the crowd in the rain, darkened from the left, the form on the left, the
+   rain falling over all of it and the hour in the corner. The language is a pill at the top. */
+:root[data-theme="farewell"] .login { position: relative; isolation: isolate; overflow: hidden; justify-items: end; padding: 24px max(24px, 12.5vw); color: #f6f3ec; }
 :root[data-theme="farewell"] .login::before {
   content: "";
   position: absolute;
   inset: 0;
-  z-index: -1;
+  z-index: -2;
   background: #173a78 url(/farewell/cyano-rose.webp) 30% 50% / cover no-repeat;
   animation: fw-expose 3.2s cubic-bezier(.2, .7, .2, 1) both;
 }
-@keyframes fw-expose { from { filter: brightness(1.7) saturate(.2) contrast(.75); } }
+@keyframes fw-expose { from { filter: brightness(1.9) saturate(.15) contrast(.7); } }
 :root[data-theme="farewell"] .login::after {
   content: "";
   position: absolute;
@@ -88,36 +135,74 @@
   animation: fw-sway 9s ease-in-out infinite;
 }
 @keyframes fw-sway { 0%, 100% { transform: rotate(-18deg); } 50% { transform: rotate(-11deg) translateY(-6px); } }
-:root[data-theme="farewell"] .login-box { --ink: #f6f3ec; --ink-2: #dbe4f3; --ink-3: #bccde9; --line: rgba(246, 243, 236, .3); --line-2: rgba(246, 243, 236, .55); --accent: #f6f3ec; width: min(330px, 100%); }
-:root[data-theme="farewell"] .login-box .brand { align-items: flex-start; gap: 18px; margin-bottom: 30px; font: italic 400 58px/1 var(--font-d); letter-spacing: -.01em; }
-:root[data-theme="farewell"] .login-box .brand svg { width: 58px; height: 58px; filter: drop-shadow(0 0 1.5px rgba(246, 243, 236, .85)) drop-shadow(0 8px 16px rgba(6, 18, 44, .45)); }
-:root[data-theme="farewell"] .login-box .lead { margin: -12px 0 28px; text-align: left; font-size: 13px; letter-spacing: .5em; color: #bccde9; }
+:root[data-theme="farewell"] .login-box { --ink: #f6f3ec; --ink-2: #dbe4f3; --ink-3: #bccde9; --line: rgba(246, 243, 236, .3); --line-2: rgba(246, 243, 236, .55); --accent: #f6f3ec; width: min(320px, 100%); }
+/* no mark here: the name alone, as on a letter's first page */
+:root[data-theme="farewell"] .login-box .brand { display: block; margin-bottom: 30px; font: italic 500 66px/1 var(--font-d); letter-spacing: -.01em; }
+:root[data-theme="farewell"] .login-box .brand :is(svg, .logo-img) { display: none; }
+:root[data-theme="farewell"] .login-box .lead { margin: -12px 0 30px; text-align: left; font-size: 13px; letter-spacing: .55em; color: #bccde9; }
 :root[data-theme="farewell"] .login-box .lead::after { content: ""; display: block; width: 36px; height: 1px; margin-top: 26px; background: rgba(246, 243, 236, .6); }
 :root[data-theme="farewell"] .login-box label { font-family: var(--mono); font-size: 11px; letter-spacing: .22em; color: #bccde9; }
-:root[data-theme="farewell"] .login-box .input { height: 44px; padding: 0 1px; border: 0; border-bottom: 1px solid rgba(246, 243, 236, .55); border-radius: 0; background: transparent; color: #fff; font-size: 18px; box-shadow: none; }
+:root[data-theme="farewell"] .login-box .input { height: 46px; padding: 0 1px; border: 0; border-bottom: 1px solid rgba(246, 243, 236, .55); border-radius: 0; background: transparent; color: #fff; font: 400 22px/1 var(--font-d); box-shadow: none; }
 :root[data-theme="farewell"] .login-box .input:focus { outline: none; border-bottom-color: #fff; }
-:root[data-theme="farewell"] .login-box .btn.primary { height: 50px !important; margin-top: 26px !important; border: 0; border-radius: 1px; background: var(--fw-love); color: #fff6f2; font-size: 15px; letter-spacing: .5em; text-indent: .5em; }
+:root[data-theme="farewell"] .login-box .btn.primary { height: 52px !important; margin-top: 28px !important; border: 0; border-radius: 1px; background: var(--fw-love); color: #fff6f2; font-size: 15px; letter-spacing: .6em; text-indent: .6em; }
 :root[data-theme="farewell"] .login-box .btn.primary:hover:not(:disabled) { background: var(--fw-love-hover); box-shadow: none; }
-:root[data-theme="farewell"] .login-box .btn:not(.primary) { border-color: rgba(246, 243, 236, .4); background: transparent; color: #f6f3ec; }
+:root[data-theme="farewell"] .login-box .btn:not(.primary) { height: 46px !important; border-color: rgba(246, 243, 236, .4); background: transparent; color: #f6f3ec; letter-spacing: .12em; }
 :root[data-theme="farewell"] .login-box .btn:not(.primary):hover { background: rgba(255, 255, 255, .08); }
-:root[data-theme="farewell"] .login-box :is(.seg, .seg button) { border-color: rgba(246, 243, 236, .35); color: #dbe4f3; background: transparent; }
+:root[data-theme="farewell"] .login-box .login-or { color: #bccde9; font-family: var(--mono); font-size: 11px; letter-spacing: .3em; }
+:root[data-theme="farewell"] .login-box .login-or::before, :root[data-theme="farewell"] .login-box .login-or::after { border-top-color: rgba(246, 243, 236, .3); }
 :root[data-theme="farewell"] .login-box :is(.callout, .err, .error) { background: rgba(10, 22, 50, .72); color: #fff; }
-:root[data-theme="farewell"][data-face="night"] .login { justify-items: start; }
+:root[data-theme="farewell"] .login-seg { display: none !important; }
+/* the language, a pill beside the switch of day and night */
+:root[data-theme="farewell"] .login-lang { position: absolute; top: 22px; right: 96px; z-index: 2; display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 6px 0 14px; border: 1px solid rgba(246, 243, 236, .45); border-radius: 22px; color: #f6f3ec; cursor: pointer; }
+:root[data-theme="farewell"] .login-lang select { height: 38px; padding: 0 8px 0 0; border: 0; background: transparent; color: inherit; font: 12px/1 var(--mono); letter-spacing: .12em; cursor: pointer; appearance: none; -webkit-appearance: none; }
+:root[data-theme="farewell"] .login-lang select:focus-visible { outline: none; }
+:root[data-theme="farewell"] .login-lang:focus-within { box-shadow: 0 0 0 2px rgba(246, 243, 236, .6); }
+:root[data-theme="farewell"] .login-lang option { color: #1b2a4a; }
+/* the day's date at the foot, the hour by night */
+:root[data-theme="farewell"] .login-when { position: absolute; right: 84px; bottom: 44px; text-shadow: 0 1px 8px rgba(10, 30, 70, .6); display: block; font: italic 400 20px/1 var(--font-d); letter-spacing: .06em; color: rgba(246, 243, 236, .82); pointer-events: none; }
+:root[data-theme="farewell"] .login-time { display: none; }
+:root[data-theme="farewell"][data-face="night"] .login-when { right: auto; left: 40px; font: 13px/1 var(--mono); letter-spacing: .24em; color: #95a8ca; }
+:root[data-theme="farewell"][data-face="night"] .login-date { display: none; }
+:root[data-theme="farewell"][data-face="night"] .login-time { display: inline; }
+
+/* night: the crowd, and the rain - two veils of it, the near one faster */
+:root[data-theme="farewell"][data-face="night"] .login { justify-items: start; padding-left: max(24px, 8.5vw); }
 :root[data-theme="farewell"][data-face="night"] .login::before {
-  background: linear-gradient(90deg, rgba(5, 8, 14, .9), rgba(5, 8, 14, .66) 28%, rgba(5, 8, 14, 0) 50%), #05080e url(/farewell/crowd.webp) 50% 50% / cover no-repeat;
+  background: linear-gradient(90deg, rgba(5, 8, 14, .9), rgba(5, 8, 14, .66) 28%, rgba(5, 8, 14, 0) 46%), #05080e url(/farewell/crowd.webp) 50% 50% / cover no-repeat;
   animation: none;
 }
-:root[data-theme="farewell"][data-face="night"] .login::after { display: none; }
-:root[data-theme="farewell"][data-face="night"] .login-box { --ink-3: #95a8ca; }
-:root[data-theme="farewell"][data-face="night"] .login-box .brand svg { filter: drop-shadow(0 0 12px rgba(150, 190, 255, .35)); }
-:root[data-theme="farewell"][data-face="night"] .login-box :is(.lead, label) { color: #95a8ca; }
+:root[data-theme="farewell"][data-face="night"] .login::after {
+  left: -10%;
+  right: -10%;
+  top: -520px;
+  bottom: 0;
+  z-index: -1;
+  width: auto;
+  height: auto;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='260' height='520' fill='none' stroke-width='1' stroke-linecap='round'%3E%3Cpath d='M84.2 78.4v66.0' stroke='rgba(200,220,255,0.23)'/%3E%3Cpath d='M139.3 190.2v42.3' stroke='rgba(200,220,255,0.32)'/%3E%3Cpath d='M9.7 225.5v42.8' stroke='rgba(200,220,255,0.24)'/%3E%3Cpath d='M110.4 430.0v45.0' stroke='rgba(200,220,255,0.26)'/%3E%3Cpath d='M163.1 492.8v63.1' stroke='rgba(200,220,255,0.3)'/%3E%3Cpath d='M253.8 24.2v74.3' stroke='rgba(200,220,255,0.28)'/%3E%3Cpath d='M37.5 61.3v52.3' stroke='rgba(200,220,255,0.38)'/%3E%3Cpath d='M47.0 302.4v65.6' stroke='rgba(200,220,255,0.29)'/%3E%3Cpath d='M142.4 32.7v42.4' stroke='rgba(200,220,255,0.26)'/%3E%3Cpath d='M176.9 222.3v52.6' stroke='rgba(200,220,255,0.34)'/%3E%3Cpath d='M117.8 155.9v71.8' stroke='rgba(200,220,255,0.36)'/%3E%3Cpath d='M63.5 298.7v61.0' stroke='rgba(200,220,255,0.4)'/%3E%3Cpath d='M189.7 149.7v79.2' stroke='rgba(200,220,255,0.24)'/%3E%3Cpath d='M108.7 393.7v46.1' stroke='rgba(200,220,255,0.32)'/%3E%3C/svg%3E") 0 0 / 260px 520px repeat;
+  filter: none;
+  transform: rotate(6deg);
+  animation: fw-rain .75s linear infinite;
+}
+:root[data-theme="farewell"][data-face="night"] .login .petals { display: block; position: absolute; left: -10%; right: -10%; top: -360px; bottom: 0; z-index: -1; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='360' fill='none' stroke-width='1' stroke-linecap='round'%3E%3Cpath d='M81.4 201.5v34.6' stroke='rgba(200,220,255,0.16)'/%3E%3Cpath d='M91.4 211.5v21.3' stroke='rgba(200,220,255,0.16)'/%3E%3Cpath d='M113.4 285.5v19.7' stroke='rgba(200,220,255,0.14)'/%3E%3Cpath d='M16.3 291.5v30.5' stroke='rgba(200,220,255,0.11)'/%3E%3Cpath d='M176.8 347.3v29.8' stroke='rgba(200,220,255,0.17)'/%3E%3Cpath d='M28.3 5.4v27.5' stroke='rgba(200,220,255,0.11)'/%3E%3Cpath d='M34.2 87.1v18.5' stroke='rgba(200,220,255,0.16)'/%3E%3Cpath d='M79.3 303.3v27.3' stroke='rgba(200,220,255,0.18)'/%3E%3Cpath d='M90.0 238.5v26.2' stroke='rgba(200,220,255,0.13)'/%3E%3Cpath d='M179.6 358.4v33.1' stroke='rgba(200,220,255,0.18)'/%3E%3Cpath d='M56.7 82.7v23.2' stroke='rgba(200,220,255,0.11)'/%3E%3Cpath d='M137.9 144.1v33.2' stroke='rgba(200,220,255,0.15)'/%3E%3Cpath d='M172.4 305.0v18.0' stroke='rgba(200,220,255,0.13)'/%3E%3Cpath d='M163.8 169.2v35.6' stroke='rgba(200,220,255,0.15)'/%3E%3Cpath d='M13.1 226.6v32.0' stroke='rgba(200,220,255,0.13)'/%3E%3Cpath d='M15.7 119.7v35.4' stroke='rgba(200,220,255,0.19)'/%3E%3Cpath d='M21.2 88.7v19.8' stroke='rgba(200,220,255,0.11)'/%3E%3Cpath d='M143.5 64.0v28.1' stroke='rgba(200,220,255,0.15)'/%3E%3Cpath d='M34.3 263.5v20.4' stroke='rgba(200,220,255,0.18)'/%3E%3Cpath d='M21.0 151.5v21.8' stroke='rgba(200,220,255,0.13)'/%3E%3Cpath d='M174.8 289.2v23.5' stroke='rgba(200,220,255,0.21)'/%3E%3Cpath d='M37.9 141.9v33.4' stroke='rgba(200,220,255,0.18)'/%3E%3C/svg%3E") 0 0 / 180px 360px repeat; transform: rotate(6deg); animation: fw-rain-far 1.3s linear infinite; pointer-events: none; }
+:root[data-theme="farewell"][data-face="night"] .login .petals i { display: none; }
+@keyframes fw-rain { to { transform: rotate(6deg) translateY(520px); } }
+@keyframes fw-rain-far { to { transform: rotate(6deg) translateY(360px); } }
+:root[data-theme="farewell"][data-face="night"] .login-box { --ink-3: #95a8ca; width: min(340px, 100%); }
+:root[data-theme="farewell"][data-face="night"] .login-box .brand { font-size: 68px; }
+:root[data-theme="farewell"][data-face="night"] .login-box :is(.lead, label, .login-or) { color: #95a8ca; }
 :root[data-theme="farewell"][data-face="night"] .login-box .input { border-bottom-color: rgba(200, 215, 245, .4); }
-:root[data-theme="farewell"][data-face="night"] .login-box .btn.primary { box-shadow: 0 0 34px -6px rgba(255, 80, 110, .55); }
-@media (max-width: 760px) {
-  :root[data-theme="farewell"] .login { justify-items: center; padding: 24px; }
-  :root[data-theme="farewell"] .login-box { padding: 30px 24px; background: rgba(14, 40, 90, .78); }
-  :root[data-theme="farewell"] .login-box .brand { font-size: 46px; }
+:root[data-theme="farewell"][data-face="night"] .login-box .btn.primary { background: #c4243f; box-shadow: 0 0 34px -6px rgba(255, 80, 110, .55); }
+:root[data-theme="farewell"][data-face="night"] .login-lang { border-color: rgba(190, 210, 255, .22); background: rgba(5, 7, 13, .45); color: #b9c6de; }
+@media (max-width: 900px) {
+  :root[data-theme="farewell"] .login, :root[data-theme="farewell"][data-face="night"] .login { justify-items: center; padding: 88px 20px 72px; }
+  :root[data-theme="farewell"] .login-box { padding: 34px 26px 30px; background: rgba(14, 40, 90, .82); }
+  :root[data-theme="farewell"][data-face="night"] .login-box { background: rgba(5, 8, 14, .78); }
+  :root[data-theme="farewell"] .login-box .brand, :root[data-theme="farewell"][data-face="night"] .login-box .brand { font-size: 50px; }
+  :root[data-theme="farewell"] .login-when { right: 24px; bottom: 22px; }
+  :root[data-theme="farewell"][data-face="night"] .login-when { left: 24px; }
+  :root[data-theme="farewell"] .login-lang { top: 18px; right: 82px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  :root[data-theme="farewell"] :is(.login::before, .login::after) { animation: none; }
+  :root[data-theme="farewell"] :is(.login::before, .login::after, .login .petals) { animation: none; }
 }

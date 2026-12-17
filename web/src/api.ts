@@ -1549,11 +1549,26 @@ export interface BlockCategory {
   name: string
   domains: string[]
   reason: string
+  /** One of the panel's own kinds (else the supervisor's). */
+  builtin: boolean
+  /** Turned off: these sites count as other blocked sites. */
+  off: boolean
+  /** A built-in kind's own sites, before the supervisor's changes. */
+  defaults?: string[]
+}
+
+/** The supervisor's word on a kind of site: a built-in one off, or with sites added or left out; or their own. */
+export interface BlockKind {
+  id: string
+  name?: string
+  off?: boolean
+  add?: string[]
+  drop?: string[]
 }
 
 /** The block page: where blocked sites' web pages go once it is on. */
 export interface BlockPageView {
-  settings: { on: boolean; url: string; reasons: Record<string, string>; at?: number; by?: string }
+  settings: { on: boolean; url: string; reasons: Record<string, string>; kinds?: BlockKind[]; at?: number; by?: string }
   /** Where they go now (empty: the panel has no https address and no page of your own is set). */
   page_url: string
   categories: BlockCategory[]

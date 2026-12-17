@@ -159,6 +159,7 @@ main { position: relative; max-width: var(--maxw); margin: 0 auto; padding: 8px 
 .page-head { display: flex; align-items: flex-end; gap: 16px; margin: 18px 0 22px; flex-wrap: wrap; }
 .page-head h1 { margin: 0; font: 400 26px/1.15 var(--font-d); letter-spacing: -.01em; }
 .page-head .sub { color: var(--ink-3); font-size: 12.5px; margin-top: 6px; }
+.page-head .over { display: none; }
 .page-head .actions { margin-left: auto; display: flex; gap: 8px; flex-wrap: wrap; }
 h2.h { margin: 0; font-size: 12.5px; font-weight: 600; letter-spacing: .08em; color: var(--ink); white-space: nowrap; }
 .crumb { display: inline-flex; align-items: center; gap: 6px; color: var(--ink-3); font-size: 12px; margin-top: 14px; }
@@ -397,6 +398,7 @@ pre.code { max-height: 420px; overflow: auto; white-space: pre; word-break: norm
 /* login */
 .login { min-height: 100vh; display: grid; place-items: center; padding: 24px; }
 .login-box { width: min(340px, 100%); }
+.login-lang, .login-when { display: none; }
 .login-or { display: flex; align-items: center; gap: 10px; margin: 14px 0 10px; color: var(--ink-3); font-size: 12px; }
 .login-or::before, .login-or::after { content: ""; flex: 1; border-top: 1px solid var(--line); }
 /* the sign-in: the umbrella assembling over the name, then the form - the same as the status page's */
@@ -873,7 +875,7 @@ label.btn.disabled { opacity: .55; pointer-events: none; }
 .field > .seg { align-self: flex-start; }
 
 /* the overview's alerts scroll inside their panel: a bad day must not push everything else away */
-.alerts-box { max-height: 300px; overflow: auto; scrollbar-width: thin; }
+.alerts-box { max-height: 300px; margin: 0 -8px; padding: 0 8px; overflow: hidden auto; scrollbar-width: thin; } /* room for the rows' hover, which reach 8px out */
 
 /* often visited sites (pages/Sites.tsx): a row opens in place to its names and its people */
 .inline-check { display: inline-flex; align-items: center; gap: 7px; font-size: 13px; color: var(--ink-2); cursor: pointer; }
@@ -1057,3 +1059,14 @@ label.btn.disabled { opacity: .55; pointer-events: none; }
 .sc-grp > .sx-gh { border-bottom: 1px solid var(--line); margin-bottom: 8px; }
 tbody[data-group] { scroll-margin-top: calc(var(--top) + 60px); }
 @media (max-width: 560px) { .scards { grid-template-columns: minmax(0, 1fr); } }
+
+/* the block page's kinds of site (pages/BlockPage.tsx): one fold each */
+.bk-list { display: grid; gap: 6px; }
+.bk { border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
+.bk > summary { display: flex; align-items: center; gap: 10px; padding: 10px 12px; cursor: pointer; list-style: none; }
+.bk > summary::-webkit-details-marker { display: none; }
+.bk > summary::after { content: ""; width: 7px; height: 7px; margin-left: 4px; border: solid var(--ink-3); border-width: 0 1.5px 1.5px 0; transform: rotate(45deg) translateY(-2px); transition: transform .2s; }
+.bk[open] > summary::after { transform: rotate(-135deg) translateY(-2px); }
+.bk > summary b { font-weight: 500; }
+.bk > summary .muted { margin-left: auto; font-size: 12px; }
+.bk-body { padding: 2px 12px 12px; }

@@ -3,7 +3,7 @@
 // away. It loads in steps: the figures and alerts first (one light request), the activity only when it
 // is scrolled to.
 
-import { useState } from 'preact/hooks'
+import { useEffect, useState } from 'preact/hooks'
 import { Alert, DayTraffic, PanelEvent, bits, bytes } from '../api'
 import { t, tCount } from '../i18n.ts'
 import { Icon } from '../icons'
@@ -213,6 +213,8 @@ export function Overview() {
   return (
     <>
       <PageHead
+        kind="page-hero"
+        over={<Today />}
         title={t('Overview')}
         sub={
           <span class="row wrap" style="gap:6px 14px">
@@ -290,4 +292,17 @@ export function Overview() {
       </div>
     </>
   )
+}
+
+// Today is the date and the time above the overview's title, where a look shows it ("17 · XII · 2026 —
+// 14:32"), kept to the minute.
+const ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII']
+function Today() {
+  const [d, setD] = useState(() => new Date())
+  useEffect(() => {
+    const id = window.setInterval(() => setD(new Date()), 15000)
+    return () => window.clearInterval(id)
+  }, [])
+  const two = (n: number) => String(n).padStart(2, '0')
+  return <>{`${d.getDate()} · ${ROMAN[d.getMonth()]} · ${d.getFullYear()} — ${two(d.getHours())}:${two(d.getMinutes())}`}</>
 }

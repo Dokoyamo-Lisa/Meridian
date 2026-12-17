@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { Account, post } from '../api'
-import { langs, setLang, t } from '../i18n.ts'
+import { langs, normalizeLang, setLang, t } from '../i18n.ts'
 import { FaceSwitch } from '../faceswitch'
 import { Icon, LogoMark } from '../icons'
 import { Check, CheckState, startCheck } from '../turnstile'
@@ -99,6 +99,17 @@ export function Login() {
   return (
     <div class="login">
       <FaceSwitch class="face-corner" />
+      {/* the language as a pill at the top, and the hour at the foot - shown by the looks that set the
+          page that way (farewell.css); the others keep the language under the form */}
+      <label class="login-lang">
+        <Icon name="globe" size="sm" />
+        <select value={lang} aria-label={t('Language')} onChange={(e) => void setLang(normalizeLang(e.currentTarget.value) || lang)}>
+          {langs.map((l) => (
+            <option value={l.id}>{l.name}</option>
+          ))}
+        </select>
+      </label>
+      <When />
       <div class="petals" aria-hidden="true">
         {Array.from({ length: 9 }, () => (
           <i />
@@ -180,7 +191,7 @@ export function Login() {
             {t('Back')}
           </button>
         )}
-        <div style="display:flex;justify-content:center;margin-top:16px">
+        <div class="login-seg" style="display:flex;justify-content:center;margin-top:16px">
           <Seg
             value={lang}
             onChange={(nextLang) => void setLang(nextLang)}
@@ -189,6 +200,24 @@ export function Login() {
           />
         </div>
       </form>
+    </div>
+  )
+}
+
+// When is the hour at the sign-in's foot, by night, and the day's date, by day ("17 · xii · 2026"),
+// kept to the minute.
+const ROMAN = ['i', 'ii', 'iii', 'iv', 'v', 'vi', 'vii', 'viii', 'ix', 'x', 'xi', 'xii']
+function When() {
+  const [d, setD] = useState(() => new Date())
+  useEffect(() => {
+    const id = window.setInterval(() => setD(new Date()), 15000)
+    return () => window.clearInterval(id)
+  }, [])
+  const two = (n: number) => String(n).padStart(2, '0')
+  return (
+    <div class="login-when" aria-hidden="true">
+      <span class="login-date">{`${d.getDate()} · ${ROMAN[d.getMonth()]} · ${d.getFullYear()}`}</span>
+      <span class="login-time">{`${two(d.getHours())}:${two(d.getMinutes())}`}</span>
     </div>
   )
 }

@@ -1,6 +1,22 @@
 # Meridian status
 
-Last updated 2026-12-17 (version 1.7.3).
+Last updated 2026-12-17 (version 1.7.4).
+
+## Tested for 1.7.4
+
+- **Block page and kinds of site** (`TestBlockKinds`, `TestBlockedPage`, `TestBlockedPageLook`,
+  `TestBlockedPageVisitor`, `TestBlockPage`): a built-in kind turned off (its sites then count as
+  other blocked sites and are not sent to servers), sites added and left out, a kind of the
+  supervisor's own with its escaped reason, bad kinds refused (names, an address as a site, twice,
+  more sites than an agent takes), the words of a removed kind going with it. In the browser on the
+  local demo panel: the new page in English and Simplified Chinese, and the settings adding a kind,
+  saving it and its page.
+- **Farewell Letter 1.7.4**: looked at by hand on the local demo panel at 1440 and 375 wide, by day
+  and by night: the night lines' pulse moving (the canvas changes from frame to frame; before, every
+  frame was drawn with no time passed), a city with five servers (stand-in data in the page) as one
+  marker and its list, switching day and night with the map zoomed, its list and details open, a
+  tap on a city's light on a phone, both sign-in pages and the dashboard band. Not looked at: Safari,
+  real phones, Traditional Chinese.
 
 ## Tested for 1.7.3
 

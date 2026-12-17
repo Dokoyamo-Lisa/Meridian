@@ -383,7 +383,14 @@ everything else, ahead of Xray's rule. No other outbound has them. A guest's out
 blackholes, and so do the panel's while the service is not running. So the browser warns first; a
 person who goes on sees the page, and declining, apps, HSTS sites, QUIC and older agents stay
 blocked. The built-in page is `GET /blocked?c=<category>` (no script, the visitor's language, the
-site's look and the users' page's frame, `pageFrame`).
+site's look and the users' page's frame, `pageFrame`): a greeting with the panel's name ("Hello, Ava!
+Rosélune Demo has blocked your visit to this page"), why - the supervisor's reason or the built-in
+one, the kind of site, who blocked it and when - and what to do; never the address asked for, which
+the agent does not pass on. The kinds of site (`blockKinds`) are the built-in ones (speed tests,
+torrents, gambling, adult sites) with the supervisor's changes in `BlockPage.Kinds` (a kind turned
+off counts as any other blocked site; sites added or left out) and up to 20 of their own, each a
+name, sites and a reason; together at most 500 sites, what an agent takes. Kinds only name sites for
+the page and for the one-click buttons on blocked-site lists: they block nothing by themselves.
 
 The block-page outbounds also send Xray's PROXY protocol v1 line (`proxyProtocol: 1`, Xray 26.10.31
 and later), so the service learns the visitor's own address. For the panel's own page the panel adds

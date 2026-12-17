@@ -1,8 +1,9 @@
 // The Farewell Letter look's land (fwmap.ts draws it for the view it shows). By day the world is an old
 // postal map, printed in Prussian blue on the page's paper - a faint graticule, the land washed and
 // hatched, the coasts inked with a ripple of water round them. By night the picture of the world at
-// night does the work, and only once the map is zoomed in do the coasts come up over it, faintly, so
-// the land keeps its edges where the picture would blur. It is the same world, cut and projected as
+// night does the work until the map is zoomed past what it holds; then its lights are drawn again as
+// sharp dots, as many as the zoom allows and as bright as the picture is there, and the coasts come
+// up over them, faintly - so the night never blurs. It is the same world, cut and projected as
 // the night's picture (fwroads.ts). The coasts come from the status page's own coastline file
 // (Natural Earth, public domain); without it the graticule is drawn alone.
 import { LON0, LON1, MAP_H, MAP_W, mapXY } from './fwroads'
@@ -79,15 +80,114 @@ export function loadCoast() {
   return asked
 }
 
+// the night's picture as brightness, 0 to 255, two cells a map unit (night-map.webp is 2880 by 1228)
+let lights: { w: number; h: number; v: Uint8Array } | null = null
+let picture: HTMLImageElement | null = null
+let lightsAsked: Promise<void> | null = null
+export function loadLights() {
+  lightsAsked ||= new Promise<void>((done) => {
+    const img = new Image()
+    img.decoding = 'async'
+    img.onload = () => {
+      picture = img
+      try {
+        const w = img.naturalWidth
+        const h = img.naturalHeight
+        const c = document.createElement('canvas')
+        c.width = w
+        c.height = h
+        const x = c.getContext('2d', { willReadFrequently: true })
+        if (x) {
+          x.drawImage(img, 0, 0)
+          const d = x.getImageData(0, 0, w, h).data
+          const v = new Uint8Array(w * h)
+          for (let i = 0, j = 0; j < v.length; i += 4, j++) v[j] = Math.max(d[i], d[i + 1], d[i + 2])
+          lights = { w, h, v }
+        }
+      } catch {
+        /* the picture alone */
+      }
+      done()
+    }
+    img.onerror = () => done()
+    img.src = '/farewell/night-map.webp'
+  })
+  return lightsAsked
+}
+// how much the night's picture is drawn as dots at this scale (screen pixels a map unit): none while
+// the picture is sharp, all of it once it would blur
+export const dotsAt = (K: number) => (lights ? Math.min(1, Math.max(0, (K - 1.7) / 0.9)) : 0)
+
+// the lights in view as dots: a grid in map units, finer the further in, so the dots stay where they
+// are while the map moves; each as bright as the picture there (bilinear), in eight shades at most
+function drawLights(ctx: CanvasRenderingContext2D, K: number, vx0: number, vy0: number, vx1: number, vy1: number, a: number) {
+  if (!lights) return
+  const L = lights
+  const sx = L.w / MAP_W
+  const sy = L.h / MAP_H
+  const g = Math.pow(2, Math.round(Math.log2(5 / K))) // map units between dots: about 5 pixels
+  const val = (x: number, y: number) => {
+    const fx = Math.min(L.w - 1.001, Math.max(0, x * sx - 0.5))
+    const fy = Math.min(L.h - 1.001, Math.max(0, y * sy - 0.5))
+    const ix = fx | 0
+    const iy = fy | 0
+    const tx = fx - ix
+    const ty = fy - iy
+    const i = iy * L.w + ix
+    const top = L.v[i] * (1 - tx) + L.v[i + 1] * tx
+    const bot = L.v[i + L.w] * (1 - tx) + L.v[i + L.w + 1] * tx
+    return (top * (1 - ty) + bot * ty) / 255
+  }
+  const shades = 8
+  const paths = Array.from({ length: shades }, () => new Path2D())
+  const glow = new Path2D()
+  const r0 = g * 0.36
+  const x0 = Math.max(0, Math.floor(vx0 / g) * g)
+  const y0 = Math.max(0, Math.floor(vy0 / g) * g)
+  const x1 = Math.min(MAP_W, vx1)
+  const y1 = Math.min(MAP_H, vy1)
+  for (let y = y0; y <= y1; y += g)
+    for (let x = x0; x <= x1; x += g) {
+      const v = val(x, y)
+      if (v < 0.09) continue
+      const n = Math.min(shades - 1, Math.floor(((v - 0.09) / 0.91) * shades))
+      const r = r0 * (0.45 + 0.55 * Math.sqrt(v))
+      paths[n].moveTo(x + r, y)
+      paths[n].arc(x, y, r, 0, Math.PI * 2)
+      if (v > 0.62) {
+        glow.moveTo(x + r * 2.6, y)
+        glow.arc(x, y, r * 2.6, 0, Math.PI * 2)
+      }
+    }
+  ctx.fillStyle = `rgba(150, 190, 255, ${(0.06 * a).toFixed(3)})`
+  ctx.fill(glow)
+  for (let n = 0; n < shades; n++) {
+    const f = (n + 0.5) / shades
+    // dim lights blue, bright ones near white
+    const rr = Math.round(52 + (236 - 52) * f)
+    const gg = Math.round(86 + (243 - 86) * f)
+    const bb = Math.round(160 + (255 - 160) * f)
+    ctx.fillStyle = `rgba(${rr}, ${gg}, ${bb}, ${(a * (0.55 + 0.45 * f)).toFixed(3)})`
+    ctx.fill(paths[n])
+  }
+}
+
 // draws the land for a view on a canvas of W by H CSS pixels; zoom is how far in the view is
 export function drawLand(ctx: CanvasRenderingContext2D, W: number, H: number, dpr: number, cam: Cam, day: boolean, zoom: number) {
   ctx.setTransform(1, 0, 0, 1, 0, 0)
   ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height)
   const K = cam.K
-  // by night only the coasts, and only as the picture is zoomed past what it holds
-  const nightA = day ? 0 : Math.min(1, Math.max(0, (zoom - 1.4) / 1.6))
-  if (!day && !nightA) return
+  // by night the picture, then - as it is zoomed past what it holds - its lights as dots and the coasts
+  const dots = day ? 0 : dotsAt(K)
+  const nightA = day ? 0 : Math.max(dots, Math.min(1, Math.max(0, (zoom - 1.4) / 1.6)))
   ctx.setTransform(dpr * K, 0, 0, dpr * K, dpr * cam.ox, dpr * cam.oy)
+  if (!day && picture && dots < 1) {
+    ctx.globalAlpha = 0.92 * (1 - dots)
+    ctx.imageSmoothingQuality = 'high'
+    ctx.drawImage(picture, 0, 0, MAP_W, MAP_H)
+    ctx.globalAlpha = 1
+  }
+  if (!day && !nightA) return
   const px = (n: number) => n / K // a width in screen pixels, in map units
   // what is on the screen, in map units
   const vx0 = -cam.ox / K
@@ -102,6 +202,7 @@ export function drawLand(ctx: CanvasRenderingContext2D, W: number, H: number, dp
   const shown = rings ? rings.filter(seen) : []
 
   if (!day) {
+    if (dots) drawLights(ctx, K, vx0, vy0, vx1, vy1, dots)
     ctx.lineJoin = 'round'
     ctx.strokeStyle = `rgba(140, 180, 255, ${(0.08 * nightA).toFixed(3)})`
     ctx.lineWidth = px(5)

@@ -4,9 +4,11 @@
 //
 // It works in levels, as the Stranding look's map does. Servers close together on the screen - one
 // city's, or nearby cities' at this zoom - share one round marker: how many, and how many are online.
-// Clicked, it zooms in until they stand apart (and again, while some still share one); then each
-// server has its own card with its place and speeds now, and a card opens the server's details beside
-// the map. Escape closes them and then goes back to the whole map. It can also be moved freely: dragged, zoomed with its
+// Clicked, nearby cities' marker zooms in until they stand apart; one place's marker (or cities that
+// cannot be told apart) zooms there and opens its list - each server with its place and its speeds now.
+// A server alone has its own card. A card or a row of a list opens the server's details beside the
+// map. Escape closes the details, then the list, then goes back to the whole map. It can also be moved
+// freely: dragged, zoomed with its
 // buttons, a double click, a pinch, or Ctrl or ⌘ and the wheel (the wheel alone keeps scrolling the
 // page), and with + − 0 and the arrows while it has the focus.
 //
@@ -16,12 +18,23 @@
 import { t, tCount } from '../i18n.ts'
 import { clear, h, s, setText } from './dom'
 import { availText, bytes, dur, isoLong, localTime, now, nowDate, placeOf, rate, regionName } from './fmt'
-import { type Cam, drawLand, loadCoast } from './fwpost'
+import { type Cam, drawLand, loadCoast, loadLights } from './fwpost'
 import { course, MAP_H, MAP_W, onMap, type Pt, type Road, roadMap } from './fwroads'
 import type { StatusPayload, StatusServer } from './types'
 
+// what the map was showing, to show again when the page is laid out anew (the face turned)
+export interface MapKeep {
+  z: number
+  cx: number
+  cy: number
+  moved: boolean
+  openId: number | null
+  list: number[] | null
+}
+
 export interface MapParts {
   day: boolean
+  keep?: MapKeep | null
   still: () => boolean
   number: (sv: StatusServer) => number // its place in the page's list, from 1
   colour: (sv: StatusServer) => string // its line by night
@@ -32,6 +45,7 @@ export interface FwMap {
   el: HTMLElement
   // takes the page's data; says how many servers have no place on the map
   update(p: StatusPayload): number
+  keep(): MapKeep
   stop(): void
 }
 
@@ -78,7 +92,6 @@ interface Dos {
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v))
 const sum = (xs: number[]) => xs.reduce((a, x) => a + x, 0)
 const ZMAX = 9
-const EXPAND_K = 2.6 // from this many pixels per map unit, a city's servers stand on their own cards
 const GAP = 58 // places closer than this on the screen share one marker
 // how busy a city is, 0 to 1 (as its road: fwroads.ts)
 const busy = (bps: number) => clamp(Math.log10(1 + bps / 1000) / 5, 0, 1)
@@ -90,10 +103,9 @@ export function fwMap(parts: MapParts): FwMap {
   const no = (n: number) => (day ? String(n) : String(n).padStart(2, '0'))
 
   // ---------------------------------------------------------------- the pieces
-  const world = day ? null : h('div.fw-world', h('img', { src: '/farewell/night-map.webp', alt: '', decoding: 'async', draggable: 'false' }))
   const land = h('canvas.fw-land', { 'aria-hidden': 'true' }) as HTMLCanvasElement
   const lit = h('canvas.fw-lit', { 'aria-hidden': 'true' }) as HTMLCanvasElement
-  const art = h('div.fw-map-art', world, land, lit)
+  const art = h('div.fw-map-art', land, lit)
   const leads = s('svg', { class: 'fw-leads', 'aria-hidden': 'true' }) as SVGSVGElement
   const layer = h('div.fw-cards')
   const hint = h('p.fw-map-hint', { 'aria-hidden': 'true' }, t('Hold Ctrl or ⌘ and scroll to zoom'))
@@ -140,6 +152,10 @@ export function fwMap(parts: MapParts): FwMap {
   let openId: number | null = null
   let openFrom: HTMLElement | null = null
   let dos: Dos | null = null
+  // the list a marker opened: its servers and the place it stands for
+  let list: { ids: number[]; at: Pt } | null = null
+  let listEl: HTMLElement | null = null
+  let listSize: [number, number] = [0, 0]
   const pins = new Map<string, HTMLElement>()
   const hubEl = h(
     'span.fw-hubmark',
@@ -168,6 +184,15 @@ export function fwMap(parts: MapParts): FwMap {
   let cy = MAP_H / 2
   let moved = false // the visitor has moved it: it no longer goes home by itself
   let homed = false
+  // the view it had before the page was laid out anew: taken as it is, not sent home
+  let restore = parts.keep || null
+  if (restore) {
+    z = restore.z
+    cx = restore.cx
+    cy = restore.cy
+    moved = restore.moved
+    homed = restore.moved
+  }
   let sig = '' // the markers and cards on the map now
   const cam = (): Cam => {
     const K = k0 * z
@@ -219,7 +244,6 @@ export function fwMap(parts: MapParts): FwMap {
     if (!W) return
     clampView()
     const c = cam()
-    if (world) world.style.transform = `translate(${c.ox.toFixed(2)}px, ${c.oy.toFixed(2)}px) scale(${c.K.toFixed(5)})`
     drawBase(!moving)
     roads.view(c.K, c.ox, c.oy, W, H)
     const want = items()
@@ -229,6 +253,9 @@ export function fwMap(parts: MapParts): FwMap {
     zOut.disabled = z <= zMin + 1e-3
     el.classList.toggle('fw-can-pan', canPan())
   }
+  // the land: drawn sharp for the view at rest; while the map moves, a copy drawn with a margin round
+  // the view is moved and scaled instead, and drawn again at once if the view leaves it
+  const MARGIN = 0.35 // of the view, on each side
   function drawBase(full: boolean) {
     if (!lctx || !W || !H) return
     const dpr = Math.min(2, window.devicePixelRatio || 1)
@@ -241,18 +268,34 @@ export function fwMap(parts: MapParts): FwMap {
     clearTimeout(idle)
     if (!full && snapCam && sctx) {
       const r = c.K / snapCam.K
-      lctx.setTransform(1, 0, 0, 1, 0, 0)
-      lctx.clearRect(0, 0, land.width, land.height)
-      lctx.setTransform(r, 0, 0, r, dpr * (c.ox - snapCam.ox * r), dpr * (c.oy - snapCam.oy * r))
-      lctx.drawImage(snap, 0, 0)
-      idle = window.setTimeout(() => drawBase(true), 140)
-      return
+      // where the copy's corners land now, in CSS pixels
+      const mx = W * MARGIN
+      const my = H * MARGIN
+      const ax = c.ox - (snapCam.ox + mx) * r
+      const ay = c.oy - (snapCam.oy + my) * r
+      const cw = snap.width * r
+      const ch = snap.height * r
+      if (r > 0.6 && r < 1.8 && ax <= 0.5 && ay <= 0.5 && ax + cw >= W - 0.5 && ay + ch >= H - 0.5) {
+        lctx.setTransform(1, 0, 0, 1, 0, 0)
+        lctx.clearRect(0, 0, land.width, land.height)
+        lctx.imageSmoothingQuality = 'low'
+        lctx.drawImage(snap, dpr * ax, dpr * ay, dpr * cw, dpr * ch)
+        idle = window.setTimeout(() => drawBase(true), 120)
+        return
+      }
     }
     drawLand(lctx, W, H, dpr, c, day, c.K)
+    // the copy for moving: the view and a margin round it, at one pixel a CSS pixel
     if (sctx) {
-      snap.width = land.width
-      snap.height = land.height
-      sctx.drawImage(land, 0, 0)
+      const mx = W * MARGIN
+      const my = H * MARGIN
+      const sw = Math.round(W + 2 * mx)
+      const sh = Math.round(H + 2 * my)
+      if (snap.width !== sw || snap.height !== sh) {
+        snap.width = sw
+        snap.height = sh
+      }
+      drawLand(sctx, sw, sh, 1, { K: c.K, ox: c.ox + mx, oy: c.oy + my }, day, c.K)
       snapCam = c
     }
   }
@@ -309,6 +352,7 @@ export function fwMap(parts: MapParts): FwMap {
     animateTo(z * f, cx, cy, 420)
   }
   function goHome() {
+    closeList()
     moved = false
     const [zh, xh, yh] = homeView()
     animateTo(zh, xh, yh)
@@ -322,9 +366,9 @@ export function fwMap(parts: MapParts): FwMap {
     moved = true
     animateTo(z, cx + (x - W / 2) / c.K + (side < 0 ? 40 : -40) / c.K, cy, 520)
   }
-  // into a group until its servers stand apart: as far as the closest two need, and the rest in sight
-  // where that allows
-  function zoomToGroup(g: Group) {
+  // a marker clicked: nearby cities are zoomed apart; one place - or places no zoom tells apart - is
+  // zoomed to and its list opened
+  function openGroup(g: Group) {
     moved = true
     const c = cam()
     const xs = g.cities.map((x) => x.at[0])
@@ -332,16 +376,75 @@ export function fwMap(parts: MapParts): FwMap {
     let near = Infinity
     for (let i = 0; i < g.cities.length; i++)
       for (let j = i + 1; j < g.cities.length; j++) near = Math.min(near, Math.hypot(xs[i] - xs[j], ys[i] - ys[j]))
-    let K1 = c.K * 1.6
-    if (Number.isFinite(near) && near > 0.01) {
+    const apart = Number.isFinite(near) && near > 0.01 ? (GAP * 1.25) / near : Infinity // the scale they stand apart at
+    if (g.cities.length > 1 && apart <= k0 * ZMAX) {
+      closeList()
       const fit = Math.min((W * 0.6) / Math.max(1, Math.max(...xs) - Math.min(...xs)), (H * 0.6) / Math.max(1, Math.max(...ys) - Math.min(...ys)))
-      K1 = Math.max(K1, Math.min(fit, (GAP * 1.6) / near), (GAP * 1.25) / near)
-    } else K1 = Math.max(K1, EXPAND_K * 1.25)
-    const z1 = clamp(K1 / k0, zMin, ZMAX)
-    const K = k0 * z1
-    // a single city's servers stand to its right: the city a little to the left of the middle
-    const shift = g.cities.length === 1 ? 90 / K : 0
-    animateTo(z1, (Math.min(...xs) + Math.max(...xs)) / 2 + shift, (Math.min(...ys) + Math.max(...ys)) / 2)
+      const K1 = Math.max(c.K * 1.6, Math.min(fit, apart * 1.3), apart)
+      animateTo(clamp(K1 / k0, zMin, ZMAX), (Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...ys) + Math.max(...ys)) / 2)
+      return
+    }
+    list = { ids: g.cities.flatMap((ci) => ci.list.map((x) => x.id)), at: g.at }
+    renderList()
+    // the place a little left of the middle, its list to its right
+    const z1 = clamp(Math.max(z, 3.2), zMin, ZMAX)
+    const K1 = k0 * z1
+    animateTo(z1, g.at[0] + (W < 620 ? 0 : Math.min(160, W * 0.16)) / K1, g.at[1] + (W < 620 ? H * 0.18 : 0) / K1)
+  }
+
+  // ---------------------------------------------------------------- a place's list
+  function renderList() {
+    if (!list) return closeList()
+    const ids = list.ids
+    const svs = ids.map((id) => servers.find((x) => x.id === id)).filter((x): x is StatusServer => !!x)
+    if (!svs.length) return closeList()
+    if (!listEl) {
+      listEl = h('section.fw-list', { role: 'dialog' })
+      listEl.addEventListener('pointerdown', (e) => e.stopPropagation())
+      listEl.addEventListener('wheel', (e) => e.stopPropagation())
+      layer.append(listEl)
+    }
+    const live = svs.filter((x) => x.online)
+    const cityNames = [...new Set(svs.map((x) => placeOf(x.city, '') || regionName(x.cc)).filter(Boolean))]
+    const name = cityNames.length === 1 ? cityNames[0] : cityNames.slice(0, 2).join(' · ') + (cityNames.length > 2 ? ` +${cityNames.length - 2}` : '')
+    listEl.setAttribute('aria-label', name)
+    const close = h('button.fw-l-x', { type: 'button', title: t('Close'), 'aria-label': t('Close') }, '×')
+    close.addEventListener('click', (e) => {
+      e.stopPropagation()
+      closeList()
+    })
+    const rows = svs.map((sv) => {
+      const b = h(
+        'button.fw-l-row',
+        { type: 'button', 'data-on': sv.online ? '1' : '0', 'aria-pressed': openId === sv.id ? 'true' : null, style: `--lc:${sv.online ? parts.colour(sv) : '#56637e'}` },
+        h('i.fw-l-dot', { 'aria-hidden': 'true' }),
+        h('span.fw-l-n', sv.name),
+        h('span.fw-l-p', sv.online ? placeOf(sv.city, sv.cc) || t('No location') : stateOf(sv)),
+        sv.online ? h('span.fw-l-r', h('span', `↓ ${rate(sv.speed?.down || 0)}`), h('span', `↑ ${rate(sv.speed?.up || 0)}`)) : null,
+      ) as HTMLButtonElement
+      b.setAttribute('aria-label', t('{name}, {place}: {state}. Show its details.', { name: sv.name, place: placeOf(sv.city, sv.cc) || t('unknown place'), state: stateOf(sv) }))
+      b.addEventListener('click', (e) => {
+        e.stopPropagation()
+        openDetail(sv.id, b)
+      })
+      return h('li', b)
+    })
+    const keepScroll = listEl.querySelector('ul')?.scrollTop || 0
+    listEl.replaceChildren(
+      h('header.fw-l-top', h('div', h('b', name), h('small', t('{on} of {total} online', { on: live.length, total: svs.length }))), close),
+      h('ul.fw-l-rows', ...rows),
+    )
+    const ul = listEl.querySelector('ul')
+    if (ul) ul.scrollTop = keepScroll
+    listSize = [listEl.offsetWidth, listEl.offsetHeight]
+    for (const c of cards.values()) if (!c.item.sv) fillGroup(c.el, c.item.group)
+    place()
+  }
+  function closeList() {
+    list = null
+    listEl?.remove()
+    listEl = null
+    for (const c of cards.values()) if (!c.item.sv) c.el.toggleAttribute('data-sel', false)
   }
 
   // ---------------------------------------------------------------- the markers and cards
@@ -367,10 +470,9 @@ export function fwMap(parts: MapParts): FwMap {
   // a server on its own is a card; several share a marker until a city's own servers, close enough,
   // stand on their own cards
   function items(): Item[] {
-    const K = cam().K
     const out: Item[] = []
     for (const g of grouping()) {
-      if (g.n === 1 || (g.cities.length === 1 && K >= EXPAND_K)) {
+      if (g.n === 1) {
         for (const ci of g.cities) for (const sv of ci.list) out.push({ key: `s${sv.id}`, group: g, city: ci, sv })
       } else out.push({ key: `g${g.key}`, group: g, city: g.cities[0], sv: null })
     }
@@ -400,7 +502,7 @@ export function fwMap(parts: MapParts): FwMap {
     setText(b.querySelector('.fw-g-t b'), name)
     setText(b.querySelector('.fw-g-t small'), online)
     b.setAttribute('aria-label', t('{country}: {servers}. Zoom in to see each.', { country: name, servers: `${tCount(all.length, '{n} server', '{n} servers')}, ${online}` }))
-    b.toggleAttribute('data-sel', openId != null && all.some((x) => x.id === openId))
+    b.toggleAttribute('data-sel', all.some((x) => x.id === openId || !!list?.ids.includes(x.id)))
   }
   function fillCard(b: HTMLButtonElement, city: City, sv: StatusServer) {
     b.style.setProperty('--lc', sv.online ? parts.colour(sv) : '#56637e')
@@ -439,7 +541,7 @@ export function fwMap(parts: MapParts): FwMap {
           const cur = cards.get(key)
           if (!cur) return
           if (cur.item.sv) openDetail(cur.item.sv.id, b)
-          else zoomToGroup(cur.item.group)
+          else openGroup(cur.item.group)
         })
         c = { el: b, item: w, w: 0, h: 0 }
         cards.set(w.key, c)
@@ -536,9 +638,25 @@ export function fwMap(parts: MapParts): FwMap {
       rects.push([X, Y, X + x.w, Y + x.h])
       x.el.style.transform = `translate(${X.toFixed(1)}px, ${Y.toFixed(1)}px)`
     }
+    // a place's list beside its place (on a phone, along the bottom: farewell.css)
+    if (listEl && list) {
+      const a = at(list.at)
+      if (!listSize[0]) listSize = [listEl.offsetWidth, listEl.offsetHeight]
+      const [lw, lh] = listSize
+      if (W < 620) listEl.style.transform = ''
+      else {
+        // clear of the details, where they stand beside the map
+        const edge = dos && !dos.root.hidden && W >= 900 ? dos.root.offsetLeft - 10 : W - 8
+        const right = a[0] + 30 + lw < edge
+        const X = right ? a[0] + 30 : clamp(a[0] - 30 - lw, 6, Math.max(6, edge - lw))
+        const Y = clamp(a[1] - 34, 6, Math.max(6, H - lh - 6))
+        listEl.style.transform = `translate(${X.toFixed(1)}px, ${Y.toFixed(1)}px)`
+        rects.push([X, Y, X + lw, Y + lh])
+      }
+    }
     const pad = 6
-    const list = all.filter((x) => x.item.sv).map((x) => ({ x, a: at(x.item.city.at) })).sort((m, n) => m.a[1] - n.a[1] || m.a[0] - n.a[0])
-    for (const { x, a } of list) {
+    const placed = all.filter((x) => x.item.sv).map((x) => ({ x, a: at(x.item.city.at) })).sort((m, n) => m.a[1] - n.a[1] || m.a[0] - n.a[0])
+    for (const { x, a } of placed) {
       if (off(a)) {
         x.el.hidden = true
         continue
@@ -672,7 +790,7 @@ export function fwMap(parts: MapParts): FwMap {
     clear(dos.days).append(parts.track(sv))
     setText(dos.paid, sv.expires ? `${t('Paid until')} ${isoLong(sv.expires)}` : '')
   }
-  function openDetail(id: number, from: HTMLElement) {
+  function openDetail(id: number, from: HTMLElement, focus = true) {
     dos ||= buildDetail()
     const was = openId
     openId = id
@@ -689,24 +807,28 @@ export function fwMap(parts: MapParts): FwMap {
       void root.offsetWidth
       root.classList.add('fw-swap')
     }
+    // on a phone the details take the list's place along the bottom
+    if (W && W < 620 && list) closeList()
     fillDetail()
     markOpen()
+    if (!focus) return
     // a city under the details moves out from under them
     const sv = servers.find((x) => x.id === id)
     const city = cities.find((c) => c.list.some((x) => x.id === id))
     if (sv && city && W >= 700) {
       const c = cam()
       const x = c.ox + city.at[0] * c.K
-      const room = W - Math.min(380, W * 0.4) - 40
-      if (x > room && canPan()) animateTo(z, cx + (x - room / 2) / c.K, cy, 480)
+      const room = W - Math.min(380, W * 0.4) - 40 - (list ? listSize[0] + 40 : 0)
+      if (x > room && canPan()) animateTo(z, cx + (x - Math.max(60, room / 2)) / c.K, cy, 480)
     }
     ;(root.querySelector('.fw-d-close') as HTMLElement | null)?.focus({ preventScroll: true })
   }
   // the open server's card, and its city's light
   function markOpen() {
+    if (list) renderList()
     for (const c of cards.values()) {
       if (c.item.sv) c.el.toggleAttribute('aria-pressed', openId != null && c.item.sv.id === openId)
-      else c.el.toggleAttribute('data-sel', openId != null && c.item.group.cities.some((ci) => ci.list.some((x) => x.id === openId)))
+      else fillGroup(c.el, c.item.group)
     }
     for (const c of cities) pins.get(c.key)?.toggleAttribute('data-sel', openId != null && c.list.some((x) => x.id === openId))
   }
@@ -734,7 +856,22 @@ export function fwMap(parts: MapParts): FwMap {
     const r = el.getBoundingClientRect()
     return [e.clientX - r.left, e.clientY - r.top]
   }
-  const ours = (e: Event) => !(e.target as Element | null)?.closest('.fw-card, .fw-group, .fw-more, .fw-zoom, .fw-detail')
+  // the card of the city whose light is nearest to a point, within r pixels
+  const cardNear = (pt: Pt, r: number): HTMLElement | null => {
+    let best: string | null = null
+    let bd = r
+    for (const city of cities) {
+      const p = pins.get(city.key)
+      if (!p || p.hidden) continue
+      const c = cam()
+      const d = Math.hypot(c.ox + city.at[0] * c.K - pt[0], c.oy + city.at[1] * c.K - pt[1])
+      if (d <= bd) (bd = d), (best = city.key)
+    }
+    if (best == null) return null
+    for (const c of cards.values()) if (c.item.sv ? c.item.city.key === best : c.item.group.cities.some((x) => x.key === best)) return c.el
+    return null
+  }
+  const ours = (e: Event) => !(e.target as Element | null)?.closest('.fw-card, .fw-group, .fw-more, .fw-zoom, .fw-detail, .fw-list')
   el.addEventListener('pointerdown', (e) => {
     if (!ours(e) || (e.pointerType === 'mouse' && e.button !== 0)) return
     cancelAnimationFrame(anim)
@@ -782,8 +919,14 @@ export function fwMap(parts: MapParts): FwMap {
     ptrs.delete(e.pointerId)
     if (ptrs.size < 2) pinch = null
     if (ptrs.size) return
-    // a click on the map itself closes the details
-    if (drag && drag.moved < 5 && e.type === 'pointerup') closeDetail()
+    // a tap on a city's light opens it, as its card does (on a phone the light is what people tap);
+    // a click anywhere else on the map closes the details
+    if (drag && drag.moved < 5 && e.type === 'pointerup') {
+      const hit = cardNear(local(e), e.pointerType === 'mouse' ? 14 : 24)
+      if (hit) hit.click()
+      else if (openId != null) closeDetail()
+      else closeList()
+    }
     drag = null
     el.classList.remove('fw-dragging')
     apply(false)
@@ -841,6 +984,7 @@ export function fwMap(parts: MapParts): FwMap {
   const onKey = (e: KeyboardEvent) => {
     if (e.key !== 'Escape' || document.documentElement.classList.contains('drawer-open')) return
     if (openId != null) closeDetail()
+    else if (list) closeList()
     else if (el.contains(document.activeElement) && moved) goHome()
   }
   document.addEventListener('keydown', onKey)
@@ -863,7 +1007,7 @@ export function fwMap(parts: MapParts): FwMap {
     paint(false)
   })
   ro.observe(el)
-  void loadCoast().then(() => drawBase(true))
+  void Promise.all([loadCoast(), day ? null : loadLights()]).then(() => apply(false))
 
   return {
     el,
@@ -883,7 +1027,7 @@ export function fwMap(parts: MapParts): FwMap {
       const hubLoc = p.hub?.loc || null
       hub = hubLoc ? onMap(hubLoc[0], hubLoc[1])?.at || null : null
       hubName = p.hub?.city || ''
-      const list: Road[] = []
+      const roadList: Road[] = []
       cities = []
       for (const [key, grp] of groups) {
         const loc = grp[0].loc!
@@ -902,18 +1046,35 @@ export function fwMap(parts: MapParts): FwMap {
           at = [e[0] < MAP_W / 2 ? 14 : MAP_W - 14, e[1]]
           edge = e[0] < MAP_W / 2 ? -1 : 1
         }
-        if (pieces.length) list.push({ key, pieces, on: live.length > 0, down: sum(live.map((x) => x.speed?.down || 0)), up: sum(live.map((x) => x.speed?.up || 0)) })
+        if (pieces.length) roadList.push({ key, pieces, on: live.length > 0, down: sum(live.map((x) => x.speed?.down || 0)), up: sum(live.map((x) => x.speed?.up || 0)), colour: parts.colour(live[0] || grp[0]) })
         cities.push({ key, list: grp, at, edge })
       }
-      roads.set(list)
+      roads.set(roadList)
       if (W && !homed && cities.length) {
         ;[z, cx, cy] = homeView()
         homed = true
         renderCards()
         paint(false)
       } else renderCards()
+      if (list) renderList()
       if (openId != null) fillDetail()
+      // what the page showed before it was laid out anew
+      if (restore) {
+        const r = restore
+        restore = null
+        if (r.list) {
+          const cs = cities.filter((ci) => ci.list.some((x) => r.list!.includes(x.id)))
+          if (cs.length) {
+            list = { ids: r.list, at: [sum(cs.map((ci) => ci.at[0])) / cs.length, sum(cs.map((ci) => ci.at[1])) / cs.length] }
+            renderList()
+          }
+        }
+        if (r.openId != null && servers.some((x) => x.id === r.openId)) openDetail(r.openId, el, false)
+      }
       return lost
+    },
+    keep() {
+      return { z, cx, cy, moved, openId, list: list ? list.ids : null }
     },
     stop() {
       cancelAnimationFrame(raf)

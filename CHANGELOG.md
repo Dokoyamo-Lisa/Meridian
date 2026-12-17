@@ -1,5 +1,44 @@
 # Changelog
 
+## 1.7.4 - 2026-12-17
+
+**Farewell Letter finished to its drafts: the status page, the panel and both sign-in pages; the
+night map's lines move; a place with many servers opens a list; and a block page that says hello
+and why, with kinds of site you set.**
+
+- **The status page**:
+  - **The night lines move.** A fine line in each server's colour, with a thin pulse running from
+    the panel out to the server, faster the more it carries. The headlights and the day face's
+    envelopes move again too: a bug froze them all.
+  - **Many servers in one place**: a place with more than one server is always one marker. Clicked,
+    nearby cities zoom apart; servers in one city, or in places no zoom can tell apart, open a list
+    beside the map with each server's state and speeds; a row opens its details. Before, four
+    servers in one city could not all be shown, and markers folded the wrong ones together.
+  - **The night map up close**: zoomed in, the city lights turn into sharp dots, and the land is
+    drawn on the map's own canvas instead of a stretched picture.
+  - **Day and night keep the map**: switching keeps the zoom, the list and the open details.
+  - **The opening** fades in from the loading screen, by day like a print being developed and by
+    night as the city's lights come on.
+  - **The top of the page**: the panel's mark and name on the left; Overview, Servers and Events
+    scroll smoothly to their part of the page and show where you are.
+  - **Fewer words**: subtitles and labels that only repeated what was already shown are gone.
+  - **On a phone**: tapping a city's light opens it (only its name did before), the list is a sheet
+    at the bottom, and the map redraws only what moved.
+  - **The users' sign-in** matches the panel's.
+- **The panel in Farewell Letter**: both sign-in pages follow the drafts - by day the sign-in picture
+  with the form on the right and the date below, by night the crowd in the rain with the time -
+  with a language menu in the corner. The dashboard opens with a full-width band, today's date, large
+  figures and numbered attention items. The attention list no longer shows a sideways scrollbar (in
+  every look).
+- **The block page** says hello - "Hello, Ava! Rosélune Demo has blocked your visit to this page",
+  with the user's name when the page knows it and your panel's name - then why: the reason, the kind
+  of site, who blocked it and when, and what to do. It still never shows the address that was
+  asked for.
+- **Kinds of site for the block page** (Settings › Security › Block page): turn a built-in kind
+  (speed tests, torrents, gambling, adult sites) off, add sites to it or leave some out, give each
+  its own reason, and add up to 20 kinds of your own with a name, sites and a reason. Blocked-site
+  lists offer each kind in one click. API: `kinds` in `PUT /api/block-page`.
+
 ## 1.7.3 - 2026-12-17
 
 **A new look, Farewell Letter (诀别书): everything in blue, except love. A logo of its own, a loading

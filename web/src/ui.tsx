@@ -805,12 +805,16 @@ export function Ago(props: { ts: number | undefined }) {
   return <span title={dateTime(props.ts)}>{ago(props.ts)}</span>
 }
 
-export function PageHead(props: { title: ComponentChildren; sub?: ComponentChildren; actions?: ComponentChildren; crumb?: ComponentChildren }) {
+// PageHead is a page's title, the line under it and its buttons. kind names a heading some looks set
+// apart (the overview's is a picture band in the Farewell Letter look); over is a line above the title
+// that only such a look shows.
+export function PageHead(props: { title: ComponentChildren; sub?: ComponentChildren; actions?: ComponentChildren; crumb?: ComponentChildren; kind?: string; over?: ComponentChildren }) {
   return (
     <>
       {props.crumb}
-      <div class="page-head">
+      <div class={'page-head' + (props.kind ? ' ' + props.kind : '')}>
         <div class="grow">
+          {props.over && <div class="over">{props.over}</div>}
           <h1>{props.title}</h1>
           {props.sub && <div class="sub">{props.sub}</div>}
         </div>

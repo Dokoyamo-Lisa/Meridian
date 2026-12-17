@@ -3,7 +3,7 @@
 // site's own certificate. Settings › Security has it; the blocked-site lists of protocols and users
 // take its kinds of sites (speed tests, torrent sites, gambling, adult sites) in one click.
 import { useState } from 'preact/hooks'
-import { BlockCategory, BlockPageView, get, put } from '../api'
+import { BlockCategory, BlockKind, BlockPageView, get, put } from '../api'
 import { t, tCount } from '../i18n.ts'
 import { Icon } from '../icons'
 import { Check, ErrorBox, Field, Loading, ask, errText, toast, useAsync } from '../ui'
@@ -47,6 +47,7 @@ export function BlockPageSettings(props: { n: string }) {
   const v = res.data
   const [url, setUrl] = useState<string | null>(null)
   const [reasons, setReasons] = useState<Record<string, string> | null>(null)
+  const [kinds, setKinds] = useState<Edit[] | null>(null)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
   if (res.error && !v) return <ErrorBox error={res.error} retry={res.reload} />
@@ -54,7 +55,9 @@ export function BlockPageSettings(props: { n: string }) {
   const s = v.settings
   const curURL = url ?? s.url
   const curReasons = reasons ?? s.reasons ?? {}
-  const dirty = url !== null || reasons !== null
+  const curKinds = kinds ?? v.categories.map(editOf)
+  const dirty = url !== null || reasons !== null || kinds !== null
+  const setKind = (i: number, k: Partial<Edit>) => setKinds(curKinds.map((x, j) => (j === i ? { ...x, ...k } : x)))
 
   const save = async (body: Record<string, unknown>, done: string) => {
     setBusy(true)
@@ -63,6 +66,8 @@ export function BlockPageSettings(props: { n: string }) {
       await put<BlockPageView>('/api/block-page', body)
       setUrl(null)
       setReasons(null)
+      setKinds(null)
+      cats = null // the blocked-site lists' buttons take the kinds as saved
       toast(done)
       await res.reload()
     } catch (e) {
@@ -128,24 +133,84 @@ export function BlockPageSettings(props: { n: string }) {
         <Field label={t('Your own page (optional)')} hint={t('An https address. Empty: the panel’s built-in page, which shows the reasons below in the visitor’s language. Your own page never learns who the visitor is.')}>
           <input class="input mono" value={curURL} placeholder="https://example.com/blocked" disabled={busy} onInput={(e) => setUrl(e.currentTarget.value)} />
         </Field>
-        {[...v.categories, { id: OTHER, name: '', domains: [], reason: '' } as BlockCategory].map((c) => (
-          <Field
-            label={c.id === OTHER ? t('What the page says for other blocked sites') : t('What the page says for {name} ({n} sites)', { name: categoryName(c), n: c.domains.length })}
-            hint={t('Empty: the built-in words, in the visitor’s language. Up to 300 characters.')}
-          >
-            <textarea
-              class="input"
-              rows={2}
-              maxLength={300}
-              value={curReasons[c.id] || ''}
-              placeholder={categoryReason(c)}
-              disabled={busy}
-              onInput={(e) => setReasons({ ...curReasons, [c.id]: e.currentTarget.value })}
-            />
-          </Field>
-        ))}
+        <h3 class="h" style="margin:22px 0 4px">{t('Kinds of site')}</h3>
+        <p class="muted" style="margin-top:0">
+          {t('The page tells blocked sites apart by these lists and says each kind’s reason. A protocol’s or user’s blocked sites take a kind in one click.')}
+        </p>
+        <div class="bk-list">
+          {curKinds.map((k, i) => (
+            <details class="bk" open={k.fresh}>
+              <summary>
+                <span class={'dot ' + (k.off ? '' : 'good')} />
+                <b>{k.builtin ? categoryName({ id: k.id, name: k.name } as BlockCategory) : k.name || t('New kind')}</b>
+                <span class="muted">{k.off ? t('Off') : tCount(lines(k.sites).length, '{n} site', '{n} sites')}</span>
+              </summary>
+              <div class="bk-body">
+                {k.builtin ? (
+                  <Check checked={!k.off} disabled={busy} onChange={(on) => setKind(i, { off: !on })} label={t('Tell these sites apart')} hint={t('Off: they count as other blocked sites.')} />
+                ) : (
+                  <Field label={t('Name')}>
+                    <input class="input" value={k.name} maxLength={40} disabled={busy} onInput={(e) => setKind(i, { name: e.currentTarget.value })} />
+                  </Field>
+                )}
+                <Field label={t('Sites, one a line')} hint={t('Each with its subdomains.')}>
+                  <textarea class="input mono" rows={4} value={k.sites} disabled={busy || k.off} onInput={(e) => setKind(i, { sites: e.currentTarget.value })} />
+                </Field>
+                <Field label={t('What the page says')} hint={t('Empty: the built-in words, in the visitor’s language. Up to 300 characters.')}>
+                  <textarea
+                    class="input"
+                    rows={2}
+                    maxLength={300}
+                    value={curReasons[k.id] || ''}
+                    placeholder={k.builtin ? categoryReason({ id: k.id } as BlockCategory) : t('This site is blocked on this service.')}
+                    disabled={busy}
+                    onInput={(e) => setReasons({ ...curReasons, [k.id]: e.currentTarget.value })}
+                  />
+                </Field>
+                <div class="row" style="gap:8px">
+                  {k.builtin && k.defaults && lines(k.sites).join() !== k.defaults.join() && (
+                    <button type="button" class="btn ghost sm" disabled={busy} onClick={() => setKind(i, { sites: (k.defaults || []).join('\n') })}>
+                      {t('Its own sites again')}
+                    </button>
+                  )}
+                  {!k.builtin && (
+                    <button type="button" class="btn ghost sm danger" disabled={busy} onClick={() => setKinds(curKinds.filter((_, j) => j !== i))}>
+                      <Icon name="trash" size="sm" />
+                      {t('Remove')}
+                    </button>
+                  )}
+                </div>
+              </div>
+            </details>
+          ))}
+        </div>
+        <button
+          type="button"
+          class="btn sm"
+          style="margin:10px 0 18px"
+          disabled={busy || curKinds.filter((k) => !k.builtin).length >= 20}
+          onClick={() => setKinds([...curKinds, { id: newID(curKinds), name: '', sites: '', off: false, builtin: false, fresh: true }])}
+        >
+          <Icon name="plus" size="sm" />
+          {t('Add a kind of your own')}
+        </button>
+        <Field label={t('What the page says for other blocked sites')} hint={t('Empty: the built-in words, in the visitor’s language. Up to 300 characters.')}>
+          <textarea
+            class="input"
+            rows={2}
+            maxLength={300}
+            value={curReasons[OTHER] || ''}
+            placeholder={categoryReason({ id: OTHER } as BlockCategory)}
+            disabled={busy}
+            onInput={(e) => setReasons({ ...curReasons, [OTHER]: e.currentTarget.value })}
+          />
+        </Field>
         <div class="row" style="gap:8px;margin-top:4px">
-          <button class="btn primary" disabled={busy || !dirty} onClick={() => void save({ url: curURL, reasons: curReasons }, t('Saved'))}>
+          <button
+            class="btn primary"
+            disabled={busy || !dirty}
+            onClick={() => void save({ url: curURL, reasons: keepReasons(curReasons, curKinds), ...(kinds ? { kinds: curKinds.map(kindOf) } : {}) }, t('Saved'))}
+          >
             {t('Save')}
           </button>
           {v.page_url && (
@@ -160,10 +225,46 @@ export function BlockPageSettings(props: { n: string }) {
   )
 }
 
+// a kind of site as the form edits it: its sites as text, one a line
+interface Edit {
+  id: string
+  name: string
+  sites: string
+  off: boolean
+  builtin: boolean
+  defaults?: string[]
+  fresh?: boolean // added now: shown open
+}
+
+const lines = (text: string) => [...new Set(text.split(/[\s,]+/).map((x) => x.trim().toLowerCase()).filter(Boolean))]
+
+function editOf(c: BlockCategory): Edit {
+  return { id: c.id, name: c.builtin ? '' : c.name, sites: c.domains.join('\n'), off: c.off, builtin: c.builtin, defaults: c.defaults }
+}
+
+// kindOf is what the panel keeps for a kind: a built-in one's changes, or one of the supervisor's own
+function kindOf(e: Edit): BlockKind {
+  const sites = lines(e.sites)
+  if (!e.builtin) return { id: e.id, name: e.name.trim(), add: sites }
+  const own = e.defaults || []
+  return { id: e.id, off: e.off, add: sites.filter((d) => !own.includes(d)), drop: own.filter((d) => !sites.includes(d)) }
+}
+
+// the words of kinds that are gone are not sent
+function keepReasons(r: Record<string, string>, kinds: Edit[]) {
+  const ids = new Set([OTHER, ...kinds.map((k) => k.id)])
+  return Object.fromEntries(Object.entries(r).filter(([k]) => ids.has(k)))
+}
+
+// a new kind's name for the page's address (?c=): short, plain, not taken
+function newID(kinds: Edit[]) {
+  for (let n = 1; ; n++) if (!kinds.some((k) => k.id === `own-${n}`)) return `own-${n}`
+}
+
 // the block page's kinds of sites, asked once per page load
 let cats: Promise<BlockCategory[]> | null = null
 function categories(): Promise<BlockCategory[]> {
-  if (!cats) cats = get<BlockPageView>('/api/block-page').then((v) => v.categories).catch(() => ((cats = null), []))
+  if (!cats) cats = get<BlockPageView>('/api/block-page').then((v) => v.categories.filter((c) => !c.off && c.domains.length > 0)).catch(() => ((cats = null), []))
   return cats
 }
 

@@ -1,7 +1,9 @@
 // The Farewell Letter look's map at night (farewell.ts). The panel is joined to every city with servers by
-// the course a plane would fly - a great circle - and each of those roads is seen as in a long exposure:
-// white headlights coming in for what the city's servers send down, red taillights going away for what
-// goes up, as many as their traffic now. A city whose servers are all away has a dark road.
+// the course a plane would fly - a great circle - drawn as a line of the metro map: in its server's own
+// colour over a dark bed, thicker the busier it is, with a current of light always running along it
+// from the panel, faster with more traffic. Over it, as in a long exposure, white headlights come in for
+// what the city's servers send down and red taillights go away for what goes up, as many as their
+// traffic now. A city whose servers are all away has a dark, dotted line.
 // By day the same roads are post routes on a printed map (fwpost.ts), dashed in Prussian blue, and what
 // travels them are letters: blue envelopes coming in for what comes down, envelopes sealed in crimson
 // going out for what goes up.
@@ -101,6 +103,7 @@ export interface Road {
   down: number // bytes per second the city's servers send down now
   up: number
   on: boolean
+  colour?: string // the line's colour (#rrggbb), by night
 }
 
 // how busy a road is, 0 to 1: a kilobyte a second is a glimmer, a hundred megabytes a full road
@@ -124,6 +127,7 @@ interface Lane {
 interface Lit {
   road: Road
   mapLen: number
+  phase?: number // how far the current has run, in screen pixels at this zoom
   lanes: [Lane, Lane] // down, up
 }
 
@@ -199,7 +203,7 @@ export function roadMap(host: HTMLElement, canvas: HTMLCanvasElement, still: () 
   }
 
   // cars a lane has at any moment, as many as it would have had running all along
-  const rate = (ln: Lane, on: boolean) => (!on ? 0 : day ? 0.05 + 1.1 * ln.lvl : 0.08 + 2.6 * ln.lvl)
+  const rate = (ln: Lane, on: boolean) => (!on ? 0 : day ? 0.05 + 1.1 * ln.lvl : 0.08 + 0.9 * ln.lvl)
   const pace = day ? 34 : 75 // map units a second, about
   const speed = (len: number) => ((day ? 28 : 60) + Math.random() * (day ? 14 : 30)) / Math.max(len, 1)
   const car = (len: number, f: number): Car => ({ f, v: speed(len), a: 0.45 + Math.random() * 0.5 })
@@ -240,7 +244,8 @@ export function roadMap(host: HTMLElement, canvas: HTMLCanvasElement, still: () 
     const pts = ln.pts[h.pi]
     const g = ctx.createLinearGradient(t.p[0], t.p[1], h.p[0], h.p[1])
     g.addColorStop(0, `rgba(${rgb}, 0)`)
-    g.addColorStop(1, `rgba(${rgb}, ${c.a})`)
+    const a = day ? c.a : c.a * 0.55 // by night soft, under the pulse
+    g.addColorStop(1, `rgba(${rgb}, ${a.toFixed(3)})`)
     ctx.strokeStyle = g
     ctx.lineWidth = lw
     ctx.beginPath()
@@ -249,6 +254,7 @@ export function roadMap(host: HTMLElement, canvas: HTMLCanvasElement, still: () 
     else for (let i = t.i - 1; i >= h.i; i--) ctx.lineTo(pts[i][0], pts[i][1])
     ctx.lineTo(h.p[0], h.p[1])
     ctx.stroke()
+    if (!day) return
     ctx.fillStyle = `rgba(${rgb}, ${Math.min(1, c.a + 0.2)})`
     ctx.beginPath()
     ctx.arc(h.p[0], h.p[1], lw * 0.9, 0, Math.PI * 2)
@@ -326,39 +332,74 @@ export function roadMap(host: HTMLElement, canvas: HTMLCanvasElement, still: () 
     }
   }
 
+  // a line's colour as "r, g, b"
+  const rgbOf = (hex: string | undefined) => {
+    const m = /^#([0-9a-f]{6})$/i.exec(hex || '')
+    if (!m) return '169, 200, 255'
+    const n = parseInt(m[1], 16)
+    return `${n >> 16}, ${(n >> 8) & 255}, ${n & 255}`
+  }
+  function trace(piece: Pt[]) {
+    if (!ctx) return
+    ctx.beginPath()
+    piece.forEach((p, i) => (i ? ctx.lineTo(ox + p[0] * k, oy + p[1] * k) : ctx.moveTo(ox + p[0] * k, oy + p[1] * k)))
+  }
+
+  const DASH = 22 // the current's pulses
+  const GAP = 5 // and the gaps between them, so many times as long
   function draw() {
     if (day) return drawDay()
     if (!ctx) return
     ctx.clearRect(0, 0, W, H)
-    const lw = clamp(1.7 * k, 1, 2.4)
+    const zs = clamp(Math.sqrt(k), 0.8, 2.2) // lines grow a little as the map is zoomed
+    const lw = clamp(1.2 * k, 0.8, 1.8)
+    ctx.lineCap = 'round'
+    ctx.lineJoin = 'round'
+    // the beds first, so no line is drawn under another's bed
+    ctx.globalCompositeOperation = 'source-over'
     for (const l of lit.values()) {
-      const glow = (l.lanes[0].lvl + l.lanes[1].lvl) / 2
-      // the road: what the long exposure has gathered, brighter the busier it is
-      ctx.globalCompositeOperation = 'source-over'
+      const glow = Math.max(l.lanes[0].lvl, l.lanes[1].lvl)
+      ctx.strokeStyle = 'rgba(3, 5, 10, .7)'
+      ctx.lineWidth = (l.road.on ? 1.3 + 1.2 * glow : 1.6) * zs + 3
       for (const piece of l.road.pieces) {
-        ctx.beginPath()
-        piece.forEach((p, i) => (i ? ctx.lineTo(ox + p[0] * k, oy + p[1] * k) : ctx.moveTo(ox + p[0] * k, oy + p[1] * k)))
+        trace(piece)
+        ctx.stroke()
+      }
+    }
+    for (const l of lit.values()) {
+      const glow = Math.max(l.lanes[0].lvl, l.lanes[1].lvl)
+      const rgb = rgbOf(l.road.colour)
+      for (const piece of l.road.pieces) {
+        trace(piece)
         if (l.road.on) {
+          // the line, in its colour; then its current, running from the panel
           ctx.setLineDash([])
-          ctx.strokeStyle = `rgba(169, 200, 255, ${(0.05 + 0.12 * glow).toFixed(3)})`
-          ctx.lineWidth = lw * 5
+          ctx.strokeStyle = `rgba(${rgb}, ${(0.32 + 0.25 * glow).toFixed(3)})`
+          ctx.lineWidth = (1.3 + 1.2 * glow) * zs
           ctx.stroke()
-          ctx.strokeStyle = `rgba(214, 228, 255, ${(0.16 + 0.2 * glow).toFixed(3)})`
-          ctx.lineWidth = Math.max(0.6, lw * 0.45)
+          // one thin pulse at a time, soft
+          ctx.setLineDash([DASH * zs, DASH * GAP * zs])
+          ctx.lineDashOffset = -(l.phase || 0) * zs
+          ctx.strokeStyle = `rgba(235, 242, 255, ${(0.72 + 0.2 * glow).toFixed(3)})`
+          ctx.lineWidth = Math.max(1.2, (1.3 + 0.6 * glow) * zs)
           ctx.stroke()
+          ctx.setLineDash([])
         } else {
-          ctx.setLineDash([4 * k + 2, 6 * k + 3])
-          ctx.strokeStyle = 'rgba(128, 142, 172, .55)'
-          ctx.lineWidth = Math.max(0.8, lw * 0.6)
+          ctx.setLineDash([0.1, 7 * zs])
+          ctx.strokeStyle = 'rgba(128, 142, 172, .5)'
+          ctx.lineWidth = 2 * zs
           ctx.stroke()
           ctx.setLineDash([])
         }
       }
-      ctx.globalCompositeOperation = 'lighter'
+    }
+    ctx.globalCompositeOperation = 'lighter'
+    for (const l of lit.values()) {
       for (const c of l.lanes[0].cars) streak(l.lanes[0], c, HEAD, lw)
       for (const c of l.lanes[1].cars) streak(l.lanes[1], c, TAIL, lw)
     }
     ctx.globalCompositeOperation = 'source-over'
+    ctx.lineCap = 'butt'
   }
 
   function frame(tm: number) {
@@ -366,17 +407,22 @@ export function roadMap(host: HTMLElement, canvas: HTMLCanvasElement, still: () 
     if (gone) return
     const dt = then ? Math.min(0.1, (tm - then) / 1000) : 0
     then = tm
-    for (const l of lit.values())
+    for (const l of lit.values()) {
+      // the current runs faster the busier the line is
+      l.phase = ((l.phase || 0) + dt * (44 + 120 * Math.max(l.lanes[0].lvl, l.lanes[1].lvl))) % (DASH * (1 + GAP))
       for (const ln of l.lanes) {
         for (const c of ln.cars) c.f += ln.dir * c.v * dt
         ln.cars = ln.cars.filter((c) => (day ? c.f >= 0 && c.f <= 1 : c.f >= -0.15 && c.f <= 1.15))
         if (ln.cars.length < 60 && Math.random() < rate(ln, l.road.on) * dt) ln.cars.push(car(l.mapLen, ln.dir === 1 ? 0 : 1))
       }
+    }
     draw()
-    run()
+    // the next frame goes on from this one's time (run() starts over, from no time passed)
+    if (running()) raf = requestAnimationFrame(frame)
   }
+  const running = () => !gone && !still() && seen && !document.hidden && lit.size > 0
   function run() {
-    if (gone || raf || still() || !seen || document.hidden || !lit.size) return
+    if (raf || !running()) return
     then = 0
     raf = requestAnimationFrame(frame)
   }

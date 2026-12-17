@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Rosélune API",
-    "version": "1.7.3",
+    "version": "1.7.4",
     "description": "Everything the web panel does, as JSON over HTTP. Authenticate with an API token (Authorization: Bearer mrd_...) or the supervisor's browser session. Users who sign in to their own page reach only the User page operations. Errors are {\"error\": \"...\"} with a 4xx/5xx status."
   },
   "tags": [
@@ -21038,6 +21038,13 @@
             "description": "What the built-in page says, by category (speedtest) and for every other blocked site (other); empty: the built-in words",
             "type": "object"
           },
+          "kinds": {
+            "description": "Your changes to the kinds of site, and your own kinds",
+            "items": {
+              "$ref": "#/components/schemas/BlockKind"
+            },
+            "type": "array"
+          },
           "at": {
             "description": "When it was last changed",
             "format": "int64",
@@ -21046,6 +21053,37 @@
           "by": {
             "description": "Who changed it",
             "type": "string"
+          }
+        }
+      },
+      "BlockKind": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "description": "A built-in kind (speedtest, torrent, gambling, adult) or your own: lower-case letters, digits and dashes, such as streaming",
+            "type": "string"
+          },
+          "name": {
+            "description": "Your own kind's name (a built-in kind keeps its own)",
+            "type": "string"
+          },
+          "off": {
+            "description": "A built-in kind turned off: its sites count as other blocked sites",
+            "type": "boolean"
+          },
+          "add": {
+            "description": "More sites of this kind, each with its subdomains (your own kind: its sites)",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "drop": {
+            "description": "A built-in kind's sites it leaves out",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
           }
         }
       },
@@ -21832,7 +21870,7 @@
             "type": "string"
           },
           "categories": {
-            "description": "The kinds of sites the page knows a reason for",
+            "description": "The kinds of sites the page knows a reason for, as you set them (turned-off ones included)",
             "items": {
               "$ref": "#/components/schemas/BlockCategory"
             },
@@ -21872,6 +21910,21 @@
           "reason": {
             "description": "What the page says by default for these sites",
             "type": "string"
+          },
+          "builtin": {
+            "description": "One of the panel's own kinds (else one of the supervisor's)",
+            "type": "boolean"
+          },
+          "defaults": {
+            "description": "A built-in kind's own sites, before your changes",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "off": {
+            "description": "Turned off: the page does not tell these sites apart, they count as other blocked sites",
+            "type": "boolean"
           }
         }
       },
@@ -21892,6 +21945,13 @@
             },
             "description": "What the built-in page says, by category (speedtest, other), up to 300 characters each; an empty value goes back to the built-in words; leave out to keep",
             "type": "object"
+          },
+          "kinds": {
+            "description": "The kinds of site, as a whole: built-in ones turned off or with sites added or left out, and your own (up to 20); leave out to keep",
+            "items": {
+              "$ref": "#/components/schemas/BlockKind"
+            },
+            "type": "array"
           },
           "confirm": {
             "description": "Required to turn it on: users then see their browser's certificate warning before the page",
