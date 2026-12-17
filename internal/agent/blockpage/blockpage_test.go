@@ -2,10 +2,13 @@ package blockpage
 
 import (
 	"bufio"
+	"context"
 	"crypto/tls"
 	"fmt"
 	"net"
 	"net/http"
+	"net/url"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -159,5 +162,104 @@ func TestNoService(t *testing.T) {
 	}
 	if s.Set(nil) != nil || s.Set(page()) == nil {
 		t.Error("a missing service accepted a page")
+	}
+}
+
+// TestBlockPageWho: with the panel's key, a request whose PROXY line names an address that Who knows
+// gets a signed link naming that user, bound to the site's category; no line, an unknown or shared
+// address, a slow Who or no key: no link. Every visit asks again. A bad key is refused.
+func TestBlockPageWho(t *testing.T) {
+	asked := 0
+	s := &Service{Who: func(_ context.Context, ip string) (int64, bool) {
+		asked++
+		if ip == "198.51.100.7" {
+			return 42, true
+		}
+		return 0, false
+	}}
+	bp := page()
+	bp.Server, bp.Key = 9, "k3y-for-the-test_0123456789"
+	if err := s.Set(bp); err != nil {
+		t.Fatal(err)
+	}
+	defer s.Set(nil)
+	pp, tp := s.Ports()
+
+	plain := func(pre, host string) string {
+		c, err := net.Dial("tcp", fmt.Sprintf("127.0.0.1:%d", pp))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer c.Close()
+		fmt.Fprint(c, pre)
+		_, loc := ask(t, c, host)
+		return loc
+	}
+	loc := plain("PROXY TCP4 198.51.100.7 127.0.0.1 51000 80\r\n", "www.speedtest.net")
+	u, err := url.Parse(loc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	who := u.Query().Get("u")
+	parts := strings.Split(who, ".")
+	if u.Query().Get("c") != "speedtest" || len(parts) != 4 || parts[0] != "9" || parts[1] != "42" {
+		t.Fatalf("link %q", loc)
+	}
+	end, _ := strconv.ParseInt(parts[2], 10, 64)
+	if d := end - time.Now().Unix(); d < proto.BlockWhoTTL-5 || d > proto.BlockWhoTTL {
+		t.Errorf("ends in %ds", d)
+	}
+	if who != proto.BlockWho(bp.Key, 9, 42, end, "speedtest") || parts[3] == proto.BlockWhoMAC(bp.Key, 9, 42, end, "") {
+		t.Errorf("signature %q", who)
+	}
+	// every visit asks again: nothing is kept, as the next one could be someone else
+	if plain("PROXY TCP4 198.51.100.7 127.0.0.1 51001 80\r\n", "fast.com") == "" || asked != 2 {
+		t.Errorf("asked %d times", asked)
+	}
+	for _, pre := range []string{"", "PROXY TCP4 203.0.113.9 127.0.0.1 1 80\r\n", "PROXY UNKNOWN\r\n", "PROXY TCP4 127.0.0.1 127.0.0.1 1 80\r\n"} {
+		if loc := plain(pre, "www.speedtest.net"); loc != "https://panel.example.com/blocked?c=speedtest" {
+			t.Errorf("%q: %q", pre, loc)
+		}
+	}
+	// over TLS, the line comes before the handshake; IPv6 too
+	raw, err := net.Dial("tcp", fmt.Sprintf("127.0.0.1:%d", tp))
+	if err != nil {
+		t.Fatal(err)
+	}
+	fmt.Fprint(raw, "PROXY TCP6 2001:db8::5 ::1 51000 443\r\n")
+	s.Who = func(_ context.Context, ip string) (int64, bool) { return 7, ip == "2001:db8::5" }
+	tc := tls.Client(raw, &tls.Config{ServerName: "fast.com", InsecureSkipVerify: true})
+	_, loc = ask(t, tc, "fast.com")
+	tc.Close()
+	if !strings.Contains(loc, "u=9.7.") {
+		t.Errorf("tls: %q", loc)
+	}
+	// a Who that does not answer in time names nobody
+	WhoWait = 50 * time.Millisecond
+	defer func() { WhoWait = 1500 * time.Millisecond }()
+	s.Who = func(ctx context.Context, _ string) (int64, bool) { <-ctx.Done(); return 1, true }
+	if loc := plain("PROXY TCP4 192.0.2.1 127.0.0.1 1 80\r\n", "fast.com"); strings.Contains(loc, "u=") {
+		t.Errorf("slow: %q", loc)
+	}
+	// no key (another page): never a link
+	bp.Key = ""
+	if err := s.Set(bp); err != nil {
+		t.Fatal(err)
+	}
+	s.Who = func(context.Context, string) (int64, bool) { return 42, true }
+	if loc := plain("PROXY TCP4 192.0.2.2 127.0.0.1 1 80\r\n", "fast.com"); strings.Contains(loc, "u=") {
+		t.Errorf("no key: %q", loc)
+	}
+	for _, k := range []string{"short", "has space in the key....", strings.Repeat("a", 129)} {
+		bad := page()
+		bad.Server, bad.Key = 9, k
+		if (&Service{}).Set(bad) == nil {
+			t.Errorf("key %q accepted", k)
+		}
+	}
+	bad := page()
+	bad.Key = "k3y-for-the-test_0123456789"
+	if (&Service{}).Set(bad) == nil {
+		t.Error("key without a server accepted")
 	}
 }

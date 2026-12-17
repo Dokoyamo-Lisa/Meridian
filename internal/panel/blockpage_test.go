@@ -5,8 +5,11 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
+	"regexp"
 	"strings"
 	"testing"
+	"time"
 
 	"meridian/internal/proto"
 )
@@ -145,7 +148,7 @@ func TestBlockedPage(t *testing.T) {
 		return string(raw), resp.Header
 	}
 	body, hd := get("?c=speedtest", "en-US,en;q=0.9")
-	if !strings.Contains(body, "Speed tests are not allowed") || !strings.Contains(body, "Category: Speed tests") || !strings.Contains(body, "Demo") {
+	if !strings.Contains(body, "Speed tests are not allowed") || !strings.Contains(body, `<span class="tag">Speed tests</span>`) || !strings.Contains(body, "Demo") {
 		t.Errorf("english:\n%s", body)
 	}
 	if !strings.Contains(hd.Get("Content-Security-Policy"), "default-src 'none'") || hd.Get("Cache-Control") != "no-store" {
@@ -160,5 +163,207 @@ func TestBlockedPage(t *testing.T) {
 	body, _ = get("?c=<b>x</b>", "")
 	if strings.Contains(body, "<script>") || !strings.Contains(body, "&lt;script&gt;") || strings.Contains(body, "<b>x") {
 		t.Errorf("not escaped:\n%s", body)
+	}
+}
+
+// TestBlockedPageLook: the page is in the site's look and logo, shares the users' page's frame, has
+// language links that keep only a known category, and no script.
+func TestBlockedPageLook(t *testing.T) {
+	h := newHarness(t)
+	owner := h.browser()
+	owner.login("owner", "owner-password-1")
+	get := func(q string) (string, http.Header) {
+		t.Helper()
+		resp, err := http.Get(h.srv.URL + "/blocked" + q)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		raw, _ := io.ReadAll(resp.Body)
+		if resp.StatusCode != 200 {
+			t.Fatalf("%s: %d", q, resp.StatusCode)
+		}
+		if strings.Contains(strings.ToLower(string(raw)), "<script") || strings.Contains(string(raw), "<no value>") {
+			t.Errorf("%s: a script or a hole:\n%s", q, raw)
+		}
+		return string(raw), resp.Header
+	}
+	body, hd := get("?c=speedtest")
+	if csp := hd.Get("Content-Security-Policy"); !strings.Contains(csp, "default-src 'none'") || !strings.Contains(csp, "frame-ancestors 'none'") {
+		t.Errorf("csp: %q", csp)
+	}
+	if !strings.Contains(body, `class="look-romance"`) || !strings.Contains(body, `--page:#fbf0f2`) || !strings.Contains(body, string(pageFrame)) ||
+		!strings.Contains(body, markStill("rose")) || !strings.Contains(body, `href="?c=speedtest&amp;lang=zh-Hans"`) || !strings.Contains(body, `aria-current="page">English`) {
+		t.Errorf("romance:\n%s", body)
+	}
+	// a category the page does not know is never echoed into the links
+	if body, _ = get(`?c=%3Cb%3Ex%3C/b%3E&lang=en`); !strings.Contains(body, `href="?lang=zh-Hans"`) || strings.Contains(body, "<b>x") {
+		t.Errorf("unknown category:\n%s", body)
+	}
+	owner.must("PUT", "/api/settings", map[string]any{"default_tone": "umbrella", "logo_mark": "umbrella"}, 200)
+	if body, _ = get("?c=speedtest"); !strings.Contains(body, `class="look-umbrella"`) || !strings.Contains(body, `--page:#0a0a0b`) || !strings.Contains(body, markStill("umbrella")) {
+		t.Errorf("umbrella:\n%s", body)
+	}
+	owner.must("PUT", "/api/settings", map[string]any{"default_tone": "auto"}, 200)
+	if body, _ = get(""); !strings.Contains(body, `class="look-auto"`) || !strings.Contains(body, `@media (prefers-color-scheme:light)`) {
+		t.Errorf("auto:\n%s", body)
+	}
+	req, _ := http.NewRequest("PUT", h.srv.URL+"/api/settings/logo", strings.NewReader(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/></svg>`))
+	req.Header.Set("Content-Type", "image/svg+xml")
+	req.Header.Set("X-Meridian", "1")
+	resp, err := owner.http.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != 200 {
+		t.Fatalf("logo upload: %d", resp.StatusCode)
+	}
+	if body, _ = get("?c=speedtest"); !strings.Contains(body, `<img class="mark" src="data:image/svg`) {
+		t.Errorf("uploaded logo:\n%s", body)
+	}
+}
+
+// TestBlockedPageVisitor: the server gets a key for the panel's own page only; a link its agent
+// signed shows that user their own name and figures, in every language and kept by the language
+// links; a link with another signature, category, server or end, a deleted server, a guest's or
+// another supervisor's user, or a bad shape shows nobody - and is not kept in the links.
+func TestBlockedPageVisitor(t *testing.T) {
+	h := newHarness(t)
+	b := h.browser()
+	b.login("owner", "owner-password-1")
+	srvID := id(b.must("POST", "/api/servers", map[string]any{"name": "Tokyo", "address": "203.0.113.9"}, 201)["server"].(map[string]any)["id"])
+	helloCaps(t, h, srvID, "203.0.113.9", proto.Caps{Systemd: true, Nftables: true, BlockPage: true})
+	var made []map[string]any
+	_, _, raw := b.do("POST", "/api/users", map[string]any{"name": "Alice Example", "quota": 10 << 30})
+	if err := json.Unmarshal(raw, &made); err != nil || len(made) != 1 {
+		t.Fatalf("user: %s", raw)
+	}
+	sub := id(made[0]["id"])
+	set := h.p.settings()
+	set.PublicURL = "https://panel.example.com"
+	if err := h.p.saveSettings(set); err != nil {
+		t.Fatal(err)
+	}
+	b.must("PUT", "/api/block-page", map[string]any{"on": true, "confirm": true}, 200)
+	st, err := h.p.compileServer(t.Context(), srvID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	bp := st.BlockPage
+	if bp == nil || bp.Server != srvID || len(bp.Key) < 16 {
+		t.Fatalf("the state: %+v", bp)
+	}
+
+	get := func(q string) string {
+		t.Helper()
+		resp, err := http.Get(h.srv.URL + "/blocked" + q)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		raw, _ := io.ReadAll(resp.Body)
+		return string(raw)
+	}
+	end := time.Now().Unix() + proto.BlockWhoTTL
+	good := proto.BlockWho(bp.Key, srvID, sub, end, "speedtest")
+	body := get("?c=speedtest&u=" + good)
+	if !strings.Contains(body, "Alice Example") || !strings.Contains(body, "used of 10") || !strings.Contains(body, "Your account") ||
+		!strings.Contains(body, "lang=zh-Hant&amp;u="+good+`"`) {
+		t.Errorf("signed:\n%s", body)
+	}
+	if body = get("?c=speedtest&lang=zh-Hans&u=" + good); !strings.Contains(body, "你的账号") || !strings.Contains(body, "Alice Example") {
+		t.Errorf("simplified:\n%s", body)
+	}
+	for name, u := range map[string]string{
+		"other category": proto.BlockWho(bp.Key, srvID, sub, end, ""),
+		"other key":      proto.BlockWho("another-key-0123456789", srvID, sub, end, "speedtest"),
+		"other user":     proto.BlockWho(bp.Key, srvID, sub+1, end, "speedtest"),
+		"other server":   proto.BlockWho(bp.Key, srvID+1, sub, end, "speedtest"),
+		"ended":          proto.BlockWho(bp.Key, srvID, sub, time.Now().Unix()-1, "speedtest"),
+		"too far":        proto.BlockWho(bp.Key, srvID, sub, time.Now().Unix()+3*proto.BlockWhoTTL, "speedtest"),
+		"shape":          good + ".1",
+		"negative":       strings.Replace(good, fmt.Sprint(sub), "-1", 1),
+	} {
+		if body := get("?c=speedtest&u=" + url.QueryEscape(u)); strings.Contains(body, "Alice") || strings.Contains(body, "Your account") || strings.Contains(body, "u=") {
+			t.Errorf("%s: shown or kept", name)
+		}
+	}
+	// another supervisor's user, signed by this server's key: nobody
+	if _, err := h.p.db.Exec(`INSERT INTO accounts (username, display_name, role, password_hash, created_at) VALUES ('other', 'Other', 'owner', 'x', 1)`); err != nil {
+		t.Fatal(err)
+	}
+	var other int64
+	if err := h.p.db.QueryRow(`SELECT id FROM accounts WHERE username = 'other'`).Scan(&other); err != nil {
+		t.Fatal(err)
+	}
+	var mine int64
+	if err := h.p.db.QueryRow(`SELECT account_id FROM subs WHERE id = ?`, sub).Scan(&mine); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.p.db.Exec(`UPDATE subs SET account_id = ? WHERE id = ?`, other, sub); err != nil {
+		t.Fatal(err)
+	}
+	if body = get("?c=speedtest&u=" + good); strings.Contains(body, "Alice") {
+		t.Error("another supervisor's user shown")
+	}
+	if _, err := h.p.db.Exec(`UPDATE subs SET account_id = ? WHERE id = ?`, mine, sub); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.p.db.Exec(`UPDATE servers SET deleted_at = 1 WHERE id = ?`, srvID); err != nil {
+		t.Fatal(err)
+	}
+	if body = get("?c=speedtest&u=" + good); strings.Contains(body, "Alice") {
+		t.Error("a deleted server's link shown")
+	}
+	if _, err := h.p.db.Exec(`UPDATE servers SET deleted_at = 0 WHERE id = ?`, srvID); err != nil {
+		t.Fatal(err)
+	}
+	// the supervisor's own page: no key, as the link would leave the panel
+	b.must("PUT", "/api/block-page", map[string]any{"url": "https://own.example.com/blocked"}, 200)
+	if st, _ = h.p.compileServer(t.Context(), srvID); st.BlockPage == nil || st.BlockPage.Key != "" || st.BlockPage.Server != 0 {
+		t.Errorf("own page got a key: %+v", st.BlockPage)
+	}
+}
+
+// TestBlockCategories: every kind has a name and reason in both Chinese catalogs, domains the agent
+// accepts, no domain in two kinds, at most the agent's 500 in all, and the page shows each by name.
+func TestBlockCategories(t *testing.T) {
+	domainRE := regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$`)
+	seen, n := map[string]string{}, 0
+	for _, c := range blockCategories() {
+		for _, lang := range []string{"zh-Hans", "zh-Hant"} {
+			if blockedWords[lang][c.ID] == "" || blockedWords[lang]["reason:"+c.ID] == "" {
+				t.Errorf("%s: no %s words", c.ID, lang)
+			}
+		}
+		if c.Name == "" || c.Reason == "" || len(c.Domains) == 0 {
+			t.Errorf("%s: incomplete", c.ID)
+		}
+		for _, d := range c.Domains {
+			if !domainRE.MatchString(d) {
+				t.Errorf("%s: %q is not a domain", c.ID, d)
+			}
+			if o, dup := seen[d]; dup {
+				t.Errorf("%s in %s and %s", d, o, c.ID)
+			}
+			seen[d] = c.ID
+			n++
+		}
+	}
+	if n > 500 {
+		t.Errorf("%d domains: the agent takes 500", n)
+	}
+	h := newHarness(t)
+	for _, c := range blockCategories() {
+		resp, err := http.Get(h.srv.URL + "/blocked?lang=zh-Hans&c=" + c.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		raw, _ := io.ReadAll(resp.Body)
+		resp.Body.Close()
+		if !strings.Contains(string(raw), `<span class="tag">`+blockedWords["zh-Hans"][c.ID]+`</span>`) || !strings.Contains(string(raw), blockedWords["zh-Hans"]["reason:"+c.ID]) {
+			t.Errorf("%s: not shown", c.ID)
+		}
 	}
 }

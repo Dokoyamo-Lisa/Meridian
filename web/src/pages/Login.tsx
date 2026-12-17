@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { Account, post } from '../api'
 import { langs, setLang, t } from '../i18n.ts'
+import { FaceSwitch } from '../faceswitch'
 import { Icon, LogoMark } from '../icons'
 import { Check, CheckState, startCheck } from '../turnstile'
 import { openInto } from '../mark'
@@ -97,6 +98,7 @@ export function Login() {
 
   return (
     <div class="login">
+      <FaceSwitch class="face-corner" />
       <div class="petals" aria-hidden="true">
         {Array.from({ length: 9 }, () => (
           <i />

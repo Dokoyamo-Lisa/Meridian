@@ -265,7 +265,7 @@ func TestBlockPageOutbounds(t *testing.T) {
 			// port on loopback through, and nothing else
 			want := func(tag string, port int) string {
 				return fmt.Sprintf(`{"protocol":"freedom","settings":{"finalRules":[{"action":"allow","ip":["127.0.0.1/32"],"network":"tcp","port":"%d"},{"action":"block"}],`+
-					`"redirect":"127.0.0.1:%d"},"streamSettings":{"sockopt":{"mark":1297678336}},"tag":"%s"}`, port, port, tag)
+					`"proxyProtocol":1,"redirect":"127.0.0.1:%d"},"streamSettings":{"sockopt":{"mark":1297678336}},"tag":"%s"}`, port, port, tag)
 			}
 			if ob("block-page-http") != want("block-page-http", 50002) || ob("block-page-tls") != want("block-page-tls", 50003) {
 				t.Errorf("running: %s %s", ob("block-page-http"), ob("block-page-tls"))

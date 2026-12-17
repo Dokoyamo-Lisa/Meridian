@@ -7,6 +7,9 @@
 //     place of the rose
 //   - the drawbridge: DrawBridge's own mark (bridgemark.tsx) with its leaves down - an arch over the water,
 //     two towers, the leaves on their cables meeting in a seam of light
+//   - the farewell letter: an envelope in Prussian blue sealed with crimson wax, a heart pressed in the
+//     seal; the Farewell Letter look shows it in place of the rose, and it moves its own way (mark.css):
+//     the flap closes, the seal is stamped, the heart beats, and the letter is sent
 // dx/dy point away from the centre - where a piece comes from; i orders them (the animation delay).
 // internal/panel/brandmarks.go draws the same pieces for the loading screens and subscription pages.
 
@@ -19,7 +22,7 @@ export interface Wedge {
   i: number
 }
 
-export type BuiltinMark = 'rose' | 'umbrella' | 'confetti' | 'pixel' | 'bridge'
+export type BuiltinMark = 'rose' | 'umbrella' | 'confetti' | 'pixel' | 'bridge' | 'letter'
 
 const ROSE = '#c13a66'
 const BLUSH = '#fbe1e9'
@@ -28,6 +31,12 @@ const PXLIGHT = '#e76a93'
 export const RED = '#d8232a'
 export const WHITE = '#f5f3ef'
 const D = 0.7071
+const LT_BODY = '#1d4a8f'
+const LT_SIDE = '#2c62ad'
+const LT_LOW = '#3b76c2'
+const LT_FLAP = '#143a77'
+const LT_WAX = '#b0263f'
+const LT_HEART = '#f6d3da'
 const EDGE = '#17151a'
 const SUN = '#ffd23f'
 const COBALT = '#2346d8'
@@ -102,19 +111,33 @@ export const MARKS: Record<BuiltinMark, Wedge[]> = {
     { d: 'M1 16.41L23 16.41L23 16.25L1 16.25Z', fill: STEELSOFT, white: false, dx: 0, dy: 1, i: 4.8 },
     { d: 'M4.28 17.08L4.98 17.08L4.98 16.98L4.28 16.98ZM5.56 17.08L6.27 17.08L6.27 16.98L5.56 16.98ZM6.85 17.08L7.55 17.08L7.55 16.98L6.85 16.98ZM8.14 17.08L8.84 17.08L8.84 16.98L8.14 16.98ZM9.43 17.08L10.13 17.08L10.13 16.98L9.43 16.98ZM13.64 17.08L14.34 17.08L14.34 16.98L13.64 16.98ZM14.93 17.08L15.63 17.08L15.63 16.98L14.93 16.98ZM16.21 17.08L16.91 17.08L16.91 16.98L16.21 16.98ZM17.5 17.08L18.2 17.08L18.2 16.98L17.5 16.98ZM18.79 17.08L19.49 17.08L19.49 16.98L18.79 16.98ZM8.02 17.79L8.72 17.79L8.72 17.68L8.02 17.68ZM9.31 17.79L10.01 17.79L10.01 17.68L9.31 17.68ZM10.6 17.79L11.3 17.79L11.3 17.68L10.6 17.68ZM11.88 17.79L12.59 17.79L12.59 17.68L11.88 17.68ZM13.17 17.79L13.87 17.79L13.87 17.68L13.17 17.68ZM14.46 17.79L15.16 17.79L15.16 17.68L14.46 17.68ZM15.74 17.79L15.98 17.79L15.98 17.68L15.74 17.68Z', fill: STEELFAINT, white: false, dx: 0, dy: 1, i: 5.2 },
   ],
+  letter: [
+    { d: 'M3.7 6H20.3A1.2 1.2 0 0 1 21.5 7.2V17.3A1.2 1.2 0 0 1 20.3 18.5H3.7A1.2 1.2 0 0 1 2.5 17.3V7.2A1.2 1.2 0 0 1 3.7 6Z', fill: LT_BODY, white: false, dx: 0, dy: 1, i: 0 },
+    { d: 'M2.5 7.6L10.3 13.3L2.5 18.1Z', fill: LT_SIDE, white: false, dx: -1, dy: 0, i: 1 },
+    { d: 'M21.5 7.6L13.7 13.3L21.5 18.1Z', fill: LT_SIDE, white: false, dx: 1, dy: 0, i: 1.6 },
+    { d: 'M3.4 18.5L12 12.1L20.6 18.5Z', fill: LT_LOW, white: false, dx: 0, dy: 1, i: 2.2 },
+    { d: 'M3 6.2L12 13.4L21 6.2Z', fill: LT_FLAP, white: false, dx: 0, dy: -1, i: 3.2 },
+    { d: 'M15.22 13.4L15.26 13.97L14.91 14.46L14.45 14.81L14.16 15.21L13.94 15.71L13.56 16.1L13.01 16.18L12.48 16.11L12 16.19L11.47 16.43L10.88 16.49L10.4 16.16L10.11 15.65L9.8 15.25L9.36 14.92L9.01 14.49L8.99 13.93L9.22 13.4L9.35 12.93L9.27 12.41L9.25 11.81L9.56 11.35L10.08 11.12L10.56 10.91L10.96 10.55L11.44 10.2L12 10.19L12.51 10.52L12.93 10.85L13.4 10.97L13.97 11.06L14.4 11.39L14.56 11.92L14.64 12.44L14.9 12.89Z', fill: LT_WAX, white: false, dx: 0, dy: 0, i: 4.4 },
+    { d: 'M12 15.2C10.5 14.2 9.9 13.4 9.9 12.6A1.07 1.07 0 0 1 12 12.4A1.07 1.07 0 0 1 14.1 12.6C14.1 13.4 13.5 14.2 12 15.2Z', fill: LT_HEART, white: false, dx: 0, dy: 0, i: 5.2 },
+  ],
 }
 
 // markPieces are the pieces of a built-in mark: the chosen one, or another for a preview.
-export const builtinMark = (m?: string | null): BuiltinMark => (m === 'umbrella' || m === 'confetti' || m === 'pixel' || m === 'bridge' ? m : 'rose')
-export const markPieces = (mark?: string): Wedge[] => {
+export const builtinMark = (m?: string | null): BuiltinMark =>
+  m === 'umbrella' || m === 'confetti' || m === 'pixel' || m === 'bridge' || m === 'letter' ? m : 'rose'
+// markShown is the mark drawn for a choice: the rose stands aside in two looks - the look of blocks has
+// no curves, so its rose is the pixel one; the Farewell Letter look sends its letter instead
+export const markShown = (mark?: string): BuiltinMark => {
   const m = builtinMark(mark || brand.mark)
-  // the look of blocks has no curves: its rose is the pixel one
-  return MARKS[m === 'rose' && document.documentElement.dataset.theme === 'minecraft' ? 'pixel' : m]
+  if (m !== 'rose') return m
+  const look = document.documentElement.dataset.theme
+  return look === 'minecraft' ? 'pixel' : look === 'farewell' ? 'letter' : m
 }
+export const markPieces = (mark?: string): Wedge[] => MARKS[markShown(mark)]
 
 export type MarkMode = 'still' | 'once' | 'loop'
 
-// The logo the operator chose (Settings › Panel › Logo): a built-in mark (the rose, the umbrella, confetti, the pixel rose or the drawbridge) or
+// The logo the operator chose (Settings › Panel › Logo): a built-in mark (the rose, the umbrella, confetti, the pixel rose, the drawbridge or the farewell letter) or
 // an uploaded image, and how it moves. Both pages set it from /api/meta.
 export interface LogoInfo {
   custom: boolean

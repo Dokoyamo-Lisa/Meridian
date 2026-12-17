@@ -212,6 +212,7 @@ func New(cfg *Config) (*Agent, error) {
 	// agent's own pair when they are free
 	a.blockPage = &blockpage.Service{Pref: cfg.APIPort + 2}
 	a.xray.BlockPage = a.blockPage.Ports
+	a.blockPage.Who = a.xray.WhoFrom // the one user online from a visitor's address (blockpage/)
 	// the users' own servers' control sockets: the account's to write, outside RunDir (root's alone)
 	a.solo = &solo.Engine{Base: DataDir, ConfDir: filepath.Join(ConfDir, "solo"), RunDir: SoloRunDir(),
 		Events: a.event}

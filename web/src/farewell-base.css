@@ -1,0 +1,193 @@
+/* The Farewell Letter look's colours and type, shared by the panel (farewell.css) and the status page
+   (status/farewell.css), and its loading screen. */
+
+[data-tone="farewell"] .sw { --sw-a: #b0263f; --sw-b: #173a78; }
+
+:root[data-theme="farewell"] {
+  color-scheme: light;
+  --page: #f4f1ea;
+  --surface: #faf8f3;
+  --raised: #fffdf9;
+  --hover: rgba(23, 58, 120, .05);
+  --line: rgba(23, 58, 120, .14);
+  --line-2: rgba(23, 58, 120, .28);
+  --ink: #1b2a4a;
+  --ink-2: #3c4a68;
+  --ink-3: #56627c;
+  --ink-4: #7c88a3;
+  --accent: #173a78;
+  --accent-ink: #173a78;
+  --accent-soft: rgba(23, 58, 120, .09);
+  --on-accent: #ffffff;
+  --grid: rgba(23, 58, 120, .08);
+  --baseline: rgba(23, 58, 120, .3);
+  --good: #1f5c9e;
+  --warn: #8f5d0e;
+  --crit: #b0263f;
+  --good-soft: rgba(31, 92, 158, .1);
+  --warn-soft: rgba(143, 93, 14, .11);
+  --crit-soft: rgba(176, 38, 63, .1);
+  --scrim: rgba(18, 32, 62, .3);
+  --shadow-pop: 0 30px 80px -24px rgba(18, 38, 80, .35), 0 0 0 1px rgba(23, 58, 120, .12);
+  --pool: transparent;
+  --g-day: #1b2a4a;
+  --g-night: #8fa3c8;
+  --g-night-lum: .6;
+  --g-rim: rgba(23, 58, 120, .2);
+  --g-halo: rgba(23, 58, 120, .04);
+  --g-arc: #173a78;
+  --g-accent: #b0263f;
+  --g-hub: #b0263f;
+  --g-client: #6f86b3;
+  --g-back: .03;
+  --fw-serif: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", "Sitka Text", Georgia, serif;
+  --font: var(--fw-serif);
+  --font-d: var(--fw-serif);
+  --num-weight: 400;
+  --fw-love: #b0263f;
+  --fw-love-hover: #c42f49;
+  --fw-paper: #f4f1ea url(/farewell/paper.webp) 0 0 / 720px;
+  --c1: #173a78; --c2: #6f86b3; --c3: #2c62ad; --c4: #b0263f; --c5: #3b76c2; --c6: #8fa3c8; --c7: #45526e; --c8: #9aaed0;
+  caret-color: var(--fw-love);
+}
+:root:is(:lang(zh-Hans), :lang(zh-Hant))[data-theme="farewell"] {
+  --font: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, var(--cjk-serif), serif;
+  --font-d: var(--font);
+}
+:root[data-theme="farewell"][data-face="night"] {
+  color-scheme: dark;
+  --page: #060a14;
+  --surface: rgba(12, 19, 34, .84);
+  --raised: rgba(19, 27, 45, .94);
+  --hover: rgba(169, 200, 255, .06);
+  --line: rgba(169, 200, 255, .13);
+  --line-2: rgba(169, 200, 255, .26);
+  --ink: #e3e9f5;
+  --ink-2: #b9c6de;
+  --ink-3: #93a1bc;
+  --ink-4: #7f8ca8;
+  --accent: #a9c8ff;
+  --accent-ink: #c9dcff;
+  --accent-soft: rgba(169, 200, 255, .13);
+  --on-accent: #06101e;
+  --grid: rgba(169, 200, 255, .07);
+  --baseline: rgba(169, 200, 255, .24);
+  --good: #8fc0ff;
+  --warn: #f0c27a;
+  --crit: #ff6a84;
+  --good-soft: rgba(143, 192, 255, .12);
+  --warn-soft: rgba(240, 194, 122, .13);
+  --crit-soft: rgba(255, 106, 132, .14);
+  --scrim: rgba(2, 4, 10, .72);
+  --shadow-pop: 0 40px 90px -30px rgba(0, 0, 0, .9), 0 0 0 1px rgba(169, 200, 255, .18);
+  --g-day: #93a1bc;
+  --g-night: #131b2d;
+  --g-night-lum: .5;
+  --g-rim: rgba(169, 200, 255, .16);
+  --g-halo: rgba(169, 200, 255, .07);
+  --g-arc: #a9c8ff;
+  --g-accent: #ff6a84;
+  --g-hub: #ff6a84;
+  --g-client: #8e8bff;
+  --fw-love: #c4243f;
+  --fw-love-hover: #d4304e;
+  --c1: #a9c8ff; --c2: #46d0e4; --c3: #8e8bff; --c4: #ff6a84; --c5: #6fa8ff; --c6: #d3e3ff; --c7: #7fd8c0; --c8: #93a1bc;
+}
+:root[data-theme="farewell"] ::selection { background: rgba(176, 38, 63, .18); color: inherit; }
+
+
+/* The Farewell Letter look's loading screen, on both pages (bootscreen.ts). By day it is the sign-in
+   picture - the rose printed in Prussian blue - with the letter turning over it; when the page is ready
+   the picture fades away over it. By night it is the dark city's blue with the letter, and fades. The
+   rose the panel draws on it stays hidden until the page's script draws the letter in its place. */
+:root[data-theme="farewell"] .boot svg.umb-mark[data-mark="rose"] { visibility: hidden; }
+/* over a picture printed in Prussian blue the letter is printed white, as the picture's own light
+   parts are: the paper, and its crimson seal */
+:root[data-theme="farewell"] :is(.boot, .login-box) .umb-mark[data-mark="letter"] .w:nth-child(1) { fill: #f4f1ea; }
+:root[data-theme="farewell"] :is(.boot, .login-box) .umb-mark[data-mark="letter"] .w:nth-child(2),
+:root[data-theme="farewell"] :is(.boot, .login-box) .umb-mark[data-mark="letter"] .w:nth-child(3) { fill: #e4ddd0; }
+:root[data-theme="farewell"] :is(.boot, .login-box) .umb-mark[data-mark="letter"] .w:nth-child(4) { fill: #ece6da; }
+:root[data-theme="farewell"] :is(.boot, .login-box) .umb-mark[data-mark="letter"] .w:nth-child(5) { fill: #d6cdbd; }
+:root[data-theme="farewell"] .boot .umb-mark { width: 54px; height: 54px; }
+
+:root[data-theme="farewell"] .boot {
+  --boot-fade: 1;
+  overflow: hidden;
+  /* the picture covers the window as the sign-in page does, held at 30% across */
+  background: #173a78 url(/farewell/cyano-rose.webp) 30% 50% / cover no-repeat;
+}
+:root[data-theme="farewell"] .boot .umb-mark { position: relative; z-index: 1; filter: drop-shadow(0 0 1.5px rgba(246, 243, 236, .9)) drop-shadow(0 8px 18px rgba(6, 18, 44, .5)); transition: opacity .35s ease, transform .6s ease; }
+/* leaving: the letter goes first, then the picture fades away, a little overexposed as it goes */
+:root[data-theme="farewell"] .boot.fading { opacity: 0; filter: brightness(1.25) saturate(.7); transition: opacity .9s ease .15s, filter .9s ease .15s; }
+:root[data-theme="farewell"] .boot.fading .umb-mark { opacity: 0; transform: scale(.86) translateY(-6px); }
+
+:root[data-theme="farewell"][data-face="night"] .boot { background: radial-gradient(70vmax 50vmax at 50% 120%, #14213d, #060a14 70%); }
+:root[data-theme="farewell"][data-face="night"] .boot.fading { filter: none; }
+:root[data-theme="farewell"][data-face="night"] .boot .umb-mark { filter: drop-shadow(0 0 14px rgba(150, 190, 255, .35)); }
+@media (prefers-reduced-motion: reduce) {
+  :root[data-theme="farewell"] .boot { --boot-fade: 0; }
+}
+
+/* the switch between day and night in the top-right corner (face.ts): a sun on paper by day, a moon
+   among stars by night */
+.face-sw { display: none; }
+:root[data-theme="farewell"] .face-sw {
+  position: relative;
+  display: inline-block;
+  flex: none;
+  width: 50px;
+  height: 28px;
+  margin: 0 4px;
+  padding: 0;
+  border: 1px solid rgba(23, 58, 120, .32);
+  border-radius: 14px;
+  background: #f4f1ea;
+  vertical-align: middle;
+  cursor: pointer;
+  transition: background-color .45s ease, border-color .45s ease;
+}
+:root[data-theme="farewell"] .face-sw:hover { border-color: #173a78; }
+:root[data-theme="farewell"] .face-sw:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+:root[data-theme="farewell"] .face-sw::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: radial-gradient(circle at 11px 9px, #fff 0 .8px, transparent 1.3px), radial-gradient(circle at 19px 17px, #cfe0ff 0 .7px, transparent 1.2px), radial-gradient(circle at 8px 19px, #fff 0 .6px, transparent 1.1px), radial-gradient(circle at 23px 7px, #cfe0ff 0 .5px, transparent 1px);
+  opacity: 0;
+  transition: opacity .45s ease;
+}
+:root[data-theme="farewell"] .face-sw-k {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: #173a78;
+  color: #f4f1ea;
+  box-shadow: 0 1px 3px rgba(10, 24, 52, .35);
+  transition: transform .5s cubic-bezier(.4, 1.35, .5, 1), background-color .45s ease, color .45s ease, box-shadow .45s ease;
+}
+:root[data-theme="farewell"] .face-sw svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
+:root[data-theme="farewell"] .face-sw .moon { display: none; fill: currentColor; stroke: none; }
+:root[data-theme="farewell"][data-face="night"] .face-sw { border-color: rgba(169, 200, 255, .3); background: #0b1426; }
+:root[data-theme="farewell"][data-face="night"] .face-sw:hover { border-color: rgba(169, 200, 255, .6); }
+:root[data-theme="farewell"][data-face="night"] .face-sw::before { opacity: 1; }
+:root[data-theme="farewell"][data-face="night"] .face-sw-k { transform: translateX(22px); background: #1d2c4c; color: #e3e9f5; box-shadow: 0 0 10px rgba(169, 200, 255, .45); }
+:root[data-theme="farewell"][data-face="night"] .face-sw .sun { display: none; }
+:root[data-theme="farewell"][data-face="night"] .face-sw .moon { display: inline; }
+/* the sign-in page has no bar: the switch stands in its corner */
+:root[data-theme="farewell"] .face-sw.face-corner { position: fixed; top: 18px; right: 20px; z-index: 5; }
+/* turning the face: the new one spreads out from the switch (face.ts) */
+:root.face-turning::view-transition-old(root), :root.face-turning::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
+@media (prefers-reduced-motion: reduce) {
+  :root[data-theme="farewell"] :is(.face-sw, .face-sw::before, .face-sw-k) { transition: none; }
+}
+@media (max-width: 600px) {
+  :root[data-theme="farewell"] .face-sw { width: 44px; height: 26px; margin: 0 2px; }
+  :root[data-theme="farewell"] .face-sw-k { width: 20px; height: 20px; }
+  :root[data-theme="farewell"][data-face="night"] .face-sw-k { transform: translateX(18px); }
+}

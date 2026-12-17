@@ -2,11 +2,67 @@
 
 ## 1.7.2 - 2026-12-17
 
+**A new look, Farewell Letter (诀别书): everything in blue, except love. A logo of its own, a loading
+screen that fades away from the sign-in picture, and the block page redone.**
+
+- **Farewell Letter**, a look with two faces that follow your device's light or dark setting - or
+  the switch in the top-right corner, a sun by day and a moon among stars by night:
+  - **By day**, a cyanotype on paper: Prussian blue printed on a warm sheet, serif type, lines ruled in
+    blue. Signing in shows a rose printed in blue, with the form on the right and the one red button.
+  - **By night**, the city: a street of lit windows behind the pages, and signing in over a crowd in
+    the rain.
+  - **The status page is laid out anew**, alike by day and by night: the count, four figures, a map
+    of the world with a road from the panel to every city along the course a plane would fly, every
+    server with its 30 days, and the events. By day it is told in letters: a postal map printed in
+    blue, with blue envelopes coming in for what comes down and envelopes sealed in crimson going out
+    for what goes up, as many as the traffic now, the panel a wax seal and each city a postmark; each
+    server's 30 days are 30 stamps, cancelled in crimson where it went down; the events are two
+    letters on ruled paper with an airmail edge. By night the count lights up like a sign; the roads
+    are seen as in a long exposure - white headlights for what comes down, red taillights for what
+    goes up - and go dark while a city is offline; each server's 30 days are 30 stations with a
+    train running as fast as its traffic, and two departure boards show the latest events and the
+    month.
+  - **The map moves and opens, in levels**: servers close together at the current zoom - one city's,
+    or nearby cities' - share one round marker: a ring in their line's colour for those online and
+    red for the rest, how many in the middle, the place and "2 of 3 online" beside it. Clicked, it
+    zooms in until they stand apart (again, while some still share one); then each server has its own
+    card with its place and what it carries now - a postcard by day, rounded glass with a light in its
+    line's colour by night, downloads white as headlights and uploads red as taillights. By night the
+    map is a dot matrix of city light, each city a light with contour rings going out as fast as its
+    traffic. A server's card opens its details beside the map, only as tall as they need: its state,
+    place and local time, speeds and availability in a grid, thin bars for its load and month's data,
+    its 30 days, with previous and next. Drag it,
+    zoom with its buttons, a double click, a pinch or Ctrl or ⌘ and the wheel (the wheel alone still
+    scrolls the page); Escape closes the details, then goes back to the whole map. On a phone the
+    cards are small and markers at the sides lead to the cities out of view.
+    Visitors see only what the status page's settings let them see, and never addresses.
+  - **Day or night by a switch**: in the top-right corner of the panel, its sign-in page, the status
+    page and the users' page. The other face spreads out from it; your browser remembers the choice,
+    and picking your device's own face again goes back to following the device.
+  - **Pages the panel writes** (users' subscription pages, the block page) take its colours, by day or
+    by night (as the device is set), and its letter in place of the rose (Minecraft's pages now show its pixel rose there too).
+- **A new logo, the farewell letter**: an envelope in Prussian blue sealed with crimson wax, a heart in
+  the seal. The Farewell Letter look shows it in place of the rose. It moves its own way: the flap
+  closes, the seal is stamped, the heart beats twice, and the letter is sent off. Choose it for every
+  look in Settings › Panel › Logo; the browser tab gets it too.
+- **Loading by day fades from the sign-in picture**: in Farewell Letter the loading screen is the
+  sign-in picture with the letter turning over it, and it fades away onto the page. With less motion
+  asked for, it simply goes.
+- **Block page, redone**: it now looks like the users' own page, in the site's look and logo, and
+  says what to do next. When a user's device is the only one connected from its address, the page
+  also shows them their own name, usage and end date, through a link their server signs that works
+  for 10 minutes; anyone else sees the page without it, and a page of the supervisor's own never
+  learns who the visitor is. Needs the agent upgrade.
+- **Pages no longer stay on their loading lines**: a page whose code arrived just as it was drawn
+  could keep showing its grey loading lines until you went to another page and back.
+- **More kinds of blocked sites**: besides speed tests, torrent sites, gambling and adult sites can be
+  added to a protocol's or user's blocked sites in one click, and the block page says why for each,
+  in English and Chinese (your own words, if you write some, in Settings).
+
 **Subscriptions for the apps of December 2026.** Each app's current manual was read again (Surge 6.1,
 Loon 3.5.4, Quantumult X 1.9.1, Shadowrocket 2.2.93, Stash 5.1, mihomo 1.19.35, sing-box 1.14.9, and the
 share-link apps), and the subscriptions now send what each app reads. Upgrade the panel (**Settings ›
-Updates** - nobody is disconnected); agents and servers do not change, and devices get the new lines
-when they refresh their subscription.
+Updates** - nobody is disconnected); devices get the new lines when they refresh their subscription.
 
 - **Surge: VLESS** (iOS 6.0, Mac 6.12 and later). VLESS with REALITY (over raw TCP, gRPC or XHTTP), TLS
   (a self-signed certificate pinned with `server-cert-fingerprint-sha256`), the Vision flow, VLESS

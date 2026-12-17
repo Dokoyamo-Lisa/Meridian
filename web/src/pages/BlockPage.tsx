@@ -1,7 +1,7 @@
 // The block page (internal/panel/blockpage.go): where a blocked site's web page goes once the
 // supervisor turns it on - after the browser's certificate warning, since a server cannot show a
 // site's own certificate. Settings › Security has it; the blocked-site lists of protocols and users
-// take its kinds of sites (speed tests) in one click.
+// take its kinds of sites (speed tests, torrent sites, gambling, adult sites) in one click.
 import { useState } from 'preact/hooks'
 import { BlockCategory, BlockPageView, get, put } from '../api'
 import { t, tCount } from '../i18n.ts'
@@ -10,9 +10,36 @@ import { Check, ErrorBox, Field, Loading, ask, errText, toast, useAsync } from '
 
 const OTHER = 'other'
 
-// categoryName is a category's name in the page's language
+// categoryName is a category's name in the page's language (the panel's own kinds; any other by its name)
 function categoryName(c: BlockCategory) {
-  return c.id === 'speedtest' ? t('Speed tests') : c.name
+  switch (c.id) {
+    case 'speedtest':
+      return t('Speed tests')
+    case 'torrent':
+      return t('Torrent sites')
+    case 'gambling':
+      return t('Gambling')
+    case 'adult':
+      return t('Adult sites')
+  }
+  return c.name
+}
+
+// categoryReason is what the built-in page says for a kind by default, in the page's language
+function categoryReason(c: BlockCategory) {
+  switch (c.id) {
+    case OTHER:
+      return t('This site is blocked on this service.')
+    case 'speedtest':
+      return t('Speed tests are not allowed on this service: a test uses up, in a few seconds, bandwidth everyone shares - which goes against fair use.')
+    case 'torrent':
+      return t('Torrent sites are blocked on this service: file sharing takes a large share of the bandwidth everyone shares, and copyright complaints can get the server shut down.')
+    case 'gambling':
+      return t('Gambling sites are not allowed on this service.')
+    case 'adult':
+      return t('Adult sites are not allowed on this service.')
+  }
+  return c.reason
 }
 
 export function BlockPageSettings(props: { n: string }) {
@@ -54,6 +81,7 @@ export function BlockPageSettings(props: { n: string }) {
             <p style="margin-top:0">
               {t('When a user opens a blocked site in a browser, the server answers instead of the site. A server cannot show a site’s own certificate, so the browser first warns that the connection is not private. Only a user who goes on past the warning sees your page.')}
             </p>
+            <p>{t('With the built-in page, a user whose device is the only one online from its address also sees their own usage and end date there - nobody else’s.')}</p>
             <p class="muted" style="margin-bottom:0">
               {t('Users who decline, apps, sites the browser knows must be secure (most large sites) and servers with an older agent stay blocked as before. Nothing is passed on to the blocked sites, and what users asked for is not kept.')}
             </p>
@@ -97,7 +125,7 @@ export function BlockPageSettings(props: { n: string }) {
         hint={v.page_url ? t('They go to {url}', { url: v.page_url }) : t('Needs an https page first')}
       />
       <div style="margin-top:12px">
-        <Field label={t('Your own page (optional)')} hint={t('An https address. Empty: the panel’s built-in page, which shows the reasons below in the visitor’s language.')}>
+        <Field label={t('Your own page (optional)')} hint={t('An https address. Empty: the panel’s built-in page, which shows the reasons below in the visitor’s language. Your own page never learns who the visitor is.')}>
           <input class="input mono" value={curURL} placeholder="https://example.com/blocked" disabled={busy} onInput={(e) => setUrl(e.currentTarget.value)} />
         </Field>
         {[...v.categories, { id: OTHER, name: '', domains: [], reason: '' } as BlockCategory].map((c) => (
@@ -110,7 +138,7 @@ export function BlockPageSettings(props: { n: string }) {
               rows={2}
               maxLength={300}
               value={curReasons[c.id] || ''}
-              placeholder={c.id === OTHER ? t('This site is blocked on this service.') : t('Speed tests are not allowed on this service: a test uses up, in a few seconds, bandwidth everyone shares - which goes against fair use.')}
+              placeholder={categoryReason(c)}
               disabled={busy}
               onInput={(e) => setReasons({ ...curReasons, [c.id]: e.currentTarget.value })}
             />

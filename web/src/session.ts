@@ -1,6 +1,7 @@
 // Who is signed in, plus panel metadata (protocol kinds, version), shared by every page.
 
 import { useEffect, useState } from 'preact/hooks'
+import { paintFor } from './face'
 import { Account, Meta, get, post } from './api'
 import { Lang, currentLang, onLangChange } from './i18n'
 import { setBrand } from './mark'
@@ -112,6 +113,7 @@ export const tones: { id: string; name: string; a: string; b: string }[] = [
   { id: 'time', name: 'Time', a: '#f2f4f8', b: '#020305' },
   { id: 'minecraft', name: 'Minecraft', a: '#5d9e34', b: '#6f4a2d' },
   { id: 'stranding', name: 'Stranding', a: '#3a74dc', b: '#0b0d0e' },
+  { id: 'farewell', name: 'Farewell Letter', a: '#b0263f', b: '#173a78' },
 ]
 
 export function currentTone(): string {
@@ -127,7 +129,9 @@ export function setTone(id: string) {
   }
   // the colour browsers paint around the page (boot.js set it for the first look)
   const t = tones.find((x) => x.id === id)
-  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', t ? t.b : '#fbf0f2')
+  // Farewell Letter has a face for day and one for night (face.ts)
+  const paint = paintFor(id, t ? t.b : '#fbf0f2')
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', paint)
   window.dispatchEvent(new Event('meridian:tone'))
 }
 

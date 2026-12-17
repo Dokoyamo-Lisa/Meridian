@@ -288,7 +288,7 @@ func (p *Panel) subPage(w http.ResponseWriter, r *http.Request, s *Sub) {
 		"Summary": summary, "ServerCount": len(servers), "EndpointCount": len(eps),
 		"Lang": lang, "ExplicitLang": explicitLang,
 		"Logo": template.URL(p.logoDataURI()), // a data: URI of a checked image, or empty
-		"Mark": template.HTML(markStill(set.LogoMark)), "Look": lookCSS(set.DefaultTone), "Tone": set.DefaultTone, "ThemeColor": lookColor(set.DefaultTone),
+		"Mark": template.HTML(markStill(markIn(set.LogoMark, set.DefaultTone))), "Look": lookCSS(set.DefaultTone), "Frame": pageFrame, "Tone": set.DefaultTone, "ThemeColor": lookColor(set.DefaultTone),
 	}
 	h := w.Header()
 	h.Set("Content-Type", "text/html; charset=utf-8")
@@ -308,21 +308,8 @@ var subPageTmpl = template.Must(template.New("sub").Funcs(template.FuncMap{
 <meta name="robots" content="noindex"><meta name="theme-color" content="{{.ThemeColor}}"><title>{{.Name}} · {{.Site}}</title>
 <style>
 {{.Look}}
-*{box-sizing:border-box}body{margin:0;min-height:100vh;background:var(--page) fixed;background-image:var(--glow);color:var(--ink);font:14px/1.55 -apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,sans-serif;font-feature-settings:"tnum" 1;-webkit-font-smoothing:antialiased}
-::selection{background:color-mix(in srgb,var(--accent) 22%,transparent)}
+{{.Frame}}
 main{max-width:720px;margin:0 auto;padding:40px 20px 60px}
-.top-bar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
-.brand{display:flex;align-items:center;gap:10px;font-size:11px;letter-spacing:.44em;text-transform:uppercase;color:var(--ink3)}.brand .mark{width:18px;height:18px;flex:none;object-fit:contain}
-.lang-pick{display:inline-flex;gap:2px;padding:2px;border:1px solid var(--line);border-radius:999px;background:var(--surface)}
-.lang-pick button{border:0;background:none;color:var(--ink3);font:inherit;font-size:11px;padding:4px 9px;border-radius:999px;cursor:pointer;transition:color .2s,background .2s}
-.lang-pick button:hover{color:var(--ink)}
-.lang-pick button[aria-pressed="true"]{background:color-mix(in srgb,var(--accent) 16%,transparent);color:var(--ink)}
-h1{font:var(--display-style) 400 30px/1.15 var(--display);margin:10px 0 4px;letter-spacing:-.01em}
-.sub{color:var(--ink3);font-size:13px}
-section{border-top:1px solid var(--line);margin-top:28px;padding-top:16px}
-h2{font-size:12px;font-weight:600;letter-spacing:.08em;margin:0 0 14px;color:var(--ink)}
-.bar{height:3px;border-radius:3px;background:var(--line2);overflow:hidden;margin-top:10px}.bar i{display:block;height:100%;background:var(--accent)}
-.figs{display:flex;gap:36px;flex-wrap:wrap}.fig b{display:block;font:var(--display-style) var(--display-weight) 26px/1.1 var(--display);letter-spacing:-.01em}.fig span{font-size:11px;color:var(--ink3)}
 .apps{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:8px}
 .app{display:flex;flex-direction:column;gap:2px;padding:12px 14px;border:1px solid var(--line);border-radius:10px;color:inherit;text-decoration:none;transition:border-color .2s,background .2s}
 .app:hover{border-color:var(--line2);background:color-mix(in srgb,var(--accent) 7%,transparent)}.app b{font-weight:500}.app span{font-size:11px;color:var(--ink3)}
@@ -331,48 +318,20 @@ h2{font-size:12px;font-weight:600;letter-spacing:.08em;margin:0 0 14px;color:var
 button.btn{padding:9px 14px;border-radius:8px;border:1px solid var(--line2);background:var(--surface);color:var(--ink);font:inherit;cursor:pointer}
 .qrrow{display:flex;gap:24px;align-items:flex-start;flex-wrap:wrap}.qr{width:180px;height:180px;border-radius:8px;background:#fff;padding:0}
 .wg{display:flex;gap:20px;align-items:flex-start;flex-wrap:wrap;padding:12px 0;border-bottom:1px solid var(--line)}.wg .qr{width:150px;height:150px}
-.paused{color:var(--warn)}.note{font-size:12px;color:var(--ink3);margin-top:28px}
 a.dl{color:var(--accent)}
-.look-romance .brand{font:italic 400 15px/1 var(--display);letter-spacing:.02em;text-transform:none;color:var(--ink2)}.look-romance .brand .mark{width:22px;height:22px}
-.look-romance h2{font:500 16px/1.3 var(--display);letter-spacing:.01em}
-.look-romance section{border-top-color:transparent;background:linear-gradient(90deg,var(--line2),rgba(193,58,102,.35) 35%,transparent) top/100% 1px no-repeat}
 .look-romance .app{border-radius:16px;background:color-mix(in srgb,#fff 70%,transparent);box-shadow:0 14px 30px -26px rgba(122,30,64,.4)}
 .look-romance .link input{border-radius:12px}.look-romance button.btn{border-radius:999px;padding:9px 16px}.look-romance .qr{border-radius:14px}
-.look-umbrella .brand{letter-spacing:.42em;font-weight:600}.look-umbrella h1{text-transform:uppercase;letter-spacing:.08em;font-weight:500;font-size:26px}
-.look-umbrella h2{text-transform:uppercase;letter-spacing:.16em;font-size:11px}.look-umbrella .app,.look-umbrella .link input,.look-umbrella button.btn{border-radius:3px}
-.look-postmodern body{background-image:radial-gradient(rgba(23,21,26,.15) 1.2px,transparent 1.6px);background-size:22px 22px}
-.look-postmodern .brand{color:#17151a;font-weight:700}.look-postmodern h1{width:fit-content;letter-spacing:-.025em;background:linear-gradient(transparent 58%,#ffd23f 58% 92%,transparent 92%)}
-.look-postmodern section{border-top:3px solid #17151a}.look-postmodern h2{display:inline-block;padding:5px 9px 4px;background:#6fdcb9;border:2px solid #17151a;box-shadow:2px 2px 0 #17151a;text-transform:uppercase;letter-spacing:.06em;font-family:var(--display);font-weight:700}
+.look-umbrella .app,.look-umbrella .link input,.look-umbrella button.btn{border-radius:3px}
 .look-postmodern .app,.look-postmodern .link input,.look-postmodern .qr{border:2px solid #17151a;border-radius:0;background:#fff;box-shadow:4px 4px 0 #17151a}
 .look-postmodern .app:hover{background:#ffd23f}.look-postmodern button.btn{border:2px solid #17151a;border-radius:999px;background:#fff;box-shadow:2px 2px 0 #17151a;font-weight:600}
-.look-postmodern .bar{height:10px;border:1.5px solid #17151a;border-radius:0;background:#fff}.look-postmodern .bar i{background:repeating-linear-gradient(-45deg,#2346d8 0 5px,#4a68ec 5px 10px)}
-.look-postmodern .lang-pick{border:2px solid #17151a;background:#fff;box-shadow:2px 2px 0 #17151a}
-.look-time .brand{font:400 20px/1 var(--display);letter-spacing:0;text-transform:none;color:var(--ink)}
-.look-time h1{font-size:56px;letter-spacing:-.01em}
-.look-time section{border-top:1px solid var(--line2)}.look-time h2{font:400 24px/1.15 var(--display);letter-spacing:0;text-transform:none;color:var(--ink)}
 .look-time .app{border-radius:0;border-color:var(--line2);background:none}.look-time .app:hover{background:rgba(242,244,248,.06);box-shadow:none}
 .look-time .link input{border-radius:0;background:none}.look-time button.btn{border:1px solid #f2f4f8;border-radius:0;background:#f2f4f8;color:#020305}
-.look-time .qr{border-radius:0}.look-time .bar{height:1px;border-radius:0;background:var(--line2);overflow:visible}.look-time .bar i{height:3px;margin-top:-1px;border-radius:0;background:#f2f4f8}
-.look-time .lang-pick,.look-time .lang-pick button{border-radius:0}
-.look-minecraft body{background:linear-gradient(rgba(0,0,0,.1),rgba(0,0,0,.45)) fixed,url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='64' viewBox='0 0 16 16' shape-rendering='crispEdges'%3E%3Crect width='16' height='16' fill='%23241a12'/%3E%3Cpath fill='%2333261b' d='M1 0h1v1h-1zM3 0h1v1h-1zM6 0h1v1h-1zM8 0h1v1h-1zM10 0h1v1h-1zM11 0h1v1h-1zM14 0h1v1h-1zM5 1h1v1h-1zM8 1h1v1h-1zM9 1h1v1h-1zM1 2h1v1h-1zM2 2h1v1h-1zM3 3h1v1h-1zM6 3h1v1h-1zM8 3h1v1h-1zM6 4h1v1h-1zM14 4h1v1h-1zM1 5h1v1h-1zM2 5h1v1h-1zM4 5h1v1h-1zM8 5h1v1h-1zM3 6h1v1h-1zM10 6h1v1h-1zM3 7h1v1h-1zM10 7h1v1h-1zM12 7h1v1h-1zM13 7h1v1h-1zM1 8h1v1h-1zM2 8h1v1h-1zM3 8h1v1h-1zM4 8h1v1h-1zM6 8h1v1h-1zM9 8h1v1h-1zM13 8h1v1h-1zM2 9h1v1h-1zM3 9h1v1h-1zM8 9h1v1h-1zM11 9h1v1h-1zM13 9h1v1h-1zM3 11h1v1h-1zM4 11h1v1h-1zM8 12h1v1h-1zM8 13h1v1h-1zM9 13h1v1h-1zM12 13h1v1h-1zM2 14h1v1h-1zM3 14h1v1h-1zM2 15h1v1h-1zM13 15h1v1h-1z'/%3E%3Cpath fill='%2318110b' d='M15 0h1v1h-1zM12 1h1v1h-1zM3 2h1v1h-1zM12 2h1v1h-1zM0 5h1v1h-1zM5 5h1v1h-1zM4 6h1v1h-1zM5 6h1v1h-1zM6 6h1v1h-1zM14 7h1v1h-1zM15 7h1v1h-1zM10 8h1v1h-1zM7 9h1v1h-1zM4 10h1v1h-1zM9 10h1v1h-1zM0 11h1v1h-1zM6 11h1v1h-1zM14 11h1v1h-1zM15 11h1v1h-1zM0 12h1v1h-1zM1 12h1v1h-1zM14 12h1v1h-1zM7 13h1v1h-1zM11 14h1v1h-1zM12 14h1v1h-1zM14 14h1v1h-1zM0 15h1v1h-1zM15 15h1v1h-1z'/%3E%3Cpath fill='%233d2e21' d='M7 1h1v1h-1zM9 2h1v1h-1zM1 3h1v1h-1zM11 4h1v1h-1zM14 5h1v1h-1zM9 6h1v1h-1zM5 9h1v1h-1zM2 10h1v1h-1zM5 11h1v1h-1zM13 14h1v1h-1z'/%3E%3C/svg%3E") 0 0/64px 64px;image-rendering:pixelated;border-top:4px solid #6cb33d}
-.look-minecraft main::before{content:"";position:fixed;left:0;right:0;top:4px;height:12px;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='16' viewBox='0 0 16 4' shape-rendering='crispEdges'%3E%3Crect x='0' y='0' width='1' height='1' fill='%235d9e34'/%3E%3Crect x='1' y='0' width='1' height='1' fill='%235d9e34'/%3E%3Crect x='2' y='0' width='1' height='1' fill='%235d9e34'/%3E%3Crect x='3' y='0' width='1' height='1' fill='%234f8a2b'/%3E%3Crect x='4' y='0' width='1' height='1' fill='%235d9e34'/%3E%3Crect x='4' y='1' width='1' height='1' fill='%235d9e34'/%3E%3Crect x='5' y='0' width='1' height='1' fill='%236cb33d'/%3E%3Crect x='5' y='1' width='1' height='1' fill='%234f8a2b'/%3E%3Crect x='5' y='2' width='1' height='1' fill='%236cb33d'/%3E%3Crect x='6' y='0' width='1' height='1' fill='%235d9e34'/%3E%3Crect x='7' y='0' width='1' height='1' fill='%235d9e34'/%3E%3Crect x='7' y='1' width='1' height='1' fill='%234f8a2b'/%3E%3Crect x='7' y='2' width='1' height='1' fill='%234f8a2b'/%3E%3Crect x='8' y='0' width='1' height='1' fill='%236cb33d'/%3E%3Crect x='9' y='0' width='1' height='1' fill='%236cb33d'/%3E%3Crect x='9' y='1' width='1' height='1' fill='%236cb33d'/%3E%3Crect x='10' y='0' width='1' height='1' fill='%236cb33d'/%3E%3Crect x='10' y='1' width='1' height='1' fill='%235d9e34'/%3E%3Crect x='10' y='2' width='1' height='1' fill='%236cb33d'/%3E%3Crect x='11' y='0' width='1' height='1' fill='%234f8a2b'/%3E%3Crect x='11' y='1' width='1' height='1' fill='%234f8a2b'/%3E%3Crect x='11' y='2' width='1' height='1' fill='%236cb33d'/%3E%3Crect x='12' y='0' width='1' height='1' fill='%236cb33d'/%3E%3Crect x='12' y='1' width='1' height='1' fill='%234f8a2b'/%3E%3Crect x='12' y='2' width='1' height='1' fill='%236cb33d'/%3E%3Crect x='13' y='0' width='1' height='1' fill='%235d9e34'/%3E%3Crect x='13' y='1' width='1' height='1' fill='%236cb33d'/%3E%3Crect x='14' y='0' width='1' height='1' fill='%236cb33d'/%3E%3Crect x='15' y='0' width='1' height='1' fill='%234f8a2b'/%3E%3Crect x='15' y='1' width='1' height='1' fill='%236cb33d'/%3E%3Crect x='15' y='2' width='1' height='1' fill='%235d9e34'/%3E%3C/svg%3E") 0 0/64px 16px repeat-x;pointer-events:none}
-.look-minecraft :is(h1,h2,.brand){text-shadow:2px 2px 0 rgba(0,0,0,.75)}.look-minecraft h1{letter-spacing:0}.look-minecraft h2{color:#ffff55}
+.look-time .qr{border-radius:0}
 .look-minecraft .app,.look-minecraft .qr{border:0;border-radius:0;background:#2c2c2c;box-shadow:0 0 0 2px #000,inset 2px 2px 0 #474747,inset -2px -2px 0 #1a1a1a}.look-minecraft .qr{background:#fff}
 .look-minecraft .app:hover{background:#363636}.look-minecraft .app:hover b{color:#ffff55}
 .look-minecraft .link input{border-radius:0;border:2px solid #a0a0a0;background:#000;color:#fff}
 .look-minecraft button.btn{border:0;border-radius:0;background:#6b6b6b;color:#fff;text-shadow:2px 2px 0 rgba(0,0,0,.75);box-shadow:0 0 0 2px #000,inset 2px 2px 0 #9a9a9a,inset -2px -3px 0 #3c3c3c;font-family:var(--display)}
 .look-minecraft button.btn:hover{background:#3f4f9a;color:#ffff55;box-shadow:0 0 0 2px #fff,inset 2px 2px 0 #6b7bc8,inset -2px -3px 0 #26306b}
-.look-minecraft .bar{height:6px;border-radius:0;background:#111;box-shadow:0 0 0 1px #000}.look-minecraft .bar i{border-radius:0;background:repeating-linear-gradient(90deg,#80ff20 0 9px,#3d8a10 9px 10px)}
-.look-minecraft .lang-pick,.look-minecraft .lang-pick button{border-radius:0}
-html:lang(zh-Hans) body{font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans CJK SC",system-ui,sans-serif;line-height:1.7;line-break:strict}
-html:lang(zh-Hant) body{font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang TC","PingFang HK","Microsoft JhengHei","Noto Sans CJK TC",system-ui,sans-serif;line-height:1.7;line-break:strict}
-html:lang(zh-Hans).look-romance{--display:"Iowan Old Style","Palatino Linotype",Palatino,Georgia,楷体,楷体_gb2312,"Kaiti SC",STKaiti,KaiTi,"Songti SC",serif}
-html:lang(zh-Hant).look-romance{--display:"Iowan Old Style","Palatino Linotype",Palatino,Georgia,"Kaiti TC",STKaiti,"AR PL UKai TW","Songti TC",DFKai-SB,serif}
-html:lang(zh-Hans).look-ink,html:lang(zh-Hans).look-time{--display:"New York","Charter",Georgia,"Songti SC","Noto Serif CJK SC","Source Han Serif SC",SimSun,serif}
-html:lang(zh-Hant).look-ink,html:lang(zh-Hant).look-time{--display:"New York","Charter",Georgia,"Songti TC","Noto Serif CJK TC","Source Han Serif TC",PMingLiU,serif}
-html:is(:lang(zh-Hans),:lang(zh-Hant)).look-romance :is(h1,h2,.brand){font-style:normal;letter-spacing:.02em}
-html:is(:lang(zh-Hans),:lang(zh-Hant)).look-umbrella :is(.brand,h1,h2){letter-spacing:.06em}
-html:is(:lang(zh-Hans),:lang(zh-Hant)) .sub,html:is(:lang(zh-Hans),:lang(zh-Hant)) .note{line-height:1.75}
 </style></head><body><main>
 <div class="top-bar"><div class="brand">{{if .Logo}}<img class="mark" src="{{.Logo}}" alt="">{{else}}{{.Mark}}{{end}}{{.Site}}</div><div class="lang-pick" role="group" aria-label="Language"><button type="button" data-set-lang="en">English</button><button type="button" data-set-lang="zh-Hans">简体中文</button><button type="button" data-set-lang="zh-Hant">繁體中文</button></div></div>
 <h1>{{.Name}}</h1>

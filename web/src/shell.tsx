@@ -6,6 +6,7 @@
 import type { ComponentChildren } from 'preact'
 import { useEffect } from 'preact/hooks'
 import { langs, setLang, t } from './i18n.ts'
+import { FaceSwitch } from './faceswitch'
 import { Icon, Logo } from './icons'
 import { PluginMenuItems, usePluginNav } from './plugins'
 import { navigate, useLocation } from './router'
@@ -145,6 +146,7 @@ export function Frame(props: { children: ComponentChildren; footer: ComponentChi
           <button type="button" class="icon-btn" aria-label={t('Find (Ctrl K)')} title={t('Find a server, user, protocol or page (Ctrl K or ⌘K)')} onClick={openQuickSearch}>
             <Icon name="search" />
           </button>
+          <FaceSwitch />
           <ToneMenu />
           <LangMenu />
           <AccountMenu />

@@ -13,6 +13,8 @@ import (
 //     moon cradling it, a mint zigzag, a pink triangle and a cobalt dot
 //   - the pixel rose: the rose on a grid of 16 by 16, in square pixels
 //   - the drawbridge: DrawBridge's own mark (web/src/bridgemark.tsx) with its leaves down
+//   - the farewell letter: an envelope in Prussian blue sealed with crimson wax, a heart pressed in the
+//     seal (the Farewell Letter look shows it in place of the rose)
 // The pages that are not the app - the loading screens before it starts, subscription pages - get
 // them from here.
 
@@ -23,7 +25,7 @@ type markPiece struct {
 }
 
 // logoMarks are the built-in marks, the default first.
-var logoMarks = []string{"rose", "umbrella", "confetti", "pixel", "bridge"}
+var logoMarks = []string{"rose", "umbrella", "confetti", "pixel", "bridge", "letter"}
 
 const (
 	roseFill  = "#c13a66"
@@ -42,6 +44,12 @@ const (
 	brSoft    = "#8193ad8c"
 	brFaint   = "#8193ad59"
 	brGlow    = "#8fb8ff"
+	ltBody    = "#1d4a8f"
+	ltSide    = "#2c62ad"
+	ltLow     = "#3b76c2"
+	ltFlap    = "#143a77"
+	ltWax     = "#b0263f"
+	ltHeart   = "#f6d3da"
 )
 
 var builtinMarks = map[string][]markPiece{
@@ -108,6 +116,15 @@ var builtinMarks = map[string][]markPiece{
 		{"M1 16.41L23 16.41L23 16.25L1 16.25Z", brSoft, false, 0, 1, 4.8},
 		{"M4.28 17.08L4.98 17.08L4.98 16.98L4.28 16.98ZM5.56 17.08L6.27 17.08L6.27 16.98L5.56 16.98ZM6.85 17.08L7.55 17.08L7.55 16.98L6.85 16.98ZM8.14 17.08L8.84 17.08L8.84 16.98L8.14 16.98ZM9.43 17.08L10.13 17.08L10.13 16.98L9.43 16.98ZM13.64 17.08L14.34 17.08L14.34 16.98L13.64 16.98ZM14.93 17.08L15.63 17.08L15.63 16.98L14.93 16.98ZM16.21 17.08L16.91 17.08L16.91 16.98L16.21 16.98ZM17.5 17.08L18.2 17.08L18.2 16.98L17.5 16.98ZM18.79 17.08L19.49 17.08L19.49 16.98L18.79 16.98ZM8.02 17.79L8.72 17.79L8.72 17.68L8.02 17.68ZM9.31 17.79L10.01 17.79L10.01 17.68L9.31 17.68ZM10.6 17.79L11.3 17.79L11.3 17.68L10.6 17.68ZM11.88 17.79L12.59 17.79L12.59 17.68L11.88 17.68ZM13.17 17.79L13.87 17.79L13.87 17.68L13.17 17.68ZM14.46 17.79L15.16 17.79L15.16 17.68L14.46 17.68ZM15.74 17.79L15.98 17.79L15.98 17.68L15.74 17.68Z", brFaint, false, 0, 1, 5.2},
 	},
+	"letter": {
+		{"M3.7 6H20.3A1.2 1.2 0 0 1 21.5 7.2V17.3A1.2 1.2 0 0 1 20.3 18.5H3.7A1.2 1.2 0 0 1 2.5 17.3V7.2A1.2 1.2 0 0 1 3.7 6Z", ltBody, false, 0, 1, 0},
+		{"M2.5 7.6L10.3 13.3L2.5 18.1Z", ltSide, false, -1, 0, 1},
+		{"M21.5 7.6L13.7 13.3L21.5 18.1Z", ltSide, false, 1, 0, 1.6},
+		{"M3.4 18.5L12 12.1L20.6 18.5Z", ltLow, false, 0, 1, 2.2},
+		{"M3 6.2L12 13.4L21 6.2Z", ltFlap, false, 0, -1, 3.2},
+		{"M15.22 13.4L15.26 13.97L14.91 14.46L14.45 14.81L14.16 15.21L13.94 15.71L13.56 16.1L13.01 16.18L12.48 16.11L12 16.19L11.47 16.43L10.88 16.49L10.4 16.16L10.11 15.65L9.8 15.25L9.36 14.92L9.01 14.49L8.99 13.93L9.22 13.4L9.35 12.93L9.27 12.41L9.25 11.81L9.56 11.35L10.08 11.12L10.56 10.91L10.96 10.55L11.44 10.2L12 10.19L12.51 10.52L12.93 10.85L13.4 10.97L13.97 11.06L14.4 11.39L14.56 11.92L14.64 12.44L14.9 12.89Z", ltWax, false, 0, 0, 4.4},
+		{"M12 15.2C10.5 14.2 9.9 13.4 9.9 12.6A1.07 1.07 0 0 1 12 12.4A1.07 1.07 0 0 1 14.1 12.6C14.1 13.4 13.5 14.2 12 15.2Z", ltHeart, false, 0, 0, 5.2},
+	},
 }
 
 func markOf(mark string) []markPiece {
@@ -118,10 +135,14 @@ func markOf(mark string) []markPiece {
 }
 
 // markSVG is a built-in mark as the app draws it: each piece with what the assemble animation needs
-// (mark.css). cls is the svg's class, e.g. "umb-mark umb-loop" on a loading screen.
+// (mark.css), and its name, which a look may use (the Farewell Letter look draws its letter in place of
+// the rose). cls is the svg's class, e.g. "umb-mark umb-loop" on a loading screen.
 func markSVG(mark, cls string) string {
+	if _, ok := builtinMarks[mark]; !ok {
+		mark = logoMarks[0]
+	}
 	var b strings.Builder
-	fmt.Fprintf(&b, `<svg class="%s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">`, cls)
+	fmt.Fprintf(&b, `<svg class="%s" data-mark="%s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">`, cls, mark)
 	for _, p := range markOf(mark) {
 		w := "w"
 		if p.white {
@@ -135,6 +156,20 @@ func markSVG(mark, cls string) string {
 
 // markStill is a built-in mark as a plain drawing, for a page without the app's styles (subscription
 // pages): its pieces by colour, and the umbrella's edge so its white panels hold on light pages.
+// markIn is the mark a page in the given look shows for the chosen one: two looks draw the rose their
+// own way (Minecraft as pixels, Farewell Letter as the letter), as markShown does in web/src/mark.ts.
+func markIn(mark, tone string) string {
+	if mark == "rose" {
+		switch tone {
+		case "minecraft":
+			return "pixel"
+		case "farewell":
+			return "letter"
+		}
+	}
+	return mark
+}
+
 func markStill(mark string) string {
 	var b strings.Builder
 	b.WriteString(`<svg class="mark" viewBox="0 0 24 24" aria-hidden="true">`)

@@ -78,7 +78,7 @@ Add servers, give each person a link, and see everything that happens - for a te
 
 - **Traffic rules:** sites, countries, ports or BitTorrent go directly, through another server, through a provider's proxy, across a load balancer, or nowhere.
 - **DrawBridge:** join servers into lines - people connect to a nearby server and leave the internet from another, across as many servers as you like. Choose them on a chart, give each line backup routes in order, and the route map shows it all; right-click anything there to change it.
-- **Blocked sites:** write *anthropic.com, google.com* on one protocol, or for one person on the protocols you tick - or add a whole kind at once, such as speed tests. A **block page** (off by default) can show why when someone opens one in a browser: after the browser's certificate warning, since a server cannot show the site's own certificate.
+- **Blocked sites:** write *anthropic.com, google.com* on one protocol, or for one person on the protocols you tick - or add a whole kind at once: speed tests, torrent sites, gambling or adult sites. A **block page** (off by default) can show why when someone opens one in a browser: after the browser's certificate warning, since a server cannot show the site's own certificate.
 - **Country rules:** block countries on every server, and choose who may open the panel.
 
 ### See what happens
@@ -104,7 +104,7 @@ You mark each finding as yours or seen, here or on every server. Where the serve
 ### Make it yours
 
 - **English, Simplified Chinese and Traditional Chinese**, with a language menu and a site-wide default that can follow each visitor's browser.
-- **Your name and logo** everywhere users look, in the apps too. The rose, the umbrella, confetti, the drawbridge, or your own, with a choice of how it moves.
+- **Your name and logo** everywhere users look, in the apps too. The rose, the umbrella, confetti, the drawbridge, a farewell letter sealed in crimson, or your own, with a choice of how it moves.
 - **Automate it:** a documented REST API with scoped tokens, and an MCP server so AI assistants can answer *"who is sharing their link?"*, asking first before anything disruptive.
 - **A Telegram bot:** alerts, a daily report and commands in your chat, and a Mini App for users' pages.
 - **Plugins** restyle pages, add pages, routes, MCP tools and timers. They stay off until you agree to what each may do.
@@ -112,7 +112,7 @@ You mark each finding as yours or seen, here or on every server. Where the serve
 
 ## Looks
 
-Romance is Rosélune's own: rose and blush, a serif that takes its time. Umbrella, Postmodernism and Time are there too, with the quiet tones Ice, Celadon, Ink, Paper and Mist. You and each visitor choose; nothing to install.
+Romance is Rosélune's own: rose and blush, a serif that takes its time. **Farewell Letter** (诀别书) is everything in blue except love: by day a cyanotype on paper with the servers told in letters and stamps, by night a city of lit windows with roads of light to the servers on a map of the world you can move and open, server by server, as your device is set or as you switch it. Umbrella, Postmodernism, Time, Minecraft and Stranding are there too, with the quiet tones Ice, Celadon, Ink, Paper and Mist. You and each visitor choose; nothing to install.
 
 <table>
   <tr>

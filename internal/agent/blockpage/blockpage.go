@@ -7,9 +7,21 @@
 // made in memory when it starts, which names no site: the browser says it is not the site's. A person
 // who goes on gets the redirect; one who does not, a handshake that fails or an app that checks the
 // certificate gets nothing - the site stays blocked either way.
+//
+// Xray puts the visitor's own address in front of each connection (a PROXY protocol v1 line). With
+// the panel's own page (proto.BlockPage.Key), the service asks Xray, through Who, who is online from
+// that address: when it is exactly one user, the redirect carries a signed link, good for ten
+// minutes, that lets the page show that user their own name, usage and end date (proto.BlockWho).
+// Xray lists an address under a user only while that user has a connection open from it, and the
+// visitor's own is open, so one user means the visitor. The address is used for that question only
+// and kept by nobody: every visit asks again, as an answer kept even for seconds could name someone
+// else behind the same address.
 package blockpage
 
 import (
+	"bufio"
+	"bytes"
+	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
@@ -23,6 +35,7 @@ import (
 	"math/big"
 	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"regexp"
 	"strings"
@@ -54,16 +67,29 @@ const (
 
 var domainRE = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$`)
 var catRE = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,31}$`)
+var keyRE = regexp.MustCompile(`^[A-Za-z0-9_-]{16,128}$`)
 
 type config struct {
-	page *url.URL
-	cats map[string][]string // category -> domains
+	page   *url.URL
+	cats   map[string][]string // category -> domains
+	server int64               // with key: links name the user (proto.BlockWho)
+	key    string
 }
 
+// WhoWait is how long a visit waits to ask Who, and for its answer: past it the page names nobody.
+// whoAtOnce is how many questions run at once.
+var WhoWait = 1500 * time.Millisecond
+
+const whoAtOnce = 4
+
 // Service is the block-page service. Pref is the first of the two loopback ports it tries (the plain
-// one, then the TLS one); when either is taken it takes any free ones.
+// one, then the TLS one); when either is taken it takes any free ones. Who, when set, is the one user
+// online from an address (false: nobody, or more than one).
 type Service struct {
 	Pref int
+	Who  func(ctx context.Context, ip string) (sub int64, ok bool)
+
+	whoSlots chan struct{}
 
 	mu        sync.Mutex
 	cfg       atomic.Pointer[config]
@@ -144,10 +170,20 @@ func check(bp *proto.BlockPage) (*config, error) {
 			cats[c] = append(cats[c], d)
 		}
 	}
-	return &config{page: u, cats: cats}, nil
+	c := &config{page: u, cats: cats}
+	if bp.Key != "" {
+		if !keyRE.MatchString(bp.Key) || bp.Server <= 0 {
+			return nil, errors.New("the block page's key is not valid")
+		}
+		c.server, c.key = bp.Server, bp.Key
+	}
+	return c, nil
 }
 
 func (s *Service) start() error {
+	if s.whoSlots == nil {
+		s.whoSlots = make(chan struct{}, whoAtOnce)
+	}
 	if s.cert == nil {
 		c, err := selfSigned()
 		if err != nil {
@@ -167,15 +203,16 @@ func (s *Service) start() error {
 	tcfg := &tls.Config{Certificates: []tls.Certificate{*s.cert}, MinVersion: tls.VersionTLS12, NextProtos: []string{"http/1.1"}}
 	s.plain, s.secure = s.server(), s.server()
 	s.plainPort, s.tlsPort = pl.Addr().(*net.TCPAddr).Port, tl.Addr().(*net.TCPAddr).Port
-	go func(srv *http.Server, ln net.Listener) { _ = srv.Serve(ln) }(s.plain, netutil.LimitListener(pl, MaxConns))
-	go func(srv *http.Server, ln net.Listener) { _ = srv.Serve(ln) }(s.secure, tls.NewListener(netutil.LimitListener(tl, MaxConns), tcfg))
+	go func(srv *http.Server, ln net.Listener) { _ = srv.Serve(ln) }(s.plain, ppListener{netutil.LimitListener(pl, MaxConns)})
+	go func(srv *http.Server, ln net.Listener) { _ = srv.Serve(ln) }(s.secure, tls.NewListener(ppListener{netutil.LimitListener(tl, MaxConns)}, tcfg))
 	return nil
 }
 
 func (s *Service) server() *http.Server {
 	srv := &http.Server{Handler: http.HandlerFunc(s.redirect), ReadHeaderTimeout: Timeout, ReadTimeout: Timeout,
 		WriteTimeout: Timeout, IdleTimeout: time.Second, MaxHeaderBytes: maxHeader,
-		ErrorLog: log.New(io.Discard, "", 0)} // failed handshakes are expected: people decline the warning
+		ErrorLog:    log.New(io.Discard, "", 0), // failed handshakes are expected: people decline the warning
+		ConnContext: withVisitor}
 	srv.SetKeepAlivesEnabled(false)
 	return srv
 }
@@ -209,17 +246,118 @@ func (s *Service) redirect(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	loc := *c.page
-	if cat := c.category(r.Host); cat != "" {
-		q := loc.Query()
+	cat := c.category(r.Host)
+	q := loc.Query()
+	if cat != "" {
 		q.Set("c", cat)
-		loc.RawQuery = q.Encode()
 	}
+	if c.key != "" {
+		if sub, ok := s.who(r.Context(), visitor(r.Context())); ok {
+			q.Set("u", proto.BlockWho(c.key, c.server, sub, time.Now().Unix()+proto.BlockWhoTTL, cat))
+		}
+	}
+	loc.RawQuery = q.Encode()
 	h := w.Header()
 	h.Set("Location", loc.String())
 	h.Set("Cache-Control", "no-store")
 	h.Set("Referrer-Policy", "no-referrer")
 	h.Set("Connection", "close")
 	w.WriteHeader(http.StatusFound)
+}
+
+// who is the one user online from ip, asked of Who for this visit alone.
+func (s *Service) who(ctx context.Context, ip netip.Addr) (int64, bool) {
+	if s.Who == nil || s.whoSlots == nil || !ip.IsValid() || ip.IsLoopback() || ip.IsUnspecified() {
+		return 0, false
+	}
+	ctx, cancel := context.WithTimeout(ctx, WhoWait)
+	defer cancel()
+	select {
+	case s.whoSlots <- struct{}{}:
+		defer func() { <-s.whoSlots }()
+	case <-ctx.Done():
+		return 0, false
+	}
+	sub, ok := s.Who(ctx, ip.String())
+	if ctx.Err() != nil {
+		return 0, false
+	}
+	return sub, ok
+}
+
+// ppListener reads, on each connection, the PROXY protocol v1 line Xray writes first (the freedom
+// outbound's proxyProtocol: 1): the visitor's own address. A connection without one is served the
+// same way, naming nobody.
+type ppListener struct{ net.Listener }
+
+func (l ppListener) Accept() (net.Conn, error) {
+	c, err := l.Listener.Accept()
+	if err != nil {
+		return nil, err
+	}
+	return &ppConn{Conn: c}, nil
+}
+
+// ppConn reads the line when it is first read from - on the connection's own goroutine, within its
+// deadlines - so a slow one holds up nobody else.
+type ppConn struct {
+	net.Conn
+	once sync.Once
+	r    *bufio.Reader
+	src  netip.Addr
+}
+
+func (c *ppConn) Read(b []byte) (int, error) {
+	c.once.Do(c.header)
+	return c.r.Read(b)
+}
+
+func (c *ppConn) source() netip.Addr {
+	c.once.Do(c.header)
+	return c.src
+}
+
+// maxPP is the longest PROXY v1 line, CRLF included (the protocol's own limit).
+const maxPP = 107
+
+func (c *ppConn) header() {
+	c.r = bufio.NewReaderSize(c.Conn, 512)
+	if head, err := c.r.Peek(6); err != nil || string(head) != "PROXY " {
+		return // TLS starts with 0x16, a request with its method
+	}
+	line, err := c.r.ReadSlice('\n') // a header always ends its line; anything else is not one
+	if err != nil || len(line) > maxPP || !bytes.HasSuffix(line, []byte("\r\n")) {
+		return // what was read is gone: the request fails, as it would have
+	}
+	end := len(line) - 2
+	f := strings.Fields(string(line[:end]))
+	// PROXY TCP4|TCP6 source destination source-port destination-port
+	if len(f) == 6 && (f[1] == "TCP4" || f[1] == "TCP6") {
+		if a, err := netip.ParseAddr(f[2]); err == nil {
+			c.src = a.Unmap()
+		}
+	}
+}
+
+type visitorKey struct{}
+
+// withVisitor gives each request its connection, so the handler can ask for the visitor's address.
+func withVisitor(ctx context.Context, c net.Conn) context.Context {
+	if tc, ok := c.(*tls.Conn); ok {
+		c = tc.NetConn()
+	}
+	if pc, ok := c.(*ppConn); ok {
+		return context.WithValue(ctx, visitorKey{}, pc)
+	}
+	return ctx
+}
+
+// visitor is the address the request's PROXY line named (invalid: none).
+func visitor(ctx context.Context) netip.Addr {
+	if pc, ok := ctx.Value(visitorKey{}).(*ppConn); ok {
+		return pc.source()
+	}
+	return netip.Addr{}
 }
 
 // category is the category of the site a request asked for ("" = none known).

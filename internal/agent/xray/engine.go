@@ -1534,6 +1534,8 @@ func (e *Engine) blockPage(obs []any) {
 		m["protocol"] = "freedom"
 		m["settings"] = map[string]any{
 			"redirect": fmt.Sprintf("127.0.0.1:%d", port),
+			// the visitor's own address first, so the page can name a lone user (blockpage.Service.Who)
+			"proxyProtocol": 1,
 			// no delay: 26.10 calls it blockDelay, 26.11 delay; a block here never happens in use
 			"finalRules": []any{
 				map[string]any{"action": "allow", "network": "tcp", "ip": []any{"127.0.0.1/32"}, "port": strconv.Itoa(port)},
@@ -1542,6 +1544,49 @@ func (e *Engine) blockPage(obs []any) {
 		}
 		m["streamSettings"] = map[string]any{"sockopt": map[string]any{"mark": nft.BlockPageMark}}
 	}
+}
+
+// whoMax: past this many users online the block page names nobody rather than ask about each.
+const whoMax = 2000
+
+// WhoFrom is the one user Xray lists online from ip now (the block page: blockpage.Service.Who).
+// The visitor's own connection is on the list, so one user means it is theirs; nobody, more than one,
+// or one this engine cannot name, and it says nothing.
+func (e *Engine) WhoFrom(ctx context.Context, ip string) (sub int64, ok bool) {
+	if !lockWithin(&e.mu, time.Second) {
+		return 0, false
+	}
+	api := e.api
+	e.mu.Unlock()
+	if api == nil {
+		return 0, false
+	}
+	names, err := api.OnlineUsers(ctx)
+	if err != nil || len(names) > whoMax {
+		return 0, false
+	}
+	var there []string
+	for _, name := range names {
+		ips, err := api.OnlineIPs(ctx, name)
+		if err != nil {
+			return 0, false
+		}
+		if _, on := ips[ip]; on {
+			there = append(there, name)
+		}
+	}
+	if len(there) == 0 || !lockWithin(&e.mu, time.Second) {
+		return 0, false
+	}
+	defer e.mu.Unlock()
+	for i, name := range there {
+		s, _, named := e.identity(name)
+		if !named || (i > 0 && s != sub) {
+			return 0, false
+		}
+		sub = s
+	}
+	return sub, true
 }
 
 // collectWait is how long a report waits for the engine.

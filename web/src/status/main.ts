@@ -15,9 +15,11 @@ import './postmodern.css'
 import './time.css'
 import './minecraft.css'
 import './stranding.css'
+import './farewell.css'
 import '../cjk.css'
+import { faceNow, toggleFace } from '../face.ts'
 import { currentLang, intlLocale, loadLang, normalizeLang, onLangChange, setLang, t, tCount } from '../i18n.ts'
-import { LogoInfo, animClass, brand, logoSrc, markPieces, openInto, setBrand, transition } from '../mark'
+import { LogoInfo, animClass, brand, logoSrc, markPieces, markShown, openInto, setBrand, transition } from '../mark'
 import { $, $$, append, clear, h, icon, numUnit, s, safeHref, setText } from './dom'
 import {
   ago,
@@ -60,6 +62,8 @@ import { Check, startCheck } from '../turnstile'
 import { startMcWorld } from '../mcworld'
 import { renderMcList } from './mclist'
 import { refreshStrandingLang, startStranding, strandingUpdate } from './stranding'
+import { farewellUpdate, refreshFarewellLang, startFarewell } from './farewell'
+import { bootMark, leaveBoot } from '../bootscreen'
 import { startTimeDial } from '../timedial'
 import { ServerHistory, serverHistory } from './details'
 import { NetworkSection, networkSection } from './network'
@@ -760,11 +764,13 @@ function updateTable() {
   scheduleFold()
 }
 
-// the Stranding look builds its own page from the same data (stranding.ts); what visitors may not see
-// of the overview it is not given
+// the Stranding and Farewell Letter looks build their own pages from the same data (stranding.ts,
+// farewell.ts); what visitors may not see of the overview they are not given
 function drawStranding() {
   if (!S.pub) return
-  strandingUpdate(overviewOn() ? S.pub : null, (sv) => (!sv.online ? 'crit' : serverIssues(sv).length ? 'warn' : 'good'), { events: eventsOn() })
+  const level = (sv: StatusServer) => (!sv.online ? 'crit' : serverIssues(sv).length ? 'warn' : 'good')
+  strandingUpdate(overviewOn() ? S.pub : null, level, { events: eventsOn() })
+  farewellUpdate(overviewOn() ? S.pub : null, level, { events: eventsOn() })
 }
 
 function updateTableRates() {
@@ -2992,8 +2998,24 @@ function initLangs() {
 startTimeDial()
 startMcWorld()
 startStranding()
+startFarewell()
+// Farewell Letter's day/night switch (face.ts; shown only in that look)
+{
+  const b = $('#faceBtn')
+  const show = () => b.setAttribute('aria-checked', String(faceNow() === 'night'))
+  b.addEventListener('click', () => toggleFace(b))
+  window.addEventListener('meridian:face', () => {
+    show()
+    // the charts take the new face's colours
+    readColors()
+    if (globe) globe.setColors()
+    if (S.flow === '30d') drawFlowBars(false)
+  })
+  show()
+}
+bootMark()
 
-const TONES = ['romance', 'umbrella', 'ice', 'celadon', 'ink', 'paper', 'mist', 'postmodern', 'time', 'minecraft', 'stranding']
+const TONES = ['romance', 'umbrella', 'ice', 'celadon', 'ink', 'paper', 'mist', 'postmodern', 'time', 'minecraft', 'stranding', 'farewell']
 function initTones() {
   const root = document.documentElement
   const btn = $('#palBtn')
@@ -3328,7 +3350,7 @@ function initReveal() {
 function markEl(mode: 'once' | 'loop' | 'still'): Element {
   const cls = animClass(mode)
   if (brand.custom) return h('img', { class: ('logo-img logo ' + cls).trim(), src: logoSrc(), alt: '', 'aria-hidden': 'true', draggable: 'false' })
-  const el = s('svg', { class: ('umb-mark logo ' + cls).trim(), viewBox: '0 0 24 24', 'aria-hidden': 'true', focusable: 'false' })
+  const el = s('svg', { class: ('umb-mark logo ' + cls).trim(), 'data-mark': markShown(), viewBox: '0 0 24 24', 'aria-hidden': 'true', focusable: 'false' })
   markPieces().forEach((w) => el.append(s('path', { class: 'w' + (w.white ? ' white' : ''), d: w.d, fill: w.fill, style: `--i:${w.i};--dx:${w.dx};--dy:${w.dy}` })))
   return el
 }
@@ -3404,8 +3426,7 @@ async function loadMeta() {
 function ready() {
   const root = document.documentElement
   root.classList.add('ready')
-  const boot = document.getElementById('boot')
-  if (boot) window.setTimeout(() => boot.remove(), 700)
+  leaveBoot(700)
 }
 
 // startTelegram: opened from the bot, a linked account goes straight to its page; another signs in
@@ -3462,11 +3483,13 @@ function refreshAllLang() {
     openDrawer(sid)
   }
   refreshStrandingLang()
+  refreshFarewellLang()
 }
 
 async function init() {
   await loadLang()
   applyStaticI18n()
+  refreshFarewellLang() // it was laid out before the language had loaded
   if (!(await startTelegram())) return
   readColors()
   initLangs()

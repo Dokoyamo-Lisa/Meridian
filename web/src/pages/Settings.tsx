@@ -109,6 +109,7 @@ function logoMarks(): { id: string; name: string; hint: string }[] {
     { id: 'confetti', name: t('Confetti'), hint: t('A cobalt crescent moon cradling a canary sun, in the colours of the Postmodernism look') },
     { id: 'pixel', name: t('Pixel rose'), hint: t('The rose in square pixels, with the crescent moon at its heart. The Minecraft look shows it in place of the rose') },
     { id: 'bridge', name: t('DrawBridge'), hint: t('An arch over the water, two towers and the leaves lowered on their cables, lit where they meet - in steel and blue') },
+    { id: 'letter', name: t('Farewell letter'), hint: t('An envelope in Prussian blue sealed with crimson wax, a heart in the seal. The Farewell Letter look shows it in place of the rose') },
   ]
 }
 
@@ -187,7 +188,9 @@ function Brand(props: {
               ? t('The rose’s four sides fly in, then its bloom and the moon.')
               : markName === 'bridge'
                 ? t('The arch drops in, the towers slide in, the leaves swing up, then the cables and the water.')
-                : t('The umbrella’s panels slide in one by one.')
+                : markName === 'letter'
+                  ? t('The envelope folds, the flap closes, the seal is stamped and its heart beats; then the letter is sent.')
+                  : t('The umbrella’s panels slide in one by one.')
       : props.anim === 'none'
         ? t('The logo stays still, and signing in goes straight to the page.')
         : t('While pages load, and when someone signs in.')

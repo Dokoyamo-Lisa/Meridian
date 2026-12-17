@@ -6,6 +6,7 @@ import './postmodern.css'
 import './time.css'
 import './minecraft.css'
 import './stranding.css'
+import './farewell.css'
 import './explorer.css'
 import './mark.css'
 import './cjk.css'
@@ -16,6 +17,7 @@ import { LazyPage, lazyPage, whenIdle } from './lazy'
 import { startMcWorld } from './mcworld'
 import { startStrandingWorld } from './strandingworld'
 import { startTimeDial } from './timedial'
+import { bootMark, leaveBoot } from './bootscreen'
 import { PluginEvents, PluginPage, isPluginPath, loadPluginScripts } from './plugins'
 import { match, navigate, onLinkClick, useLocation } from './router'
 import { loadSession, signedOut, useLang, useSession } from './session'
@@ -32,6 +34,7 @@ setUnauthorizedHandler(() => {
 startTimeDial()
 startMcWorld()
 startStrandingWorld()
+bootMark()
 
 // Every page is its own download (lazy.tsx): the first visit fetches the frame and the page it opens.
 const Overview = lazyPage(() => import('./pages/Overview'), 'Overview')
@@ -158,7 +161,7 @@ function App() {
   useLang()
   // the first-paint loader in index.html keeps turning until we know who is signed in
   useEffect(() => {
-    if (s.ready) document.getElementById('boot')?.remove()
+    if (s.ready) leaveBoot(0)
   }, [s.ready])
   if (!s.ready) return document.getElementById('boot') ? null : <Loading />
   return (

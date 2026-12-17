@@ -7,6 +7,9 @@
 package proto
 
 import (
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"slices"
@@ -1451,6 +1454,29 @@ type BlockPage struct {
 	// Categories are the blocked sites the page knows a reason for: category -> domains (each with
 	// its subdomains).
 	Categories map[string][]string `json:"categories,omitempty"`
+	// Server and Key let the agent say whose device a visit came from (panels from 1.7.2, only for
+	// the panel's own page): when Xray lists exactly one user online from the visitor's address, the
+	// redirect carries "u=" BlockWho - the server, the user, an end and a signature made with Key -
+	// and the page shows that user their own name, usage and end date. Anything else: no "u=".
+	Server int64  `json:"server,omitempty"`
+	Key    string `json:"key,omitempty"`
+}
+
+// BlockWhoTTL is how long a block-page link that names a user is good for.
+const BlockWhoTTL = 10 * 60 // seconds
+
+// BlockWho is the "u=" of a block-page link that names a user: "server.user.end.signature", the
+// signature HMAC-SHA256 with BlockPage.Key over the rest and the site's category, in base64url,
+// 22 characters (128 bits).
+func BlockWho(key string, server, sub, end int64, category string) string {
+	return fmt.Sprintf("%d.%d.%d.%s", server, sub, end, BlockWhoMAC(key, server, sub, end, category))
+}
+
+// BlockWhoMAC is the signature in BlockWho.
+func BlockWhoMAC(key string, server, sub, end int64, category string) string {
+	m := hmac.New(sha256.New, []byte(key))
+	fmt.Fprintf(m, "rosélune-block-page|%d|%d|%d|%s", server, sub, end, category)
+	return base64.RawURLEncoding.EncodeToString(m.Sum(nil))[:22]
 }
 
 const (

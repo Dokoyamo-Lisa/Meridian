@@ -1,13 +1,16 @@
 package panel
 
 import (
+	"crypto/hmac"
 	"fmt"
 	"html/template"
 	"net"
 	"net/http"
 	"net/url"
 	"regexp"
+	"strconv"
 	"strings"
+	"time"
 
 	"meridian/internal/proto"
 )
@@ -34,12 +37,32 @@ const blockOther = "other"
 
 const blockOtherReason = "This site is blocked on this service."
 
+// blockCategories are the kinds of sites the page knows: the agents tell them apart by domain (each
+// with its subdomains; at most 500 in all, blockpage.maxDomains), and the blocked-site lists take a
+// kind in one click. Names and reasons in Chinese are in blockedWords and the UI's catalogs.
 func blockCategories() []blockCategory {
-	return []blockCategory{{ID: "speedtest", Name: "Speed tests",
-		Domains: []string{"speedtest.net", "ookla.com", "speedtestcustom.com", "fast.com", "speed.cloudflare.com", "nperf.com",
-			"testmy.net", "speedof.me", "openspeedtest.com", "librespeed.org", "measurementlab.net", "speedsmart.net",
-			"speedtest.cn", "speedtest.googlefiber.net", "bandwidthplace.com"},
-		Reason: "Speed tests are not allowed on this service: a test uses up, in a few seconds, bandwidth everyone shares - which goes against fair use."}}
+	return []blockCategory{
+		{ID: "speedtest", Name: "Speed tests",
+			Domains: []string{"speedtest.net", "ookla.com", "speedtestcustom.com", "fast.com", "speed.cloudflare.com", "nperf.com",
+				"testmy.net", "speedof.me", "openspeedtest.com", "librespeed.org", "measurementlab.net", "speedsmart.net",
+				"speedtest.cn", "speedtest.googlefiber.net", "bandwidthplace.com"},
+			Reason: "Speed tests are not allowed on this service: a test uses up, in a few seconds, bandwidth everyone shares - which goes against fair use."},
+		{ID: "torrent", Name: "Torrent sites",
+			Domains: []string{"thepiratebay.org", "1337x.to", "nyaa.si", "yts.mx", "eztvx.to", "torrentgalaxy.to", "rutracker.org",
+				"limetorrents.lol", "torlock.com", "magnetdl.com", "bitsearch.to", "btdig.com", "torrentdownloads.pro",
+				"opentrackr.org", "openbittorrent.com", "demonoid.is", "fitgirl-repacks.site"},
+			Reason: "Torrent sites are blocked on this service: file sharing takes a large share of the bandwidth everyone shares, and copyright complaints can get the server shut down."},
+		{ID: "gambling", Name: "Gambling",
+			Domains: []string{"bet365.com", "williamhill.com", "paddypower.com", "betfair.com", "skybet.com", "ladbrokes.com",
+				"betway.com", "unibet.com", "888.com", "888casino.com", "pokerstars.com", "ggpoker.com", "stake.com", "1xbet.com",
+				"draftkings.com", "fanduel.com", "bwin.com", "betmgm.com", "bovada.lv", "roobet.com", "pinnacle.com", "mostbet.com"},
+			Reason: "Gambling sites are not allowed on this service."},
+		{ID: "adult", Name: "Adult sites",
+			Domains: []string{"pornhub.com", "xvideos.com", "xnxx.com", "xhamster.com", "redtube.com", "youporn.com", "tube8.com",
+				"spankbang.com", "chaturbate.com", "stripchat.com", "bongacams.com", "livejasmin.com", "onlyfans.com",
+				"brazzers.com", "eporner.com", "beeg.com", "porn.com"},
+			Reason: "Adult sites are not allowed on this service."},
+	}
 }
 
 // BlockPageSettings: the block page, as the supervisor set it (Settings.BlockPage).
@@ -75,7 +98,11 @@ func (p *Panel) blockPageFor(srv *Server) *proto.BlockPage {
 	for _, c := range blockCategories() {
 		cats[c.ID] = c.Domains
 	}
-	return &proto.BlockPage{URL: u, Categories: cats}
+	bp := &proto.BlockPage{URL: u, Categories: cats}
+	if set.BlockPage.URL == "" && srv.Secret != "" { // the panel's own page: links may name the visitor
+		bp.Server, bp.Key = srv.ID, blockKey(srv)
+	}
+	return bp
 }
 
 // withBlockPage turns a blocked-sites rule into three: its web pages (TCP 80 and 443) to the
@@ -237,21 +264,77 @@ func (p *Panel) apiPutBlockPage(w http.ResponseWriter, r *http.Request, a *Accou
 	return nil
 }
 
-// The built-in page: plain HTML, no script, in the visitor's language (English, Simplified or
-// Traditional Chinese). It says why and warns not to go past such a certificate warning elsewhere.
+// The built-in page: plain HTML, no script, in the site's look and the visitor's language (English,
+// Simplified or Traditional Chinese), a sibling of the users' page (pageFrame). It says why, what to
+// do, and warns not to go past such a certificate warning elsewhere. A visit whose link the agent
+// signed (proto.BlockWho: the one user online from the visitor's address) also shows that user their
+// own name, usage and end date - nothing else, and nothing about anyone else.
 
 var blockedWords = map[string]map[string]string{
-	"en": {"title": "This site is blocked", "category": "Category: ", "speedtest": "Speed tests",
-		"note": "Your browser warned that the connection was not private: that warning came from this service's block page, not from the site. Never go past such a warning anywhere else."},
-	"zh-Hans": {"title": "此网站已被拦截", "category": "分类：", "speedtest": "测速",
-		"note":             "刚才浏览器提示连接不是私密连接：那个警告来自本服务的拦截页，不是该网站。在其他任何地方都不要忽略这样的警告。",
+	"en": {
+		"title":     "This site is blocked",
+		"blocked":   "Blocked",
+		"speedtest": "Speed tests",
+		"you":       "Your account",
+		"used":      "used",
+		"usedOf":    "used of %s",
+		"until":     "valid until",
+		"why":       "Shown because your device is the only one connected from its address. This link works for 10 minutes.",
+		"do":        "What you can do",
+		"do1":       "Everything else works as usual: close this tab and carry on.",
+		"do2":       "If you need this site, ask the person who runs this service.",
+		"note":      "If your browser warned that the connection was not private: that warning came from this service's block page, not from the site. Never go past such a warning anywhere else.",
+		"lang":      "Language",
+	},
+	"zh-Hans": {
+		"title":            "此网站已被拦截",
+		"blocked":          "已拦截",
+		"speedtest":        "测速",
+		"you":              "你的账号",
+		"used":             "已用",
+		"usedOf":           "已用 / %s",
+		"until":            "有效期至",
+		"why":              "因为你的设备是这个网络地址上唯一在线的设备，所以显示了你的账号。此链接 10 分钟内有效。",
+		"do":               "你可以",
+		"do1":              "其他网站照常可用，关掉这个页面即可。",
+		"do2":              "如果确实需要这个网站，请联系本服务的管理员。",
+		"note":             "如果浏览器刚才提示连接不是私密连接：那个警告来自本服务的拦截页，不是该网站。在其他任何地方都不要忽略这样的警告。",
+		"lang":             "语言",
 		"reason:speedtest": "本服务不允许测速：一次测速会在几秒内占满大家共享的带宽，违反公平使用原则。",
-		"reason:other":     "此网站在本服务中已被拦截。"},
-	"zh-Hant": {"title": "此網站已被攔截", "category": "分類：", "speedtest": "測速",
-		"note":             "剛才瀏覽器提示連線不是私人連線：那個警告來自本服務的攔截頁，不是該網站。在其他任何地方都不要忽略這樣的警告。",
+		"reason:other":     "此网站在本服务中已被拦截。",
+		"torrent":          "种子网站",
+		"gambling":         "博彩",
+		"adult":            "成人网站",
+		"reason:torrent":   "本服务拦截种子网站：文件共享会占用大家共享的大量带宽，版权投诉还可能导致服务器被关停。",
+		"reason:gambling":  "本服务不允许访问博彩网站。",
+		"reason:adult":     "本服务不允许访问成人网站。",
+	},
+	"zh-Hant": {
+		"title":            "此網站已被攔截",
+		"blocked":          "已攔截",
+		"speedtest":        "測速",
+		"you":              "你的帳號",
+		"used":             "已用",
+		"usedOf":           "已用 / %s",
+		"until":            "有效期至",
+		"why":              "因為你的裝置是這個網路位址上唯一在線的裝置，所以顯示了你的帳號。此連結 10 分鐘內有效。",
+		"do":               "你可以",
+		"do1":              "其他網站照常可用，關掉這個頁面即可。",
+		"do2":              "如果確實需要這個網站，請聯絡本服務的管理員。",
+		"note":             "如果瀏覽器剛才提示連線不是私人連線：那個警告來自本服務的攔截頁，不是該網站。在其他任何地方都不要忽略這樣的警告。",
+		"lang":             "語言",
 		"reason:speedtest": "本服務不允許測速：一次測速會在幾秒內佔滿大家共用的頻寬，違反公平使用原則。",
-		"reason:other":     "此網站在本服務中已被攔截。"},
+		"reason:other":     "此網站在本服務中已被攔截。",
+		"torrent":          "種子網站",
+		"gambling":         "博彩",
+		"adult":            "成人網站",
+		"reason:torrent":   "本服務攔截種子網站：檔案共享會佔用大家共用的大量頻寬，版權投訴還可能導致伺服器被關停。",
+		"reason:gambling":  "本服務不允許存取博彩網站。",
+		"reason:adult":     "本服務不允許存取成人網站。",
+	},
 }
+
+var blockedLangs = []struct{ ID, Name string }{{"en", "English"}, {"zh-Hans", "简体中文"}, {"zh-Hant", "繁體中文"}}
 
 func blockedLang(r *http.Request) string {
 	l := strings.ToLower(r.URL.Query().Get("lang") + "," + r.Header.Get("Accept-Language"))
@@ -269,30 +352,100 @@ func blockedLang(r *http.Request) string {
 	return "en"
 }
 
-var blockedTmpl = template.Must(template.New("blocked").Parse(`<!DOCTYPE html>
-<html lang="{{.Lang}}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="robots" content="noindex"><title>{{.Title}} · {{.Site}}</title>
+// blockKey is what a server's agent signs block-page links with (proto.BlockWho).
+func blockKey(srv *Server) string { return derive(srv.Secret, "block-page") }
+
+// blockVisitor is the user a block-page link names: signed for that category by the server's agent,
+// not ended, the server and the user the same supervisor's (nil: none, or a link that does not check
+// out - the page then names nobody).
+func (p *Panel) blockVisitor(r *http.Request, who, category string) *Sub {
+	f := strings.Split(who, ".")
+	if who == "" || len(who) > 100 || len(f) != 4 {
+		return nil
+	}
+	var n [3]int64
+	for i := range n {
+		v, err := strconv.ParseInt(f[i], 10, 64)
+		if err != nil || v <= 0 {
+			return nil
+		}
+		n[i] = v
+	}
+	if t := now(); n[2] < t || n[2] > t+2*proto.BlockWhoTTL { // a little room for the agent's clock
+		return nil
+	}
+	srv, err := p.serverByID(r.Context(), n[0])
+	if err != nil || srv.DeletedAt != 0 || srv.Guest || srv.Secret == "" {
+		return nil
+	}
+	if !hmac.Equal([]byte(f[3]), []byte(proto.BlockWhoMAC(blockKey(srv), n[0], n[1], n[2], category))) {
+		return nil
+	}
+	s, err := p.subByID(r.Context(), n[1])
+	if err != nil || s.AccountID != srv.AccountID {
+		return nil
+	}
+	return s
+}
+
+// blockedYou is what the page shows a user it knows: their own figures, as on their page.
+type blockedYou struct {
+	Name, Used, UsedLabel, Until, Pct string
+	Unlimited                         bool
+}
+
+var blockedTmpl = template.Must(template.New("blocked").Parse(`<!doctype html>
+<html lang="{{.Lang}}" class="look-{{.Tone}}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex"><meta name="theme-color" content="{{.ThemeColor}}"><link rel="icon" href="/brand/icon">
+<title>{{.W.title}} · {{.Site}}</title>
 <style>
-:root{color-scheme:light dark}
-body{margin:0;min-height:100vh;display:grid;place-items:center;font:16px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;background:#faf6f6;color:#2b2326}
-@media (prefers-color-scheme:dark){body{background:#17131a;color:#ece4ea}.note{border-color:#3a3038}.cat{color:#b9a7b2}}
-main{max-width:540px;padding:40px 24px}
-h1{font-weight:500;font-size:26px;margin:0 0 6px}
-.site{font-size:13px;letter-spacing:.2em;text-transform:uppercase;opacity:.6;margin-bottom:28px}
-.cat{font-size:13px;color:#7b6a72;margin:0 0 6px}
-.reason{font-size:18px;margin:0 0 28px}
-.note{font-size:13px;opacity:.75;border-top:1px solid #e6dadf;padding-top:16px;margin:0}
+{{.Look}}
+{{.Frame}}
+main{max-width:600px;margin:0 auto;padding:clamp(32px,8vh,88px) 22px 56px}
+.top-bar{margin-bottom:clamp(36px,9vh,80px)}
+.tag{display:inline-flex;align-items:center;gap:7px;padding:3px 10px 3px 9px;border-radius:999px;font-size:11.5px;letter-spacing:.04em;color:var(--warn);background:color-mix(in srgb,var(--warn) 11%,transparent);border:1px solid color-mix(in srgb,var(--warn) 26%,transparent)}
+.tag::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor;flex:none}
+h1{margin-top:14px}
+.reason{margin:12px 0 0;max-width:34em;font-size:16px;line-height:1.65;color:var(--ink2)}
+.who{margin:-4px 0 14px;font-size:15px;color:var(--ink)}
+.why{margin:12px 0 0;font-size:12px;color:var(--ink3)}
+.do{margin:0;padding:0;list-style:none;display:grid;gap:8px;color:var(--ink2)}
+.do li{position:relative;padding-left:20px}
+.do li::before{content:"";position:absolute;left:3px;top:.8em;width:8px;height:1px;background:var(--ink3)}
+main>*{animation:blk-rise .55s cubic-bezier(.16,1,.3,1) both}
+main>:nth-child(2){animation-delay:50ms}main>:nth-child(3){animation-delay:90ms}main>:nth-child(4){animation-delay:130ms}main>:nth-child(n+5){animation-delay:170ms}
+@keyframes blk-rise{from{opacity:0;transform:translateY(6px)}}
+@media (prefers-reduced-motion:reduce){main>*{animation:none}}
+.look-umbrella .tag{border-radius:3px;letter-spacing:.14em;text-transform:uppercase;font-size:10.5px}
+.look-postmodern .tag{border:2px solid #17151a;border-radius:0;background:#ffd23f;color:#17151a;font-weight:700;box-shadow:2px 2px 0 #17151a}
+.look-postmodern .do li::before{height:2px;background:#17151a}
+.look-time .tag{border-radius:0;background:none;border-color:var(--line2);color:var(--ink2);letter-spacing:.16em;text-transform:uppercase;font-size:10.5px}
+.look-minecraft .tag{border:0;border-radius:0;background:rgba(0,0,0,.55);box-shadow:0 0 0 2px #000;color:#ffd23f;text-shadow:2px 2px 0 rgba(0,0,0,.75)}
+.look-minecraft .do li::before{width:6px;height:6px;top:.55em;background:#7fe08a}
+.look-stranding .tag{border-radius:2px;letter-spacing:.14em;text-transform:uppercase;font-size:10.5px}
+html:is(:lang(zh-Hans),:lang(zh-Hant)) :is(.reason,.do,.why){line-height:1.8}
+@media (max-width:520px){.reason{font-size:15px}.look-time h1{font-size:40px}}
 </style></head><body><main>
-<div class="site">{{.Site}}</div>
-<h1>{{.Title}}</h1>
-{{if .Category}}<p class="cat">{{.CategoryLabel}}{{.Category}}</p>{{end}}
+<div class="top-bar"><div class="brand">{{if .Logo}}<img class="mark" src="{{.Logo}}" alt="">{{else}}{{.Mark}}{{end}}{{.Site}}</div><nav class="lang-pick" aria-label="{{.W.lang}}">{{range .Langs}}<a href="{{.Href}}" hreflang="{{.ID}}"{{if .On}} aria-current="page"{{end}}>{{.Name}}</a>{{end}}</nav></div>
+<span class="tag">{{.Tag}}</span>
+<h1>{{.W.title}}</h1>
 <p class="reason">{{.Reason}}</p>
-<p class="note">{{.Note}}</p>
+{{with .You}}<section><h2>{{$.W.you}}</h2>
+<p class="who">{{.Name}}</p>
+<div class="figs"><div class="fig"><b>{{.Used}}</b><span>{{.UsedLabel}}</span></div>{{if .Until}}<div class="fig"><b>{{.Until}}</b><span>{{$.W.until}}</span></div>{{end}}</div>
+{{if not .Unlimited}}<div class="bar"><i style="width:{{.Pct}}%"></i></div>{{end}}
+<p class="why">{{$.W.why}}</p>
+</section>{{end}}
+<section><h2>{{.W.do}}</h2>
+<ul class="do"><li>{{.W.do1}}</li><li>{{.W.do2}}</li></ul>
+</section>
+<p class="note">{{.W.note}}</p>
 </main></body></html>`))
 
 // handleBlocked is the built-in block page (GET /blocked?c=speedtest): public, as anyone sent from a
-// blocked site arrives without signing in. It shows the panel's name and the reason - nothing about
-// who is asking or which address they wanted.
+// blocked site arrives without signing in. It shows the panel's name, look and logo and the reason;
+// who is asking only through a link their server's agent signed (blockVisitor), and never which
+// address they wanted.
 func (p *Panel) handleBlocked(w http.ResponseWriter, r *http.Request) {
 	set := p.settings()
 	lang := blockedLang(r)
@@ -318,18 +471,59 @@ func (p *Panel) handleBlocked(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	data := map[string]string{"Lang": lang, "Title": words["title"], "Site": set.SiteTitle, "Reason": reason, "Note": words["note"],
-		"CategoryLabel": words["category"]}
+	tag := words["blocked"]
 	if known != nil {
-		if data["Category"] = words[known.ID]; data["Category"] == "" {
-			data["Category"] = known.Name
+		if tag = words[known.ID]; tag == "" {
+			tag = known.Name
 		}
+	}
+	// the language links keep only what checked out: a known category, a link that names someone
+	keep := url.Values{}
+	if known != nil {
+		keep.Set("c", known.ID)
+	}
+	var you *blockedYou
+	if u := r.URL.Query().Get("u"); u != "" {
+		if s := p.blockVisitor(r, u, cat); s != nil {
+			keep.Set("u", u)
+			you = &blockedYou{Name: s.Name, Used: fmtBytes(s.Used()), UsedLabel: words["used"], Unlimited: s.Quota == 0}
+			if s.Quota > 0 {
+				you.UsedLabel = fmt.Sprintf(words["usedOf"], fmtSize(s.Quota))
+				you.Pct = fmt.Sprintf("%.1f", min(100, float64(s.Used())*100/float64(s.Quota)))
+			}
+			if s.ExpiresAt > 0 {
+				t := time.Unix(s.ExpiresAt, 0).In(p.loc())
+				if you.Until = t.Format("2 January 2006"); lang != "en" {
+					you.Until = fmt.Sprintf("%d 年 %d 月 %d 日", t.Year(), int(t.Month()), t.Day())
+				}
+			}
+		}
+	}
+	type langLink struct {
+		ID, Name, Href string
+		On             bool
+	}
+	var langs []langLink
+	for _, l := range blockedLangs {
+		q := url.Values{}
+		for k, v := range keep {
+			q[k] = v
+		}
+		q.Set("lang", l.ID)
+		langs = append(langs, langLink{l.ID, l.Name, "?" + q.Encode(), l.ID == lang})
+	}
+	data := map[string]any{
+		"Lang": lang, "W": words, "Site": set.SiteTitle, "Tag": tag, "Reason": reason, "You": you, "Langs": langs,
+		"Logo": template.URL(p.logoDataURI()), // a data: URI of a checked image, or empty
+		"Mark": template.HTML(markStill(markIn(set.LogoMark, set.DefaultTone))), "Look": lookCSS(set.DefaultTone), "Frame": pageFrame,
+		"Tone": set.DefaultTone, "ThemeColor": lookColor(set.DefaultTone),
 	}
 	h := w.Header()
 	h.Set("Content-Type", "text/html; charset=utf-8")
 	h.Set("Cache-Control", "no-store")
 	h.Set("Referrer-Policy", "no-referrer")
 	h.Set("X-Content-Type-Options", "nosniff")
-	h.Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
+	h.Set("X-Robots-Tag", "noindex")
+	h.Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
 	_ = blockedTmpl.Execute(w, data)
 }

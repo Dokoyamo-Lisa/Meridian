@@ -1,0 +1,123 @@
+/* ------------------------------------------------------------------ Farewell Letter (the panel)
+   诀别书. Everything is blue, except love. Two faces, as the device is set:
+     day    a cyanotype on paper: Prussian blue printed on a warm sheet, serif type, hairlines ruled in
+            blue; figures like a typeset page
+     night  the city at night: a street of lit windows behind a dark-blue veil, the same serif in pale
+            lamplight blue
+   Crimson is kept for what matters: the sign-in, a server that is away, love. Corners are a sheet's
+   (nearly square); nothing glows by day. Text keeps 4.5:1 on its ground, the faintest 3:1. */
+@import './farewell-base.css';
+
+/* the ground: the sheet by day; by night the street, under a veil that leaves its windows lit */
+:root[data-theme="farewell"] body { background: var(--fw-paper); background-attachment: fixed; }
+:root[data-theme="farewell"] body::before { z-index: -1; background: radial-gradient(70vw 30vw at 50% -8%, rgba(23, 58, 120, .07), transparent 70%); }
+:root[data-theme="farewell"][data-face="night"] body { background: #060a14; }
+:root[data-theme="farewell"][data-face="night"] body::before {
+  background: linear-gradient(rgba(6, 10, 20, .62), rgba(6, 10, 20, .9) 45%, #060a14 80%), url(/farewell/city.webp) 50% 0 / cover no-repeat;
+}
+
+/* the top bar: the sheet itself by day, the night's dark blue by night; a ruled line under it */
+:root[data-theme="farewell"] .top { background: none; }
+:root[data-theme="farewell"] .top::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: linear-gradient(rgba(244, 241, 234, .94) 62%, rgba(244, 241, 234, 0));
+}
+:root[data-theme="farewell"][data-face="night"] .top::before { background: linear-gradient(rgba(6, 10, 20, .92) 60%, rgba(6, 10, 20, 0)); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
+:root[data-theme="farewell"] .brand { font: italic 500 22px/1 var(--font-d); letter-spacing: 0; text-transform: none; }
+:root[data-theme="farewell"] .brand svg { width: 24px; height: 24px; }
+:root[data-theme="farewell"] .nav a { font-size: 14px; letter-spacing: .06em; }
+:root[data-theme="farewell"] .nav a::after { height: 2px; background: var(--accent); }
+
+/* titles set like a letter's: serif, a little tracking, a short rule in crimson under the page's own */
+:root[data-theme="farewell"] :is(.page-head h1, .page-h h1) { font: 500 28px/1.15 var(--font-d); letter-spacing: .06em; }
+:root[data-theme="farewell"] .page-head h1::after { content: ""; display: block; width: 28px; height: 1px; margin-top: 12px; background: var(--fw-love); }
+:root[data-theme="farewell"] :is(.ph .h, .ph h2, h2.h) { font-family: var(--font-d); font-weight: 500; letter-spacing: .08em; }
+:root[data-theme="farewell"] :is(th, .t th, .kpi .l, label, .hint, .badge, .tag) { letter-spacing: .04em; }
+:root[data-theme="farewell"] :is(thead th, .t thead th) { font-family: var(--mono); font-weight: 400; font-size: 10.5px; letter-spacing: .16em; text-transform: uppercase; }
+:root[data-theme="farewell"] .num { font-variant-numeric: lining-nums tabular-nums; letter-spacing: 0; }
+:root[data-theme="farewell"] .kpi .v { color: var(--accent-ink); font-size: 34px; font-weight: 500; }
+
+/* sheets, not cards: square, a hairline in blue, a little of the paper through them */
+:root[data-theme="farewell"] :is(.card, .menu, .modal, .pop) { border-radius: 2px; }
+:root[data-theme="farewell"] .card { background: rgba(250, 248, 243, .72); border-color: var(--line); box-shadow: 0 1px 0 rgba(23, 58, 120, .04); }
+:root[data-theme="farewell"] :is(.menu, .modal) { background: var(--fw-paper); box-shadow: var(--shadow-pop); }
+:root[data-theme="farewell"][data-face="night"] .card { background: rgba(12, 19, 34, .66); box-shadow: none; -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
+:root[data-theme="farewell"][data-face="night"] :is(.menu, .modal) { background: linear-gradient(rgba(19, 27, 45, .97), rgba(9, 14, 26, .98)); box-shadow: var(--shadow-pop), inset 0 1px 0 rgba(201, 220, 255, .08); }
+
+/* controls: square, ruled; the main action inked in Prussian blue (lamplight blue by night) */
+:root[data-theme="farewell"] :is(.btn, .pill-btn, .input, input, select, textarea, .seg) { border-radius: 2px; }
+:root[data-theme="farewell"] .btn { letter-spacing: .06em; }
+:root[data-theme="farewell"] .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+:root[data-theme="farewell"] .btn.primary:hover:not(:disabled) { background: #0f2c63; border-color: #0f2c63; }
+:root[data-theme="farewell"] .btn.danger { --accent: var(--crit); }
+:root[data-theme="farewell"][data-face="night"] .btn.primary:hover:not(:disabled) { background: #c9dcff; border-color: #c9dcff; box-shadow: 0 0 18px rgba(150, 190, 255, .35); }
+:root[data-theme="farewell"] :is(.input, input, select, textarea) { background-color: rgba(255, 253, 249, .7); }
+:root[data-theme="farewell"][data-face="night"] :is(.input, input, select, textarea) { background-color: rgba(4, 8, 16, .55); }
+:root[data-theme="farewell"] .proto-jump { background: rgba(244, 241, 234, .94); }
+:root[data-theme="farewell"][data-face="night"] .proto-jump { background: rgba(6, 10, 20, .9); }
+
+/* ------------------------------------------------------------------ signing in
+   By day the rose in Prussian blue fills the window and the form stands on its right, in white; by
+   night the crowd in the rain, darkened from the left, and the form on the left. The one red thing
+   is the button that signs in. A petal sways at the foot of the page. */
+:root[data-theme="farewell"] .login { position: relative; isolation: isolate; justify-items: end; padding: 24px max(24px, 11vw); color: #f6f3ec; }
+/* the print, developing: the picture alone, the form stays sharp over it */
+:root[data-theme="farewell"] .login::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: #173a78 url(/farewell/cyano-rose.webp) 30% 50% / cover no-repeat;
+  animation: fw-expose 3.2s cubic-bezier(.2, .7, .2, 1) both;
+}
+@keyframes fw-expose { from { filter: brightness(1.7) saturate(.2) contrast(.75); } }
+:root[data-theme="farewell"] .login::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: 8px;
+  width: 92px;
+  height: 96px;
+  background: url(/farewell/petal.webp) center / contain no-repeat;
+  filter: drop-shadow(0 10px 12px rgba(10, 24, 52, .35));
+  pointer-events: none;
+  animation: fw-sway 9s ease-in-out infinite;
+}
+@keyframes fw-sway { 0%, 100% { transform: rotate(-18deg); } 50% { transform: rotate(-11deg) translateY(-6px); } }
+:root[data-theme="farewell"] .login-box { --ink: #f6f3ec; --ink-2: #dbe4f3; --ink-3: #bccde9; --line: rgba(246, 243, 236, .3); --line-2: rgba(246, 243, 236, .55); --accent: #f6f3ec; width: min(330px, 100%); }
+:root[data-theme="farewell"] .login-box .brand { align-items: flex-start; gap: 18px; margin-bottom: 30px; font: italic 400 58px/1 var(--font-d); letter-spacing: -.01em; }
+:root[data-theme="farewell"] .login-box .brand svg { width: 58px; height: 58px; filter: drop-shadow(0 0 1.5px rgba(246, 243, 236, .85)) drop-shadow(0 8px 16px rgba(6, 18, 44, .45)); }
+:root[data-theme="farewell"] .login-box .lead { margin: -12px 0 28px; text-align: left; font-size: 13px; letter-spacing: .5em; color: #bccde9; }
+:root[data-theme="farewell"] .login-box .lead::after { content: ""; display: block; width: 36px; height: 1px; margin-top: 26px; background: rgba(246, 243, 236, .6); }
+:root[data-theme="farewell"] .login-box label { font-family: var(--mono); font-size: 11px; letter-spacing: .22em; color: #bccde9; }
+:root[data-theme="farewell"] .login-box .input { height: 44px; padding: 0 1px; border: 0; border-bottom: 1px solid rgba(246, 243, 236, .55); border-radius: 0; background: transparent; color: #fff; font-size: 18px; box-shadow: none; }
+:root[data-theme="farewell"] .login-box .input:focus { outline: none; border-bottom-color: #fff; }
+:root[data-theme="farewell"] .login-box .btn.primary { height: 50px !important; margin-top: 26px !important; border: 0; border-radius: 1px; background: var(--fw-love); color: #fff6f2; font-size: 15px; letter-spacing: .5em; text-indent: .5em; }
+:root[data-theme="farewell"] .login-box .btn.primary:hover:not(:disabled) { background: var(--fw-love-hover); box-shadow: none; }
+:root[data-theme="farewell"] .login-box .btn:not(.primary) { border-color: rgba(246, 243, 236, .4); background: transparent; color: #f6f3ec; }
+:root[data-theme="farewell"] .login-box .btn:not(.primary):hover { background: rgba(255, 255, 255, .08); }
+:root[data-theme="farewell"] .login-box :is(.seg, .seg button) { border-color: rgba(246, 243, 236, .35); color: #dbe4f3; background: transparent; }
+:root[data-theme="farewell"] .login-box :is(.callout, .err, .error) { background: rgba(10, 22, 50, .72); color: #fff; }
+:root[data-theme="farewell"][data-face="night"] .login { justify-items: start; }
+:root[data-theme="farewell"][data-face="night"] .login::before {
+  background: linear-gradient(90deg, rgba(5, 8, 14, .9), rgba(5, 8, 14, .66) 28%, rgba(5, 8, 14, 0) 50%), #05080e url(/farewell/crowd.webp) 50% 50% / cover no-repeat;
+  animation: none;
+}
+:root[data-theme="farewell"][data-face="night"] .login::after { display: none; }
+:root[data-theme="farewell"][data-face="night"] .login-box { --ink-3: #95a8ca; }
+:root[data-theme="farewell"][data-face="night"] .login-box .brand svg { filter: drop-shadow(0 0 12px rgba(150, 190, 255, .35)); }
+:root[data-theme="farewell"][data-face="night"] .login-box :is(.lead, label) { color: #95a8ca; }
+:root[data-theme="farewell"][data-face="night"] .login-box .input { border-bottom-color: rgba(200, 215, 245, .4); }
+:root[data-theme="farewell"][data-face="night"] .login-box .btn.primary { box-shadow: 0 0 34px -6px rgba(255, 80, 110, .55); }
+@media (max-width: 760px) {
+  :root[data-theme="farewell"] .login { justify-items: center; padding: 24px; }
+  :root[data-theme="farewell"] .login-box { padding: 30px 24px; background: rgba(14, 40, 90, .78); }
+  :root[data-theme="farewell"] .login-box .brand { font-size: 46px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  :root[data-theme="farewell"] :is(.login::before, .login::after) { animation: none; }
+}

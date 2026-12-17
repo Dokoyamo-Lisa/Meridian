@@ -27,7 +27,9 @@ export function lazyPage<P = {}>(load: () => Promise<Record<string, any>>, name:
     const [, ready] = useState(0)
     const [err, setErr] = useState('')
     useEffect(() => {
-      if (!mod) fetchIt().then(() => ready(1), (e) => setErr(String(e?.message || e)))
+      // the code may have arrived (fetched ahead) between drawing and here: then draw the page now
+      if (mod) ready(1)
+      else fetchIt().then(() => ready(1), (e) => setErr(String(e?.message || e)))
     }, [])
     if (err)
       return (

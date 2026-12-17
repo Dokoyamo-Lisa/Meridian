@@ -382,7 +382,21 @@ the two outbounds carries `finalRules` that allow TCP to 127.0.0.1 on its own po
 everything else, ahead of Xray's rule. No other outbound has them. A guest's outbounds have tags of their own and stay
 blackholes, and so do the panel's while the service is not running. So the browser warns first; a
 person who goes on sees the page, and declining, apps, HSTS sites, QUIC and older agents stay
-blocked. The built-in page is `GET /blocked?c=<category>` (no script, the visitor's language).
+blocked. The built-in page is `GET /blocked?c=<category>` (no script, the visitor's language, the
+site's look and the users' page's frame, `pageFrame`).
+
+The block-page outbounds also send Xray's PROXY protocol v1 line (`proxyProtocol: 1`, Xray 26.10.31
+and later), so the service learns the visitor's own address. For the panel's own page the panel adds
+`BlockPage.Server` and `Key` (`derive(server secret, "block-page")`); the service then asks the Xray
+engine (`WhoFrom`: `GetAllOnlineUsers`, then each user's online IPs) who is online from that address.
+Xray lists an address under a user only while that user has a connection open from it (it counts
+them), and the visitor's own is open, so exactly one user means it is theirs; then the
+redirect carries `u=server.user.end.signature` (`proto.BlockWho`, HMAC-SHA256 over those and the
+category, ten minutes). Nobody, several users behind one address, an answer slower than 1.5 seconds
+or a supervisor's own page: no `u`. Every visit asks again and nothing is kept: an answer kept even
+for seconds named the wrong user in a check with two users behind one address. `/blocked` checks the signature, the end, that the server is not deleted
+or a guest's and that the user is the same supervisor's (`blockVisitor`), and shows that user's
+name, usage and end date; a link that fails shows the page without them, and its language links drop it.
 
 Rules and balancers apply live (`adrules` replaces both together). A fastest-first balancer needs
 Xray's `observatory` (it probes the `lb` outbounds every minute), which Xray reads only when it
@@ -574,7 +588,26 @@ The users' page (`#/me`) is a greeting with one word on whether the user can con
 overview, connect, usage, devices, port forwarding (shown only when the user has an authorization),
 account - each with its own address (`#/me/<section>`). It uses only the shared parts each look
 styles (`.panel`, `.btn`, `.seg`, `.chip`, `.kv`); looks that draw a picture behind the page
-(Minecraft, Stranding) put a veil under its tabs.
+(Minecraft, Stranding, Farewell Letter by night) put a veil under its tabs.
+
+Farewell Letter's two faces are `:root[data-face]` (day or night): `public/boot.js` sets it before the
+first paint and `face.ts` keeps it current - the device's setting, unless the person turns the switch
+in the top-right corner (`faceswitch.tsx` in the panel, `#faceBtn` on the status page), remembered
+in `meridian.face`; picking the device's own face clears it. Its night styles key on that attribute,
+not on `prefers-color-scheme`.
+
+Two looks lay the status page's overview out anew from the same data: Stranding (`stranding.ts`) and
+Farewell Letter (`farewell.ts`: one layout told as letters by day and as the city by night, as the
+device is set; the map's roads from the panel to each city are their great circles, cut where the map
+is, with letters or lights on them as many as the city's traffic in `fwroads.ts`, over a postal map
+drawn from the status page's coastlines by day in `fwpost.ts`, or the night's picture; `fwmap.ts` makes the
+map move - dragged, zoomed, in levels: places closer than 58 px on the screen share a round marker
+with how many and how many are online, until zoomed apart; then a card for each server, and a
+server's details beside it, as Stranding's map opens a city and a server's dossier). Both are handed the dashboard data only while the overview may be shown and the events only
+while those may, by the same checks as the page's own sections, and neither shows addresses. The
+loading screen of both pages is `bootscreen.ts`: it draws a look's own mark in place of the rose (the
+pixel rose, the letter) and, where the look fades it out over its picture (Farewell Letter by day),
+lets it fade before it goes.
 
 A server's network profile (`netprofile.go`, `status_network`, off by default) is served by
 `/api/status/servers/{id}/network` under the same rules as the dashboard. The panel looks up each

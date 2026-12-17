@@ -53,7 +53,15 @@ var pageTones = map[string]pageTone{
 	// Stranding: dark glass and one deep blue; the pictures behind it need the pages' script
 	"stranding": {"dark", "#0b0d0e", "#0d1524", "rgba(150,185,240,.15)", "rgba(150,185,240,.32)", "#eef3fb", "#c6d2e4", "#9aaac0", "#8fb8ff", "#7fd1a8", "#f3c48d",
 		sansDisplay, "normal", "200", "radial-gradient(60vw 40vw at 50% -10%,rgba(58,116,220,.12),transparent 70%)"},
+	// Farewell Letter: by day Prussian blue on paper (farewellNight below is its face by night, as the
+	// device is set); crimson is the pages' .look-farewell rules' own
+	"farewell": {"light", "#f4f1ea", "#faf8f3", "rgba(23,58,120,.14)", "rgba(23,58,120,.28)", "#1b2a4a", "#3c4a68", "#56627c", "#173a78", "#1f5c9e", "#8f5d0e",
+		serifDisplay, "italic", "400", "radial-gradient(70vw 30vw at 50% -8%,rgba(23,58,120,.08),transparent 70%)"},
 }
+
+// farewellNight is the Farewell Letter look by night: the city's dark blue, lamplight blue for the ink.
+var farewellNight = pageTone{"dark", "#060a14", "#0c1322", "rgba(169,200,255,.13)", "rgba(169,200,255,.26)", "#e3e9f5", "#b9c6de", "#93a1bc", "#a9c8ff", "#8fc0ff", "#f0c27a",
+	serifDisplay, "italic", "400", "radial-gradient(70vw 34vw at 50% -10%,rgba(169,200,255,.08),transparent 70%)"}
 
 func (t pageTone) vars() string {
 	return fmt.Sprintf("color-scheme:%s;--page:%s;--surface:%s;--line:%s;--line2:%s;--ink:%s;--ink2:%s;--ink3:%s;--accent:%s;--good:%s;--warn:%s;"+
@@ -65,6 +73,9 @@ func (t pageTone) vars() string {
 func lookCSS(tone string) template.CSS {
 	if tone == "auto" {
 		return template.CSS(":root{" + pageTones["ice"].vars() + "}@media (prefers-color-scheme:light){:root{" + pageTones["paper"].vars() + "}}")
+	}
+	if tone == "farewell" {
+		return template.CSS(":root{" + pageTones["farewell"].vars() + "}@media (prefers-color-scheme:dark){:root{" + farewellNight.vars() + "}}")
 	}
 	t, ok := pageTones[tone]
 	if !ok {
@@ -83,3 +94,57 @@ func lookColor(tone string) string {
 	}
 	return pageTones[siteTones[0]].page
 }
+
+// pageFrame is what the pages the panel writes for people outside it share - the users' page and the
+// block page: the page itself, the brand line, the language switch (buttons there, links here), the
+// headings, sections, figures and bar, each look's touches on them, and the Chinese type.
+const pageFrame template.CSS = `*{box-sizing:border-box}body{margin:0;min-height:100vh;background:var(--page) fixed;background-image:var(--glow);color:var(--ink);font:14px/1.55 -apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,sans-serif;font-feature-settings:"tnum" 1;-webkit-font-smoothing:antialiased}
+::selection{background:color-mix(in srgb,var(--accent) 22%,transparent)}
+.top-bar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.brand{display:flex;align-items:center;gap:10px;font-size:11px;letter-spacing:.44em;text-transform:uppercase;color:var(--ink3)}.brand .mark{width:18px;height:18px;flex:none;object-fit:contain}
+.lang-pick{display:inline-flex;gap:2px;padding:2px;border:1px solid var(--line);border-radius:999px;background:var(--surface)}
+.lang-pick :is(a,button){border:0;text-decoration:none;background:none;color:var(--ink3);font:inherit;font-size:11px;padding:4px 9px;border-radius:999px;cursor:pointer;transition:color .2s,background .2s}
+.lang-pick :is(a,button):hover{color:var(--ink)}
+.lang-pick :is([aria-pressed="true"],[aria-current="page"]){background:color-mix(in srgb,var(--accent) 16%,transparent);color:var(--ink)}
+h1{font:var(--display-style) 400 30px/1.15 var(--display);margin:10px 0 4px;letter-spacing:-.01em}
+.sub{color:var(--ink3);font-size:13px}
+section{border-top:1px solid var(--line);margin-top:28px;padding-top:16px}
+h2{font-size:12px;font-weight:600;letter-spacing:.08em;margin:0 0 14px;color:var(--ink)}
+.bar{height:3px;border-radius:3px;background:var(--line2);overflow:hidden;margin-top:10px}.bar i{display:block;height:100%;background:var(--accent)}
+.figs{display:flex;gap:36px;flex-wrap:wrap}.fig b{display:block;font:var(--display-style) var(--display-weight) 26px/1.1 var(--display);letter-spacing:-.01em}.fig span{font-size:11px;color:var(--ink3)}
+.paused{color:var(--warn)}.note{font-size:12px;color:var(--ink3);margin-top:28px}
+.look-romance .brand{font:italic 400 15px/1 var(--display);letter-spacing:.02em;text-transform:none;color:var(--ink2)}.look-romance .brand .mark{width:22px;height:22px}
+.look-romance h2{font:500 16px/1.3 var(--display);letter-spacing:.01em}
+.look-romance section{border-top-color:transparent;background:linear-gradient(90deg,var(--line2),rgba(193,58,102,.35) 35%,transparent) top/100% 1px no-repeat}
+.look-farewell body{font-family:"Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif}.look-farewell .brand{font:italic 500 16px/1 var(--display);letter-spacing:0;text-transform:none;color:var(--ink)}.look-farewell .brand .mark{width:22px;height:22px}
+.look-farewell h1{font-style:normal;font-weight:500;letter-spacing:.04em}.look-farewell h2{font:500 16px/1.3 var(--display);letter-spacing:.06em}
+.look-farewell section{border-top-color:transparent;background:linear-gradient(90deg,var(--line2),rgba(176,38,63,.4) 30%,transparent 70%) top/100% 1px no-repeat}
+.look-farewell .bar i{background:linear-gradient(90deg,var(--accent),#b0263f)}.look-farewell :is(.lang-pick,.lang-pick :is(a,button)){border-radius:2px}
+.look-umbrella .brand{letter-spacing:.42em;font-weight:600}.look-umbrella h1{text-transform:uppercase;letter-spacing:.08em;font-weight:500;font-size:26px}
+.look-umbrella h2{text-transform:uppercase;letter-spacing:.16em;font-size:11px}
+.look-postmodern body{background-image:radial-gradient(rgba(23,21,26,.15) 1.2px,transparent 1.6px);background-size:22px 22px}
+.look-postmodern .brand{color:#17151a;font-weight:700}.look-postmodern h1{width:fit-content;letter-spacing:-.025em;background:linear-gradient(transparent 58%,#ffd23f 58% 92%,transparent 92%)}
+.look-postmodern section{border-top:3px solid #17151a}.look-postmodern h2{display:inline-block;padding:5px 9px 4px;background:#6fdcb9;border:2px solid #17151a;box-shadow:2px 2px 0 #17151a;text-transform:uppercase;letter-spacing:.06em;font-family:var(--display);font-weight:700}
+.look-postmodern .bar{height:10px;border:1.5px solid #17151a;border-radius:0;background:#fff}.look-postmodern .bar i{background:repeating-linear-gradient(-45deg,#2346d8 0 5px,#4a68ec 5px 10px)}
+.look-postmodern .lang-pick{border:2px solid #17151a;background:#fff;box-shadow:2px 2px 0 #17151a}
+.look-time .brand{font:400 20px/1 var(--display);letter-spacing:0;text-transform:none;color:var(--ink)}
+.look-time h1{font-size:56px;letter-spacing:-.01em}
+.look-time section{border-top:1px solid var(--line2)}.look-time h2{font:400 24px/1.15 var(--display);letter-spacing:0;text-transform:none;color:var(--ink)}
+.look-time .bar{height:1px;border-radius:0;background:var(--line2);overflow:visible}.look-time .bar i{height:3px;margin-top:-1px;border-radius:0;background:#f2f4f8}
+.look-time .lang-pick,.look-time .lang-pick :is(a,button){border-radius:0}
+.look-minecraft body{background:linear-gradient(rgba(0,0,0,.1),rgba(0,0,0,.45)) fixed,url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='64' viewBox='0 0 16 16' shape-rendering='crispEdges'%3E%3Crect width='16' height='16' fill='%23241a12'/%3E%3Cpath fill='%2333261b' d='M1 0h1v1h-1zM3 0h1v1h-1zM6 0h1v1h-1zM8 0h1v1h-1zM10 0h1v1h-1zM11 0h1v1h-1zM14 0h1v1h-1zM5 1h1v1h-1zM8 1h1v1h-1zM9 1h1v1h-1zM1 2h1v1h-1zM2 2h1v1h-1zM3 3h1v1h-1zM6 3h1v1h-1zM8 3h1v1h-1zM6 4h1v1h-1zM14 4h1v1h-1zM1 5h1v1h-1zM2 5h1v1h-1zM4 5h1v1h-1zM8 5h1v1h-1zM3 6h1v1h-1zM10 6h1v1h-1zM3 7h1v1h-1zM10 7h1v1h-1zM12 7h1v1h-1zM13 7h1v1h-1zM1 8h1v1h-1zM2 8h1v1h-1zM3 8h1v1h-1zM4 8h1v1h-1zM6 8h1v1h-1zM9 8h1v1h-1zM13 8h1v1h-1zM2 9h1v1h-1zM3 9h1v1h-1zM8 9h1v1h-1zM11 9h1v1h-1zM13 9h1v1h-1zM3 11h1v1h-1zM4 11h1v1h-1zM8 12h1v1h-1zM8 13h1v1h-1zM9 13h1v1h-1zM12 13h1v1h-1zM2 14h1v1h-1zM3 14h1v1h-1zM2 15h1v1h-1zM13 15h1v1h-1z'/%3E%3Cpath fill='%2318110b' d='M15 0h1v1h-1zM12 1h1v1h-1zM3 2h1v1h-1zM12 2h1v1h-1zM0 5h1v1h-1zM5 5h1v1h-1zM4 6h1v1h-1zM5 6h1v1h-1zM6 6h1v1h-1zM14 7h1v1h-1zM15 7h1v1h-1zM10 8h1v1h-1zM7 9h1v1h-1zM4 10h1v1h-1zM9 10h1v1h-1zM0 11h1v1h-1zM6 11h1v1h-1zM14 11h1v1h-1zM15 11h1v1h-1zM0 12h1v1h-1zM1 12h1v1h-1zM14 12h1v1h-1zM7 13h1v1h-1zM11 14h1v1h-1zM12 14h1v1h-1zM14 14h1v1h-1zM0 15h1v1h-1zM15 15h1v1h-1z'/%3E%3Cpath fill='%233d2e21' d='M7 1h1v1h-1zM9 2h1v1h-1zM1 3h1v1h-1zM11 4h1v1h-1zM14 5h1v1h-1zM9 6h1v1h-1zM5 9h1v1h-1zM2 10h1v1h-1zM5 11h1v1h-1zM13 14h1v1h-1z'/%3E%3C/svg%3E") 0 0/64px 64px;image-rendering:pixelated;border-top:4px solid #6cb33d}
+.look-minecraft main::before{content:"";position:fixed;left:0;right:0;top:4px;height:12px;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='16' viewBox='0 0 16 4' shape-rendering='crispEdges'%3E%3Crect x='0' y='0' width='1' height='1' fill='%235d9e34'/%3E%3Crect x='1' y='0' width='1' height='1' fill='%235d9e34'/%3E%3Crect x='2' y='0' width='1' height='1' fill='%235d9e34'/%3E%3Crect x='3' y='0' width='1' height='1' fill='%234f8a2b'/%3E%3Crect x='4' y='0' width='1' height='1' fill='%235d9e34'/%3E%3Crect x='4' y='1' width='1' height='1' fill='%235d9e34'/%3E%3Crect x='5' y='0' width='1' height='1' fill='%236cb33d'/%3E%3Crect x='5' y='1' width='1' height='1' fill='%234f8a2b'/%3E%3Crect x='5' y='2' width='1' height='1' fill='%236cb33d'/%3E%3Crect x='6' y='0' width='1' height='1' fill='%235d9e34'/%3E%3Crect x='7' y='0' width='1' height='1' fill='%235d9e34'/%3E%3Crect x='7' y='1' width='1' height='1' fill='%234f8a2b'/%3E%3Crect x='7' y='2' width='1' height='1' fill='%234f8a2b'/%3E%3Crect x='8' y='0' width='1' height='1' fill='%236cb33d'/%3E%3Crect x='9' y='0' width='1' height='1' fill='%236cb33d'/%3E%3Crect x='9' y='1' width='1' height='1' fill='%236cb33d'/%3E%3Crect x='10' y='0' width='1' height='1' fill='%236cb33d'/%3E%3Crect x='10' y='1' width='1' height='1' fill='%235d9e34'/%3E%3Crect x='10' y='2' width='1' height='1' fill='%236cb33d'/%3E%3Crect x='11' y='0' width='1' height='1' fill='%234f8a2b'/%3E%3Crect x='11' y='1' width='1' height='1' fill='%234f8a2b'/%3E%3Crect x='11' y='2' width='1' height='1' fill='%236cb33d'/%3E%3Crect x='12' y='0' width='1' height='1' fill='%236cb33d'/%3E%3Crect x='12' y='1' width='1' height='1' fill='%234f8a2b'/%3E%3Crect x='12' y='2' width='1' height='1' fill='%236cb33d'/%3E%3Crect x='13' y='0' width='1' height='1' fill='%235d9e34'/%3E%3Crect x='13' y='1' width='1' height='1' fill='%236cb33d'/%3E%3Crect x='14' y='0' width='1' height='1' fill='%236cb33d'/%3E%3Crect x='15' y='0' width='1' height='1' fill='%234f8a2b'/%3E%3Crect x='15' y='1' width='1' height='1' fill='%236cb33d'/%3E%3Crect x='15' y='2' width='1' height='1' fill='%235d9e34'/%3E%3C/svg%3E") 0 0/64px 16px repeat-x;pointer-events:none}
+.look-minecraft :is(h1,h2,.brand){text-shadow:2px 2px 0 rgba(0,0,0,.75)}.look-minecraft h1{letter-spacing:0}.look-minecraft h2{color:#ffff55}
+.look-minecraft .bar{height:6px;border-radius:0;background:#111;box-shadow:0 0 0 1px #000}.look-minecraft .bar i{border-radius:0;background:repeating-linear-gradient(90deg,#80ff20 0 9px,#3d8a10 9px 10px)}
+.look-minecraft .lang-pick,.look-minecraft .lang-pick :is(a,button){border-radius:0}
+html:lang(zh-Hans) body{font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans CJK SC",system-ui,sans-serif;line-height:1.7;line-break:strict}
+html:lang(zh-Hant) body{font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang TC","PingFang HK","Microsoft JhengHei","Noto Sans CJK TC",system-ui,sans-serif;line-height:1.7;line-break:strict}
+html:lang(zh-Hans).look-romance{--display:"Iowan Old Style","Palatino Linotype",Palatino,Georgia,楷体,楷体_gb2312,"Kaiti SC",STKaiti,KaiTi,"Songti SC",serif}
+html:lang(zh-Hant).look-romance{--display:"Iowan Old Style","Palatino Linotype",Palatino,Georgia,"Kaiti TC",STKaiti,"AR PL UKai TW","Songti TC",DFKai-SB,serif}
+html:lang(zh-Hans).look-farewell{--display:"Iowan Old Style","Palatino Linotype",Palatino,Georgia,"Songti SC","Noto Serif CJK SC","Source Han Serif SC",SimSun,serif}html:lang(zh-Hans).look-farewell body{font-family:var(--display)}
+html:lang(zh-Hant).look-farewell{--display:"Iowan Old Style","Palatino Linotype",Palatino,Georgia,"Songti TC","Noto Serif CJK TC","Source Han Serif TC",PMingLiU,serif}html:lang(zh-Hant).look-farewell body{font-family:var(--display)}
+html:lang(zh-Hans).look-ink,html:lang(zh-Hans).look-time{--display:"New York","Charter",Georgia,"Songti SC","Noto Serif CJK SC","Source Han Serif SC",SimSun,serif}
+html:lang(zh-Hant).look-ink,html:lang(zh-Hant).look-time{--display:"New York","Charter",Georgia,"Songti TC","Noto Serif CJK TC","Source Han Serif TC",PMingLiU,serif}
+html:is(:lang(zh-Hans),:lang(zh-Hant)).look-romance :is(h1,h2,.brand,.fig b){font-style:normal;letter-spacing:.02em}
+html:is(:lang(zh-Hans),:lang(zh-Hant)).look-umbrella :is(.brand,h1,h2){letter-spacing:.06em}
+html:is(:lang(zh-Hans),:lang(zh-Hant)) .sub,html:is(:lang(zh-Hans),:lang(zh-Hant)) .note{line-height:1.75}`

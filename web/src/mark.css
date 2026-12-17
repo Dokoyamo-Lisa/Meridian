@@ -103,3 +103,85 @@ html.vt-open.vt-circle::view-transition-new(root) { animation-name: lg-vt-circle
   .lg-once, .lg-loop, .lg-open { animation: none !important; }
   .lg-loop { animation: umb-breathe 1.8s ease-in-out infinite !important; }
 }
+
+/* The farewell letter moves its own way. Loading (.umb-loop): the envelope folds together, the flap
+   swings down and closes, the wax is stamped - it lands, squashes and settles - the heart pressed in it
+   beats twice, and the letter is sent off up and away; then the next one. Signing in (.umb-once): the
+   same, without the sending. Opening (.umb-open, after signing in): the flap lifts, the seal gives and
+   the heart rises out of it. Pieces: 1 the envelope, 2-3 its sides, 4 the bottom, 5 the flap, 6 the
+   wax, 7 the heart. */
+.umb-mark[data-mark="letter"] .w:nth-child(5) { transform-origin: 12px 6.2px; }
+.umb-mark[data-mark="letter"] .w:nth-child(n+6) { transform-origin: 12px 13.4px; }
+
+.umb-loop[data-mark="letter"] { animation: lt-send 3.8s cubic-bezier(.5, 0, .3, 1) infinite both; }
+.umb-loop[data-mark="letter"] .w { animation: lt-fold 3.8s cubic-bezier(.16, 1, .3, 1) infinite both; animation-delay: 0s; }
+.umb-loop[data-mark="letter"] .w:nth-child(5) { animation-name: lt-flap; animation-timing-function: cubic-bezier(.5, 0, .2, 1); }
+.umb-loop[data-mark="letter"] .w:nth-child(6) { animation-name: lt-seal; animation-timing-function: ease-out; }
+.umb-loop[data-mark="letter"] .w:nth-child(7) { animation-name: lt-heart; animation-timing-function: ease-in-out; }
+@keyframes lt-send {
+  0%, 80% { transform: none; opacity: 1; }
+  94% { transform: translate(9px, -7px) rotate(-14deg) scale(.7); opacity: 0; }
+  100% { transform: translate(9px, -7px) rotate(-14deg) scale(.7); opacity: 0; }
+}
+@keyframes lt-fold {
+  0% { transform: translate(calc(var(--dx) * 4px), calc(var(--dy) * 4px)); opacity: 0; }
+  14%, 100% { transform: none; opacity: 1; }
+}
+@keyframes lt-flap {
+  0%, 10% { transform: scaleY(-1); opacity: 0; }
+  16% { transform: scaleY(-1); opacity: 1; }
+  32%, 100% { transform: none; opacity: 1; }
+}
+@keyframes lt-seal {
+  0%, 32% { transform: scale(2.3); opacity: 0; }
+  39% { transform: scale(.84, .78); opacity: 1; }
+  44% { transform: scale(1.1, 1.06); }
+  48%, 100% { transform: none; opacity: 1; }
+}
+@keyframes lt-heart {
+  0%, 44% { transform: scale(.3); opacity: 0; }
+  50% { transform: none; opacity: 1; }
+  56% { transform: scale(1.32); }
+  61% { transform: none; }
+  66% { transform: scale(1.22); }
+  72%, 100% { transform: none; opacity: 1; }
+}
+
+.umb-once[data-mark="letter"] .w { animation: lt-fold-once .6s cubic-bezier(.16, 1, .3, 1) both; animation-delay: calc(var(--i) * 70ms + 100ms); }
+.umb-once[data-mark="letter"] .w:nth-child(5) { animation: lt-flap-once .55s cubic-bezier(.5, 0, .2, 1) .42s both; }
+.umb-once[data-mark="letter"] .w:nth-child(6) { animation: lt-seal-once .5s ease-out .9s both; }
+.umb-once[data-mark="letter"] .w:nth-child(7) { animation: lt-heart-once 1.1s ease-in-out 1.25s both; }
+@keyframes lt-fold-once { from { transform: translate(calc(var(--dx) * 4px), calc(var(--dy) * 4px)); opacity: 0; } }
+@keyframes lt-flap-once {
+  0% { transform: scaleY(-1); opacity: 0; }
+  20% { transform: scaleY(-1); opacity: 1; }
+  100% { transform: none; opacity: 1; }
+}
+@keyframes lt-seal-once {
+  0% { transform: scale(2.3); opacity: 0; }
+  50% { transform: scale(.84, .78); opacity: 1; }
+  75% { transform: scale(1.1, 1.06); }
+  100% { transform: none; opacity: 1; }
+}
+@keyframes lt-heart-once {
+  0% { transform: scale(.3); opacity: 0; }
+  20% { transform: none; opacity: 1; }
+  40% { transform: scale(1.32); }
+  58% { transform: none; }
+  76% { transform: scale(1.22); }
+  100% { transform: none; opacity: 1; }
+}
+
+.umb-open[data-mark="letter"] .w { animation: lt-open-fade .5s ease both; animation-delay: .12s; }
+.umb-open[data-mark="letter"] .w:nth-child(5) { animation: lt-open-flap .4s cubic-bezier(.5, 0, .2, 1) both; }
+.umb-open[data-mark="letter"] .w:nth-child(6) { animation: lt-open-seal .4s ease-in both; }
+.umb-open[data-mark="letter"] .w:nth-child(7) { animation: lt-open-heart .55s cubic-bezier(.3, 0, .2, 1) .05s both; }
+@keyframes lt-open-fade { to { opacity: 0; transform: translateY(2px); } }
+@keyframes lt-open-flap { to { transform: scaleY(-1); opacity: .2; } }
+@keyframes lt-open-seal { to { transform: scale(1.5); opacity: 0; } }
+@keyframes lt-open-heart { to { transform: translateY(-9px) scale(2.2); opacity: 0; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .umb-loop[data-mark="letter"], .umb-once[data-mark="letter"] .w, .umb-loop[data-mark="letter"] .w, .umb-open[data-mark="letter"] .w { animation: none; transform: none; opacity: 1; }
+  .umb-loop[data-mark="letter"] { animation: umb-breathe 1.8s ease-in-out infinite; }
+}

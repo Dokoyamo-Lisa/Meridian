@@ -177,9 +177,9 @@ scripts/api.sh PUT /api/settings '{"site_title":"Acme Net","timezone":"Europe/Be
 | `site_title` | the panel's name on every page and in users' apps (up to 64 characters) |
 | `timezone` | IANA name, e.g. `Asia/Singapore`; days and monthly resets follow it |
 | `public_url` | only behind a reverse proxy: the address users and servers use, e.g. `https://panel.example.com` (with `--domain` it is set for you) |
-| `logo_mark` | the built-in logo while none is uploaded: `rose` (Rosélune's own, the default), `umbrella`, `confetti` or `pixel` |
+| `logo_mark` | the built-in logo while none is uploaded: `rose` (Rosélune's own, the default), `umbrella`, `confetti`, `pixel`, `bridge` or `letter` |
 | `logo_animation` | `assemble`, `rise`, `pulse`, `spin` or `none` |
-| `default_tone` | the look pages open with: `romance` (the default), `umbrella`, `ice`, `celadon`, `ink`, `paper`, `mist`, `postmodern`, `time`, `minecraft`, `stranding`, or `auto` (Ice, Paper on devices set to light) |
+| `default_tone` | the look pages open with: `romance` (the default), `umbrella`, `ice`, `celadon`, `ink`, `paper`, `mist`, `postmodern`, `time`, `minecraft`, `stranding`, `farewell`, or `auto` (Ice, Paper on devices set to light) |
 | `default_lang` | the language pages open with: `en` (the default), `zh-Hans` (Simplified Chinese), `zh-Hant` (Traditional Chinese), or `auto` (follow the browser); a visitor's saved choice takes priority |
 | `agent_port` | where new agents put their two local-only ports (default 50000, then 50001); change it **before** installing agents if something on the servers already uses them |
 | `status_page` | `off` (users sign in at /me), `home` (the status page is the front page), `page` (at /status) |

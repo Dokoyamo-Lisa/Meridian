@@ -2,6 +2,7 @@ package panel
 
 import (
 	"os"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -24,7 +25,7 @@ func TestBuiltinMarksMatchWeb(t *testing.T) {
 			}
 		}
 	}
-	for _, c := range []string{roseFill, roseBlush, roseHeart, umbRed, umbWhite, cfEdge, cfSun, cfCobalt, cfPink, cfMint} {
+	for _, c := range []string{roseFill, roseBlush, roseHeart, umbRed, umbWhite, cfEdge, cfSun, cfCobalt, cfPink, cfMint, ltBody, ltSide, ltLow, ltFlap, ltWax, ltHeart} {
 		if !strings.Contains(ts, "'"+c+"'") {
 			t.Errorf("mark.ts has no colour %s", c)
 		}
@@ -36,12 +37,31 @@ func TestBuiltinMarksMatchWeb(t *testing.T) {
 			t.Errorf("%s does not show the rose as markSVG draws it:\n%s", page, boot)
 		}
 	}
-	for file, mark := range map[string]string{"web/public/favicon.svg": "rose", "web/public/favicon-umbrella.svg": "umbrella", "web/public/favicon-confetti.svg": "confetti", "web/public/favicon-pixel.svg": "pixel", "web/public/favicon-bridge.svg": "bridge"} {
+	for file, mark := range map[string]string{"web/public/favicon.svg": "rose", "web/public/favicon-umbrella.svg": "umbrella", "web/public/favicon-confetti.svg": "confetti", "web/public/favicon-pixel.svg": "pixel", "web/public/favicon-bridge.svg": "bridge", "web/public/favicon-letter.svg": "letter"} {
 		icon := read(file)
 		for _, p := range builtinMarks[mark] {
 			if !strings.Contains(icon, p.d) {
 				t.Errorf("%s has no piece %s", file, p.d)
 			}
+		}
+	}
+}
+
+// Two looks draw the rose their own way on the pages the panel writes, as markShown does on the web.
+func TestMarkIn(t *testing.T) {
+	cases := []struct{ mark, tone, want string }{
+		{"rose", "romance", "rose"},
+		{"rose", "minecraft", "pixel"},
+		{"rose", "farewell", "letter"},
+		{"umbrella", "farewell", "umbrella"},
+		{"letter", "romance", "letter"},
+	}
+	for _, c := range cases {
+		if got := markIn(c.mark, c.tone); got != c.want {
+			t.Errorf("markIn(%q, %q) = %q, want %q", c.mark, c.tone, got, c.want)
+		}
+		if !slices.Contains(logoMarks, markIn(c.mark, c.tone)) {
+			t.Errorf("markIn(%q, %q) is not a mark", c.mark, c.tone)
 		}
 	}
 }

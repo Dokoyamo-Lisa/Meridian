@@ -988,10 +988,10 @@ export interface Settings {
   status_events: boolean
   /** The charts of a server's details visitors and users get (cpu, memory, disk, diskio, network, load, connections, temperature, ping). */
   status_charts: string[]
-  /** The built-in logo, shown while none is uploaded: rose (Rosélune's own) or umbrella. */
+  /** The built-in logo, shown while none is uploaded: rose (Rosélune's own), umbrella, confetti, pixel, bridge or letter. */
   logo_mark: string
   logo_animation: string
-  /** The look pages open with for people who have not picked one: romance (the default), umbrella, ice, celadon, ink, paper, mist, postmodern, time, minecraft, stranding - or auto (Ice, or Paper on light devices). */
+  /** The look pages open with for people who have not picked one: romance (the default), umbrella, ice, celadon, ink, paper, mist, postmodern, time, minecraft, stranding, farewell - or auto (Ice, or Paper on light devices). */
   default_tone: string
   /** Default interface language: en, zh-Hans, zh-Hant, or auto. */
   default_lang?: string

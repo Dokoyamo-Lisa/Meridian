@@ -1,0 +1,106 @@
+/* Chinese typography for Simplified (zh-Hans) and Traditional (zh-Hant) across all 11 looks.
+   Inspired by AsPoem's calligraphic Kaiti / classical serif hierarchy and the Chinese Copywriting
+   Guidelines: generous reading line-height, crisp system CJK fonts with zero external CDNs,
+   no faux-italic CJK headings, and balanced letter-spacing so Chinese phrases read as whole words. */
+
+:root:lang(zh-Hans) {
+  --cjk-sans: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Source Han Sans SC", "Noto Sans CJK SC", "WenQuanYi Micro Hei", sans-serif;
+  --cjk-serif: "Songti SC", "STSong", "Noto Serif CJK SC", "Source Han Serif SC", SimSun, serif;
+  --cjk-cursive: 楷体, 楷体_gb2312, "Kaiti SC", STKaiti, "AR PL UKai CN", "AR PL KaitiM GB", KaiTi, KaiTi_GB2312, cursive;
+  --cjk-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, "PingFang SC", "Microsoft YaHei", monospace;
+}
+
+:root:lang(zh-Hant) {
+  --cjk-sans: "PingFang TC", "PingFang HK", "Microsoft JhengHei", "Source Han Sans TC", "Noto Sans CJK TC", "LiHei Pro", sans-serif;
+  --cjk-serif: "Songti TC", "STSong", "Noto Serif CJK TC", "Source Han Serif TC", PMingLiU, serif;
+  --cjk-cursive: "Kaiti TC", STKaiti, "AR PL UKai TW", "AR PL UKai HK", "AR PL UKai TW MBE", DFKai-SB, TW-Kai, 楷体, cursive;
+  --cjk-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, "PingFang TC", "Microsoft JhengHei", monospace;
+}
+
+:root:is(:lang(zh-Hans), :lang(zh-Hant)) {
+  --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "Segoe UI Variable Text", "Segoe UI", var(--cjk-sans), system-ui, sans-serif;
+  --font-d: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Inter", "Segoe UI Variable Display", "Segoe UI", var(--cjk-sans), system-ui, sans-serif;
+  --mono: var(--cjk-mono);
+}
+
+/* Serif & Calligraphic themes */
+:root:is(:lang(zh-Hans), :lang(zh-Hant))[data-theme="romance"] {
+  --font-d: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", "Sitka Heading", Georgia, var(--cjk-cursive), var(--cjk-serif), serif;
+}
+:root:is(:lang(zh-Hans), :lang(zh-Hant))[data-theme="ink"] {
+  --font-d: "New York", "Charter", "Sitka Heading", Cambria, Georgia, var(--cjk-serif), serif;
+}
+:root:is(:lang(zh-Hans), :lang(zh-Hant))[data-theme="time"] {
+  --font-d: Didot, "Bodoni 72", "Bodoni MT", "Playfair Display", "Big Caslon", "Sitka Banner", "Palatino Linotype", Georgia, var(--cjk-serif), serif;
+}
+:root:is(:lang(zh-Hans), :lang(zh-Hant))[data-theme="umbrella"] {
+  --font-d: "Helvetica Neue", "Arial Narrow", "Bahnschrift SemiCondensed", "Bahnschrift", "Roboto Condensed", var(--cjk-sans), Arial, sans-serif;
+}
+:root:is(:lang(zh-Hans), :lang(zh-Hant))[data-theme="postmodern"] {
+  --font-d: Futura, "Futura PT", "Avenir Next", "Century Gothic", "Bahnschrift", "Trebuchet MS", var(--cjk-sans), sans-serif;
+}
+:root:is(:lang(zh-Hans), :lang(zh-Hant))[data-theme="minecraft"] {
+  --font: "Monocraft", ui-monospace, Menlo, "Cascadia Mono", Consolas, var(--cjk-sans), monospace;
+  --font-d: "Monocraft", ui-monospace, Menlo, "Cascadia Mono", Consolas, var(--cjk-sans), monospace;
+  --mono: "Monocraft", ui-monospace, Menlo, Consolas, var(--cjk-sans), monospace;
+}
+
+/* Global CJK reading rhythm */
+:root:is(:lang(zh-Hans), :lang(zh-Hant)) body {
+  line-height: 1.65;
+  line-break: strict;
+  overflow-wrap: break-word;
+  text-autospace: normal;
+  font-feature-settings: "tnum" 1;
+}
+
+:root:is(:lang(zh-Hans), :lang(zh-Hant)) :is(
+  .sub, .hint, .muted, .callout, .empty, .gate-text, .gate-note, .about, .sup-note, .res-note, .net-src, .lead
+) {
+  line-height: 1.75;
+}
+
+/* Romance: upright Kaiti/Songti headings (avoid synthetic oblique on Chinese characters), keep italic on numbers */
+:root:is(:lang(zh-Hans), :lang(zh-Hant))[data-theme="romance"] :is(
+  .top .brand, .page-head h1, .page-h h1, .gate h1, .d-head h3, .dlg h3, .modal-head h3, .menu .who b, .login-box .brand, .brand-preview b
+) {
+  font-style: normal;
+  letter-spacing: .02em;
+}
+:root:is(:lang(zh-Hans), :lang(zh-Hant))[data-theme="romance"] :is(.t th, th) {
+  font-variant-caps: normal;
+  letter-spacing: .04em;
+}
+:root:is(:lang(zh-Hans), :lang(zh-Hant))[data-theme="romance"] .nav a {
+  letter-spacing: .02em;
+}
+
+/* Tighten extreme Latin uppercase tracking for cohesive Chinese phrases */
+:root:is(:lang(zh-Hans), :lang(zh-Hant))[data-theme="umbrella"] :is(
+  .nav a, .ph h2, h2.h, .ph .h, .page-h h1, .gate h1, .btn.primary, .gate-form .btn.primary, .kpi .l, .login-box .brand
+) {
+  letter-spacing: .06em;
+}
+:root:is(:lang(zh-Hans), :lang(zh-Hant))[data-theme="stranding"] :is(.brand, .nav a, .ph .h, .ph h2, h2.h) {
+  letter-spacing: .08em;
+}
+:root:is(:lang(zh-Hans), :lang(zh-Hant))[data-theme="stranding"] :is(.page-head h1, .page-h h1) {
+  font-weight: 300;
+  letter-spacing: .08em;
+}
+:root:is(:lang(zh-Hans), :lang(zh-Hant))[data-theme="postmodern"] :is(
+  .page-head .sub, h2.h, .ph .h, .crumb, .kpi .l, .field > label, .label, .t th
+) {
+  letter-spacing: .04em;
+}
+:root:is(:lang(zh-Hans), :lang(zh-Hant))[data-theme="time"] .input::placeholder {
+  font-style: normal;
+}
+
+/* Minecraft splash text */
+:root:lang(zh-Hans)[data-theme="minecraft"] :is(.page-head h1, .login-box .brand)::after {
+  content: "方块世界！";
+}
+:root:lang(zh-Hant)[data-theme="minecraft"] :is(.page-head h1, .login-box .brand)::after {
+  content: "方塊世界！";
+}

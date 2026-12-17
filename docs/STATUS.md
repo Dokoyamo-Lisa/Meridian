@@ -13,6 +13,26 @@ Last updated 2026-12-17 (version 1.7.2).
   that uses TLS turns its certificate check on. Not run in the apps themselves (none has a parser to
   run here, and the e2e VM is not on this machine).
 
+- **Farewell Letter** (`TestPageLooks`, `TestBuiltinMarksMatchWeb`, the UI type check and tests, the
+  Chinese catalogs): looked at by hand on a copy of a local demo panel with eight demo servers, at
+  1440x900 and 390x844, light and dark, English and Simplified Chinese: the sign-in page (both faces),
+  the loading screen fading on the dashboard, the dashboard, the status page by day (the band, the
+  figures, the postal map with its letters and postmarks, the stamps, the two letters) and by night
+  (the sign, the map's roads of light, also across the map's cut and with every city offline, the
+  lines, the departure boards); the map's markers, cards and details in both faces - London and
+  Frankfurt sharing a marker at the whole map and standing apart after one click, dragging, the zoom buttons, Ctrl and the wheel (the wheel alone scrolls the
+  page and says how), next and previous, Escape giving the focus back to the card, the details as a
+  sheet at the bottom on a phone, the markers for cities beyond either side (now also with a real click: the map took it as a drag
+  before), the cards keeping clear of the zoom buttons; the compact details beside the map down to
+  620 wide; by night the city lights and the glass cards, at 1200, 820 and 375 wide (a marker with
+  servers offline, its red part, only by its style: every demo server was online); the day/night switch on
+  the dashboard and the status page (night on a light device and back, the choice kept across pages and
+  reloads and cleared when it matches the device, the scroll kept, the bars on a phone). Not looked at:
+  the switch on the panel's sign-in page (it would have meant signing out). Nothing on it is wider than the screen. Not yet looked at: the users' page
+  (`/me`) and the block page in this look, and Safari.
+- **The letter mark**: the same pieces in Go and the web (`TestBuiltinMarksMatchWeb`), its tab icon,
+  its animation on the sign-in page and the loading screen.
+
 ## Tested for 1.7.0
 
 - **The block page** (`TestBlockPage`, `TestBlockedPage`, `internal/agent/blockpage`, `TestRenderBlockPage`,

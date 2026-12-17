@@ -1,5 +1,5 @@
 import type { Ref } from 'preact'
-import { MarkMode, animClass, brand, logoSrc, markPieces } from './mark'
+import { MarkMode, animClass, brand, logoSrc, markPieces, markShown } from './mark'
 // Line icons on a 24-unit grid, drawn with the current text colour.
 
 const paths: Record<string, string> = {
@@ -81,6 +81,7 @@ export function LogoMark(props: { mode?: MarkMode; size?: number; label?: string
     <svg
       ref={props.markRef}
       class={('umb-mark logo ' + cls).trim()}
+      data-mark={markShown(props.mark)}
       viewBox="0 0 24 24"
       width={props.size}
       height={props.size}
