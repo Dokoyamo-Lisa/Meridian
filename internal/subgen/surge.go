@@ -32,7 +32,7 @@ func surgeName(n string) string { return lineSafe(n) }
 // rather than changed.
 func lineFieldsWhy(e Endpoint) string {
 	vals := []string{e.Host, e.SNI, e.HostHeader, e.Path, e.Username, e.Password, e.UUID, e.Method, e.Flow,
-		e.PublicKey, e.ShortID, e.ObfsPassword, e.Fingerprint}
+		e.PublicKey, e.ShortID, e.ObfsPassword, e.Fingerprint, e.ServiceName, e.XHTTPMode, e.Encryption, e.HopPorts}
 	vals = append(vals, e.ALPN...)
 	if e.WG != nil {
 		vals = append(vals, e.WG.PrivateKey, e.WG.PeerPublicKey, e.WG.PresharedKey, e.WG.Address4, e.WG.Address6)
@@ -47,28 +47,43 @@ func lineFieldsWhy(e Endpoint) string {
 	return ""
 }
 
-// surgeTLS returns the TLS options of a Surge line, or a reason it cannot be expressed.
+// surgeTLS returns the TLS options of a Surge VMess / Trojan line, or a reason it cannot be expressed.
+// REALITY is VLESS's alone in Surge (surgeVLESS).
 func surgeTLS(e Endpoint) (string, string) {
 	switch e.Security {
 	case SecurityReality:
+		if e.Kind == KindTrojan {
+			return "", whyTrojanReality
+		}
 		return "", whyReality
 	case SecurityTLS:
-		s := ", tls=true, sni=" + e.SNI
-		if e.pinned() {
-			s += ", server-cert-fingerprint-sha256=" + e.PinSHA256
-		}
-		return s, ""
+		return ", tls=true" + surgeCert(e), ""
 	}
 	return "", ""
 }
 
-// surgeWS returns the WebSocket options of a Surge line, or a reason the transport is unsupported.
+// surgeCert is the server name and, for a self-signed certificate, its pin: Surge's shared TLS options.
+func surgeCert(e Endpoint) string {
+	s := ", sni=" + e.SNI
+	if e.pinned() {
+		s += ", server-cert-fingerprint-sha256=" + e.PinSHA256
+	}
+	return s
+}
+
+// surgeWS returns the WebSocket and HTTPUpgrade options of a Surge line (HTTPUpgrade is
+// ws-http-upgrade on top of ws=true: iOS 6.0.0 and Mac 6.12.0 and later), "" for raw TCP, or a reason
+// the transport is unsupported.
 func surgeWS(e Endpoint) (string, string) {
 	switch e.transport() {
 	case TransportRaw:
 		return "", ""
-	case TransportWS:
-		s := ", ws=true, ws-path=" + nz(e.Path, "/")
+	case TransportWS, TransportHTTPUpgrade:
+		s := ", ws=true"
+		if e.transport() == TransportHTTPUpgrade {
+			s += ", ws-http-upgrade=true"
+		}
+		s += ", ws-path=" + nz(e.Path, "/")
 		if e.HostHeader != "" {
 			s += ", ws-headers=Host:" + e.HostHeader // Header:Value pairs, as the manual writes them
 		}
@@ -77,14 +92,81 @@ func surgeWS(e Endpoint) (string, string) {
 	return "", whyTransport
 }
 
+// surgeVLESS renders a VLESS line (Surge iOS 6.0.0 and Mac 6.12.0 and later), as the manual's VLESS
+// page writes it: TLS by tls=true, REALITY by reality-public-key (over raw TCP, gRPC or XHTTP), the
+// Vision flow over raw TCP with TLS or REALITY or, with VLESS Encryption, over WebSocket, HTTPUpgrade
+// and XHTTP - never over gRPC. gRPC needs TLS or REALITY. UDP needs no option (XUDP).
+func surgeVLESS(e Endpoint, name string) (string, string) {
+	tr := e.transport()
+	if e.Flow != "" {
+		if e.Flow != "xtls-rprx-vision" {
+			return "", whyProtocol
+		}
+		if tr == TransportGRPC {
+			return "", whyVisionGRPC
+		}
+		if !e.encrypted() && (tr != TransportRaw || (!e.tls() && !e.reality())) {
+			return "", whyTransport
+		}
+	}
+	if e.reality() && tr != TransportRaw && tr != TransportGRPC && tr != TransportXHTTP {
+		return "", whyTransport
+	}
+	var b strings.Builder
+	fmt.Fprintf(&b, "%s = vless, %s, %d, username=%s", name, e.Host, e.Port, e.UUID)
+	if e.encrypted() {
+		if !strings.HasPrefix(e.Encryption, "mlkem768x25519plus.") {
+			return "", whyEncryption
+		}
+		b.WriteString(", encryption=" + e.Encryption) // the client value as Xray writes it
+	}
+	if e.Flow != "" {
+		b.WriteString(", flow=" + e.Flow)
+	}
+	switch e.Security {
+	case SecurityReality:
+		fmt.Fprintf(&b, ", sni=%s, reality-public-key=%s", e.SNI, e.PublicKey)
+		if e.ShortID != "" {
+			b.WriteString(", reality-short-id=" + e.ShortID)
+		}
+	case SecurityTLS:
+		b.WriteString(", tls=true" + surgeCert(e))
+	}
+	switch tr {
+	case TransportGRPC:
+		if !e.tls() && !e.reality() {
+			return "", whyGRPCNoTLS
+		}
+		b.WriteString(", grpc=true, grpc-service-name=" + e.ServiceName)
+	case TransportXHTTP:
+		b.WriteString(", xhttp=true, xhttp-path=" + nz(e.Path, "/"))
+		if e.HostHeader != "" {
+			b.WriteString(", xhttp-host=" + e.HostHeader)
+		}
+		if e.XHTTPMode != "" {
+			b.WriteString(", xhttp-mode=" + e.XHTTPMode)
+		}
+	default:
+		ws, why := surgeWS(e)
+		if why != "" {
+			return "", why
+		}
+		b.WriteString(ws)
+	}
+	return b.String(), ""
+}
+
 // surgeLine renders one endpoint as a Surge [Proxy] line (plus a [WireGuard] section), or says why
-// Surge cannot use it. Surge has no VLESS.
+// Surge cannot use it.
 func surgeLine(e Endpoint, i int) (line, section, why string) {
 	name := surgeName(e.Name)
 	if why := lineFieldsWhy(e); why != "" {
 		return "", "", why
 	}
 	switch e.Kind {
+	case KindVLESS:
+		line, why := surgeVLESS(e, name)
+		return line, "", why
 	case KindVMess, KindTrojan:
 		ws, why := surgeWS(e)
 		if why != "" {
@@ -109,12 +191,16 @@ func surgeLine(e Endpoint, i int) (line, section, why string) {
 		}
 		return line, "", ""
 	case KindHysteria2:
-		if e.Obfs != "" {
-			return "", "", whyObfs
-		}
 		line = fmt.Sprintf("%s = hysteria2, %s, %d, password=%s, sni=%s", name, e.Host, e.Port, e.Password, e.SNI)
 		if e.PinSHA256 != "" {
 			line += ", server-cert-fingerprint-sha256=" + e.PinSHA256
+		}
+		switch e.Obfs { // Salamander: Surge iOS 5.17.0 and Mac 6.4.3 and later
+		case "":
+		case "salamander":
+			line += ", salamander-password=" + e.ObfsPassword
+		default:
+			return "", "", whyObfs
 		}
 		if e.DownMbps > 0 {
 			line += fmt.Sprintf(", download-bandwidth=%d", e.DownMbps)
@@ -187,7 +273,8 @@ func Surge(eps []Endpoint, info Info, subURL string) ([]byte, []string) {
 		fmt.Fprintf(&b, "#!MANAGED-CONFIG %s interval=43200 strict=false\n\n", subURL)
 	}
 	fmt.Fprintf(&b, "# %s - generated by Rosélune.\n\n", oneLine(info.Title))
-	b.WriteString("[General]\nloglevel = notify\nipv6 = true\n")
+	// no loglevel: Surge iOS 6.1 ignores it and drops it from the profile
+	b.WriteString("[General]\nipv6 = true\n")
 	b.WriteString("skip-proxy = 127.0.0.1, 192.168.0.0/16, 10.0.0.0/8, 172.16.0.0/12, 100.64.0.0/10, 169.254.0.0/16, localhost, *.local\n")
 	b.WriteString("dns-server = 1.1.1.1, 8.8.8.8\n")
 	b.WriteString("internet-test-url = https://www.gstatic.com/generate_204\nproxy-test-url = https://www.gstatic.com/generate_204\n\n")
@@ -220,8 +307,11 @@ func Surge(eps []Endpoint, info Info, subURL string) ([]byte, []string) {
 }
 
 // Quantumult X documents its server lines in the sample configuration of its repository
-// (crossutility/Quantumult-X, sample.conf): no Hysteria2 or VLESS Encryption, REALITY through
-// reality-base64-pubkey on lines that use TLS.
+// (crossutility/Quantumult-X, sample.conf, v1.9.0 build 973): REALITY through reality-base64-pubkey on
+// lines that use TLS, AnyTLS (1.7.0), Hysteria2 and mieru (1.9.0); no VLESS Encryption, gRPC,
+// HTTPUpgrade, XHTTP, WireGuard or Snell. Its certificate check is off unless tls-verification=true
+// is written, so every line with TLS carries it (a self-signed certificate is pinned with
+// tls-cert-sha256 on top, as sample.conf says - never tls-verification=false).
 
 // quanxObfs returns the obfs part of a Quantumult X VLESS / VMess / Trojan line.
 func quanxObfs(e Endpoint) (string, string) {
@@ -255,8 +345,14 @@ func quanxTLS(e Endpoint) string {
 	if !e.tls() {
 		return ""
 	}
+	return quanxVerify(e)
+}
+
+// quanxVerify turns the certificate check on (it is off when not written) and pins a self-signed
+// certificate.
+func quanxVerify(e Endpoint) string {
 	s := ", tls-verification=true"
-	if e.pinned() {
+	if e.selfSigned() {
 		s += ", tls-cert-sha256=" + e.PinSHA256
 	}
 	return s
@@ -312,6 +408,31 @@ func quanxLine(e Endpoint) (string, string) {
 	case KindSOCKS:
 		return fmt.Sprintf("socks5=%s, username=%s, password=%s, udp-relay=true, tag=%s", hostPort(e.Host, e.Port),
 			e.Username, e.Password, tag), ""
+	case KindHysteria2: // 1.9.0; always TLS 1.3 over QUIC, so no over-tls
+		line := fmt.Sprintf("hysteria2=%s, password=%s, tls-host=%s%s", hostPort(e.Host, e.Port), e.Password, e.SNI, quanxVerify(e))
+		switch e.Obfs {
+		case "":
+		case "salamander":
+			line += ", salamander-password=" + e.ObfsPassword
+		default:
+			return "", whyObfs
+		}
+		if from, to, ok := e.hop(); ok {
+			line += ", port-hopping=" + from + "-" + to
+		}
+		if e.DownMbps > 0 {
+			line += fmt.Sprintf(", download-bandwidth=%d", e.DownMbps)
+		}
+		return line + ", udp-relay=true, tag=" + tag, ""
+	case KindAnyTLS: // 1.7.0; UDP goes over the TLS connection by itself
+		return fmt.Sprintf("anytls=%s, password=%s, over-tls=true, tls-host=%s%s, udp-relay=true, tag=%s",
+			hostPort(e.Host, e.Port), e.Password, e.SNI, quanxVerify(e), tag), ""
+	case KindMieru: // 1.9.0; mieru over TCP, its UDP relay inside that connection (both options needed)
+		if t := nz(e.Transport, "tcp"); t != "tcp" {
+			return "", whyMieruUDP
+		}
+		return fmt.Sprintf("mieru=%s, username=%s, password=%s, udp-relay=true, udp-over-tcp=true, tag=%s",
+			hostPort(e.Host, e.Port), e.Username, e.Password, tag), ""
 	}
 	return "", whyProtocol
 }

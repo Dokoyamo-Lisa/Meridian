@@ -94,7 +94,7 @@ Report vulnerabilities privately - through the repository's private security adv
 ### Certificates in subscriptions
 
 - Domain certificates are verified by name. Self-signed certificates are pinned: by SHA-256 in
-  Clash/mihomo, Surge and Quantumult X, by the certificate itself in sing-box. Share links cannot
+  Clash/mihomo, Surge, Loon and Quantumult X, by the certificate itself in sing-box. Share links cannot
   make apps pin, so self-signed TLS and Hysteria2 protocols are left out of share-link formats.
 - No format ever contains `insecure`, `allowInsecure` or `skip-cert-verify`; a test renders every
   format with self-signed protocols and fails if one does.

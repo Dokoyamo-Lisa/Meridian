@@ -1166,12 +1166,12 @@ function presets(): { id: string; title: string; text: string; kind: string; d: 
     { id: 'ss', title: 'Shadowsocks 2022', text: t('Simple and supported everywhere. TCP + UDP.'), kind: 'shadowsocks', d: {} },
     { id: 'wg', title: 'WireGuard', text: t('A full VPN for laptops and phones.'), kind: 'wireguard', d: {} },
     { id: 'socks', title: t('SOCKS5 / HTTP proxy'), text: t('For apps that only speak a plain proxy.'), kind: 'socks', d: {} },
-    { id: 'mieru', title: 'mieru', text: t('Looks like random data. Each user gets their own port. mihomo apps, Stash and Shadowrocket.'), kind: 'mieru', d: { mtransport: 'tcp', users: '50' } },
-    { id: 'snell', title: 'Snell', text: t("Surge's own protocol. Each user gets their own port. Surge, Stash, mihomo apps, sing-box."), kind: 'snell', d: { users: '50' } },
+    { id: 'mieru', title: 'mieru', text: t('Looks like random data. Each user gets their own port. mihomo apps, Stash, Shadowrocket, Loon and Quantumult X.'), kind: 'mieru', d: { mtransport: 'tcp', users: '50' } },
+    { id: 'snell', title: 'Snell', text: t("Surge's own protocol. Each user gets their own port. Surge, Stash, mihomo apps, sing-box, Loon."), kind: 'snell', d: { users: '50' } },
     {
       id: 'anytls',
       title: 'AnyTLS',
-      text: t('TLS that hides the TLS-inside-TLS pattern. Each user gets their own port. mihomo apps, sing-box, Surge and Loon; with a domain also Stash, Hiddify and Shadowrocket.'),
+      text: t('TLS that hides the TLS-inside-TLS pattern. Each user gets their own port. mihomo apps, sing-box, Surge, Loon and Quantumult X; with a domain also Stash, Hiddify and Shadowrocket.'),
       kind: 'anytls',
       d: { users: '50', cert_mode: 'self' },
     },
@@ -1645,7 +1645,7 @@ export function ProtocolEditor(props: { servers: Server[]; server?: Server; node
                     }
                     label={t('VLESS Encryption (post-quantum)')}
                     hint={t(
-                      'VLESS encrypts by itself, with a key exchange quantum computers cannot break: it works without TLS, and behind a CDN the CDN cannot read the traffic. The Xray-based apps, Clash Meta apps (Clash Verge Rev, FlClash, Mihomo Party), Stash and Shadowrocket support it.',
+                      'VLESS encrypts by itself, with a key exchange quantum computers cannot break: it works without TLS, and behind a CDN the CDN cannot read the traffic. The Xray-based apps, Clash Meta apps (Clash Verge Rev, FlClash, Mihomo Party), Stash, Shadowrocket, Surge and Loon support it.',
                     )}
                   />
                   {d.encryption && (
@@ -1692,7 +1692,7 @@ export function ProtocolEditor(props: { servers: Server[]; server?: Server; node
               {kind === 'socks' && <Check checked={d.udp} onChange={(v) => set({ udp: v })} label={t('Allow UDP')} hint={t('Games, calls and DNS over UDP work through the proxy.')} />}
               {kind === 'hysteria2' && (
                 <>
-                  <Check checked={d.obfs} onChange={(v) => set({ obfs: v })} label={t('Obfuscate (Salamander)')} hint={t('Hides that the traffic is QUIC, where QUIC is throttled. Surge cannot use it.')} />
+                  <Check checked={d.obfs} onChange={(v) => set({ obfs: v })} label={t('Obfuscate (Salamander)')} hint={t('Hides that the traffic is QUIC, where QUIC is throttled.')} />
                   <Check
                     checked={d.hop}
                     onChange={(v) => set({ hop: v })}

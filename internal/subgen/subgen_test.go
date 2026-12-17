@@ -130,7 +130,7 @@ func TestSurgeLinesAreContained(t *testing.T) {
 	if headers != 1 {
 		t.Fatalf("a name injected a section header:\n%s", text)
 	}
-	if len(skipped) != 1 { // Surge has no VLESS
+	if len(skipped) != 0 { // Surge 6 has VLESS with REALITY
 		t.Fatalf("skipped = %v", skipped)
 	}
 	if !strings.Contains(text, "password=c2VydmVya2V5c2VydmVyaw==:dXNlcmtleXVzZXJrZXl1cw==,") {
@@ -141,16 +141,16 @@ func TestSurgeLinesAreContained(t *testing.T) {
 func TestQuantumultXLinesAreContained(t *testing.T) {
 	body, _ := QuantumultX(endpoints())
 	lines := strings.Split(strings.TrimSpace(string(body)), "\n")
-	if len(lines) != 2 { // REALITY and Shadowsocks
-		t.Fatalf("expected 2 lines, got %d:\n%s", len(lines), body)
+	if len(lines) != 3 { // REALITY, Hysteria2 (1.9.0) and Shadowsocks
+		t.Fatalf("expected 3 lines, got %d:\n%s", len(lines), body)
 	}
 	for _, l := range lines {
 		if strings.Count(l, "tag=") != 1 || strings.Contains(l, "server=6.6.6.6") {
 			t.Fatalf("injected parameters: %s", l)
 		}
 	}
-	if !strings.Contains(lines[1], "password=c2VydmVya2V5c2VydmVyaw==:dXNlcmtleXVzZXJrZXl1cw==,") {
-		t.Errorf("the Shadowsocks 2022 key was changed: %s", lines[1])
+	if !strings.Contains(lines[2], "password=c2VydmVya2V5c2VydmVyaw==:dXNlcmtleXVzZXJrZXl1cw==,") {
+		t.Errorf("the Shadowsocks 2022 key was changed: %s", lines[2])
 	}
 }
 
@@ -190,10 +190,10 @@ func TestLoon(t *testing.T) {
 	if line, _ := loonLine(wg); !strings.Contains(line, ",endpoint=[2001:db8::10]:51820") {
 		t.Errorf("IPv6 endpoint: %s", line)
 	}
-	// Loon's own format has no gRPC, HTTPUpgrade or XHTTP
+	// Loon's own format has no HTTPUpgrade (transport=http is header obfuscation)
 	for _, e := range matrix() {
-		if e.Kind == KindVLESS && e.transport() == TransportGRPC && WhyNot(FormatLoon, e) != whyTransport {
-			t.Errorf("gRPC in Loon: %q", WhyNot(FormatLoon, e))
+		if e.transport() == TransportHTTPUpgrade && WhyNot(FormatLoon, e) != whyTransport {
+			t.Errorf("HTTPUpgrade in Loon: %q", WhyNot(FormatLoon, e))
 		}
 	}
 }
@@ -210,7 +210,7 @@ func TestLineValues(t *testing.T) {
 	}
 	ws := Endpoint{Name: "ws", Kind: KindVMess, Host: "203.0.113.7", Port: 443, UUID: "8f4c2c0e-1b7a-4b0e-9d0a-2f9f1b8c7d6e",
 		Transport: TransportWS, Path: "/ws?ed=2048", HostHeader: "cdn.example.com", Security: SecurityTLS, SNI: "cdn.example.com"}
-	if line, why := loonLine(ws); why != "" || !strings.Contains(line, ",path=/ws?ed=2048,host=cdn.example.com,") {
+	if line, why := loonLine(ws); why != "" || !strings.Contains(line, `,path="/ws?ed=2048",host="cdn.example.com",`) {
 		t.Errorf("loon: %s %s", line, why)
 	}
 	if line, _, why := surgeLine(ws, 0); why != "" || !strings.Contains(line, "ws-path=/ws?ed=2048") {

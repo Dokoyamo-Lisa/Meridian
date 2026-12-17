@@ -8,12 +8,14 @@ import (
 
 // Loon reads proxies in its own line format ("name=protocol,host,port,..."), as its manual writes
 // them (Loon documentation, Node, https://nsloon.app/docs/Node/): protocol names as written there,
-// the TLS server name in "sni", a self-signed certificate pinned by "tls-cert-sha256". AnyTLS is the
-// manual's line (Build 945 and later), with a self-signed certificate pinned the same way; Snell
-// (version 4 and 5, 3.5.4 build 1017), mieru (over TCP: its "udp" carries UDP inside the TCP
-// connection), XHTTP and VLESS Encryption are the manual's lines too - the newest of them reached
-// TestFlight builds first. Certificate checks are never turned off. It does not read wireguard://
-// share links, and its own format has no gRPC or HTTPUpgrade.
+// the TLS server name in "sni", a self-signed certificate pinned by "tls-cert-sha256", and quoted
+// path, host and gRPC service name. AnyTLS is the manual's line (Build 945 and later), with a
+// self-signed certificate pinned the same way; Snell (version 4 and 5, 3.5.4 build 1017), mieru (over
+// TCP: its "udp" carries UDP inside the TCP connection), XHTTP, gRPC (3.5.4: VLESS, VMess and Trojan,
+// over TLS, REALITY or plain HTTP/2) and VLESS Encryption are the manual's lines too. REALITY works
+// with VLESS and Trojan over raw TCP, gRPC and XHTTP (3.3.1 and 3.5.1), not over WebSocket.
+// Certificate checks are never turned off. It does not read wireguard:// share links, and its own
+// format has no HTTPUpgrade (its transport=http is HTTP header obfuscation).
 
 // loonTLS returns the TLS options of a Loon VMess / VLESS / Trojan line: a self-signed certificate
 // is pinned (tls-cert-sha256), never left unchecked.
@@ -31,7 +33,8 @@ func loonTLS(e Endpoint) string {
 		return ""
 	}
 	b.WriteString(loonProfile(e))
-	if len(e.ALPN) > 0 && e.Kind == KindTrojan { // the manual has alpn for Trojan only
+	// the manual has alpn for Trojan only; gRPC is always HTTP/2 and takes no other value
+	if len(e.ALPN) > 0 && e.Kind == KindTrojan && e.transport() != TransportGRPC {
 		b.WriteString(`,alpn="` + strings.Join(e.ALPN, ",") + `"`)
 	}
 	return b.String()
@@ -54,15 +57,20 @@ func loonTransport(e Endpoint) (string, string) {
 	case TransportRaw:
 		return ",transport=tcp", ""
 	case TransportWS:
-		s := ",transport=ws,path=" + nz(e.Path, "/")
+		s := `,transport=ws,path="` + nz(e.Path, "/") + `"`
 		if e.HostHeader != "" {
-			s += ",host=" + e.HostHeader
+			s += `,host="` + e.HostHeader + `"`
 		}
 		return s, ""
+	case TransportGRPC: // Loon 3.5.4: the service name as the server has it (none: left out), mode gun
+		if e.ServiceName == "" {
+			return ",transport=grpc", ""
+		}
+		return `,transport=grpc,grpc-service-name="` + e.ServiceName + `"`, ""
 	case TransportXHTTP: // modes as Xray names them: auto, packet-up, stream-up, stream-one
-		s := ",transport=xhttp,path=" + nz(e.Path, "/")
+		s := `,transport=xhttp,path="` + nz(e.Path, "/") + `"`
 		if e.HostHeader != "" {
-			s += ",host=" + e.HostHeader
+			s += `,host="` + e.HostHeader + `"`
 		}
 		if e.XHTTPMode != "" {
 			s += ",xhttp-mode=" + e.XHTTPMode
@@ -88,7 +96,7 @@ func loonLine(e Endpoint) (string, string) {
 		if why != "" {
 			return "", why
 		}
-		if e.reality() && e.transport() != TransportRaw {
+		if e.reality() && e.transport() == TransportWS { // REALITY: raw TCP, gRPC and XHTTP
 			return "", whyTransport
 		}
 		var line string
@@ -103,7 +111,9 @@ func loonLine(e Endpoint) (string, string) {
 			}
 			line = fmt.Sprintf(`%s=Trojan,%s,%d,"%s"%s`, name, e.Host, e.Port, e.Password, tr)
 		}
-		if e.Kind != KindTrojan {
+		// Trojan implies TLS over raw TCP and WebSocket; the manual's gRPC and XHTTP tables write
+		// over-tls=true for TLS and REALITY alike
+		if e.Kind != KindTrojan || e.transport() == TransportGRPC || e.transport() == TransportXHTTP {
 			line += ",over-tls=" + strconv.FormatBool(e.tls() || e.reality())
 		}
 		if e.Kind == KindVLESS && e.Flow != "" {

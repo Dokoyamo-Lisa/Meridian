@@ -119,9 +119,9 @@ only needs a panel address with IPv6 (an AAAA record) - the dialog says so when 
 | **Shadowsocks 2022** | Simple and supported everywhere, TCP and UDP - including Surge and Quantumult X. |
 | **WireGuard** | A full VPN for laptops, phones and offices. |
 | **SOCKS5 / HTTP proxy** | For apps that only speak a plain proxy. |
-| **mieru** | Looks like random data. mihomo apps (Clash Verge Rev, FlClash, Mihomo Party), Stash, Shadowrocket (2.2.81 and later) and Loon (over TCP; its newest builds, TestFlight first). |
+| **mieru** | Looks like random data. mihomo apps (Clash Verge Rev, FlClash, Mihomo Party), Stash, Shadowrocket (2.2.81 and later), Loon (3.5.4 and later) and Quantumult X (1.9 and later) - the last two over TCP. |
 | **Snell** | Surge's own protocol: Surge, Stash, mihomo apps, sing-box and Loon (3.5.4 and later). |
-| **AnyTLS** | TLS that hides the TLS-inside-TLS pattern: mihomo apps, sing-box, Surge and Loon; with a domain certificate also Stash, Hiddify and Shadowrocket. |
+| **AnyTLS** | TLS that hides the TLS-inside-TLS pattern: mihomo apps, sing-box, Surge, Loon and Quantumult X; with a domain certificate also Stash, Hiddify and Shadowrocket. |
 
 Each is only a starting point: change the protocol, transport (raw, WebSocket, gRPC, HTTPUpgrade,
 XHTTP), security (REALITY, TLS, none) and every other setting in the same form.
@@ -140,12 +140,19 @@ do instead. Below the form you see which apps can use the protocol as configured
   Clash Meta apps (Clash Verge Rev, FlClash, Mihomo Party), sing-box, Stash, Loon, Quantumult X and
   the Xray-based apps (v2rayN, v2rayNG, v2Box...) can use it; Shadowrocket, Hiddify and Surge
   cannot, so VLESS with REALITY stays the better default.
+- **Surge 6** (iOS 6.0, Mac 6.12 and later) takes VLESS: REALITY over raw TCP, gRPC or XHTTP, TLS
+  (a self-signed certificate pinned), the Vision flow, VLESS Encryption, and WebSocket, HTTPUpgrade,
+  gRPC (with TLS or REALITY) and XHTTP; VMess and Trojan over HTTPUpgrade too. An older Surge does
+  not know these lines: update Surge before refreshing the profile.
+- **Loon** (3.5.4 and later) takes gRPC for VLESS, VMess and Trojan, and REALITY with VLESS and Trojan
+  over raw TCP, gRPC or XHTTP. **Quantumult X** (1.9 and later) takes Hysteria2 - Salamander and
+  port hopping included - mieru over TCP, and AnyTLS (1.7 and later), its certificate check always on.
 - **VLESS Encryption** (VLESS): VLESS encrypts by itself with a post-quantum key exchange (ML-KEM-768
   with X25519; the panel makes the keys). It works without TLS - then choose the *random* look, which
   looks like random data - and behind a CDN the CDN cannot read the traffic. The Xray-based apps, the
-  Clash Meta apps, Stash, Shadowrocket (2.2.78 and later) and Loon (its newest builds) can use it.
-  sing-box 1.14 has no field for it, so Hiddify, NekoBox, Karing, Surge and Quantumult X are left
-  out; the protocol page
+  Clash Meta apps, Stash, Shadowrocket (2.2.78 and later), Surge (iOS 6.0, Mac 6.12 and later) and
+  Loon (3.5.4 and later) can use it. sing-box 1.14 has no field for it, so Hiddify, NekoBox, Karing
+  and Quantumult X are left out; the protocol page
   lists them. *How the server proves itself*: X25519 keeps links short; ML-KEM-768 is post-quantum
   too but makes every link and QR code about 1.6 KB longer. Turning it on or off, or changing it,
   means its devices must refresh their subscription.
@@ -154,7 +161,8 @@ do instead. Below the form you see which apps can use the protocol as configured
   that slow down one long UDP flow. The agent redirects the range with nftables, live - Hysteria2
   does not restart. Open the range for UDP in the provider's firewall, keep it free of other
   programs and below 32768 (the server's own connections use the ports above). The Clash Meta apps,
-  sing-box, Stash, Surge, Loon, v2rayN, v2rayNG and NekoBox hop; other apps use the port itself.
+  sing-box, Stash, Surge, Loon, Quantumult X, v2rayN, v2rayNG and NekoBox hop; other apps use the port
+  itself.
   It needs nftables and agent 1.0, and is not offered where the provider decides the ports.
 - Ports are chosen for you (443 first for TLS, REALITY and Hysteria2 where it is free; 8388 for
   Shadowsocks, 51820 for WireGuard) and can be changed. On a server whose provider decides the
@@ -189,12 +197,13 @@ do instead. Below the form you see which apps can use the protocol as configured
   servers or be a proxy pass exit, and have no configuration as code. Users with a speed limit do
   not get mieru over UDP (a speed limit stalls it); mieru over TCP and Snell keep to limits.
   Links: mieru goes to the mihomo apps, Stash, Shadowrocket (2.2.81 and later, as mieru's simple
-  link) and Loon (mieru over TCP); Snell to Surge, Stash, Loon, the mihomo apps and sing-box (SFI, SFA, SFM, 1.14 and later: older
+  link), Loon and Quantumult X (mieru over TCP); Snell to Surge, Stash, Loon, the mihomo apps and sing-box (SFI, SFA, SFM, 1.14 and later: older
   sing-box apps would refuse the whole profile, so theirs leaves it out) as version 4.
 - **AnyTLS** works the same way - one small server per user, on their own port - with sing-box
   (from its GitHub releases, checksum checked; about 15-25 MB of memory per user) and TCP only. It
   always runs over TLS: a **self-signed** certificate (no domain needed) is pinned by the mihomo
-  apps, sing-box, Surge (iOS 5.17, Mac 6.4.3 and later) and Loon (Build 945 and later); with
+  apps, sing-box, Surge (iOS 5.17, Mac 6.4.3 and later), Loon (Build 945 and later) and Quantumult X
+  (1.7 and later); with
   **Let's Encrypt**, your own or a **shared** certificate, Stash, the Hiddify apps (Hiddify, NekoBox,
   Karing) and Shadowrocket (2.2.65 and later) can use it too. A
   renewed certificate is read again without a restart. It needs agent 1.3.1 and nftables.

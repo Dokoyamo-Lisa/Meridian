@@ -58,7 +58,11 @@ func TestSetupScript(t *testing.T) {
 		t.Errorf("the kept result file was not removed")
 	}
 
-	// a new script runs once and reports its exit code
+	// a new script runs once the server is prepared, once, and reports its exit code
+	if os.Geteuid() != 0 {
+		t.Skip("not root: the script runs in /root, as the agent does")
+	}
+	a.prep.st = &proto.Prepare{Finished: time.Now().Unix()}
 	a.full = st
 	st.Setup = &proto.SetupScript{Version: 200, Shell: "/bin/sh", Script: "echo hello; exit 3"}
 	a.maybeSetup(st)

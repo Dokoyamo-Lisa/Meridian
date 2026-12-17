@@ -363,6 +363,49 @@ proxies:
     tls: true
     sni: proxy.example.com
     server-cert-fingerprint: abababababababababababababababababababababababababababababababab
+  - name: Lab v4 · VLESS XHTTP REALITY
+    type: vless
+    server: 203.0.113.10
+    port: 8444
+    uuid: 8f4c2c0e-1b7a-4b0e-9d0a-2f9f1b8c7d6e
+    udp: true
+    network: xhttp
+    xhttp-opts:
+      path: /xr
+      mode: stream-one
+    tls: true
+    sni: www.apple.com
+    client-fingerprint: chrome
+    reality-opts:
+      public-key: gUZPg8yD1oW4n7sGQ4c3n3cYlL3S2mE4n5Yv6Q7R8S0
+      short-id: a1b2c3d4
+  - name: Lab v4 · Trojan gRPC REALITY
+    type: trojan
+    server: 203.0.113.10
+    port: 8445
+    password: dHJvamFucGFzc3dvcmQ
+    udp: true
+    network: grpc
+    grpc-opts:
+      grpc-service-name: grpcsvc
+    sni: www.microsoft.com
+    reality-opts:
+      public-key: gUZPg8yD1oW4n7sGQ4c3n3cYlL3S2mE4n5Yv6Q7R8S0
+      short-id: a1b2c3d4
+  - name: Lab v4 · AnyTLS
+    type: anytls
+    server: 203.0.113.10
+    port: 32001
+    password: anytls-password
+    udp: true
+    sni: proxy.example.com
+  - name: Lab v4 · mieru
+    type: mieru
+    server: 203.0.113.10
+    port: 30001
+    transport: tcp
+    username: u7
+    password: mieru-password
   - name: Lab cdn · VLESS WS CDN
     type: vless
     server: cdn.example.com
@@ -413,6 +456,10 @@ proxy-groups:
       - Lab v4 · SOCKS5
       - Lab v4 · HTTPS
       - Lab v4 · HTTPS pinned
+      - Lab v4 · VLESS XHTTP REALITY
+      - Lab v4 · Trojan gRPC REALITY
+      - Lab v4 · AnyTLS
+      - Lab v4 · mieru
       - Lab cdn · VLESS WS CDN
       - DIRECT
   - name: Auto
@@ -451,6 +498,10 @@ proxy-groups:
       - Lab v4 · SOCKS5
       - Lab v4 · HTTPS
       - Lab v4 · HTTPS pinned
+      - Lab v4 · VLESS XHTTP REALITY
+      - Lab v4 · Trojan gRPC REALITY
+      - Lab v4 · AnyTLS
+      - Lab v4 · mieru
       - Lab cdn · VLESS WS CDN
 rules:
   - IP-CIDR,127.0.0.0/8,DIRECT,no-resolve
@@ -470,3 +521,5 @@ rules:
 # --- left out of this format ---
 # Lab v4 · VLESS WS TLS ENC (this app takes the Vision flow with VLESS Encryption only over raw TCP or XHTTP - turn the Vision flow off)
 # Lab v4 · VMess XHTTP TLS (this app does not support this transport)
+# Lab v4 · VMess HTTPUpgrade TLS (this app does not support this transport)
+# Lab v4 · AnyTLS pinned (this app cannot check a self-signed certificate - give the protocol a domain certificate (Let's Encrypt, your own or a shared one))

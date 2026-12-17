@@ -1,6 +1,17 @@
 # Meridian status
 
-Last updated 2026-12-16 (version 1.7.0).
+Last updated 2026-12-17 (version 1.7.2).
+
+## Tested for 1.7.2
+
+- **Subscriptions for the apps of December 2026** (`TestSurgeVLESS`, `TestSurgeHysteria2Salamander`,
+  `TestLoonGRPCAndReality`, `TestQuantumultXNewProtocols`, `TestGolden`, `TestSoloKinds`, `TestAnyTLS`,
+  `TestEveryAcceptedProtocolWorks`): Surge's VLESS, HTTPUpgrade and Salamander lines, Loon's gRPC and
+  REALITY over gRPC and XHTTP, and Quantumult X's Hysteria2, mieru and AnyTLS lines were checked field
+  by field against each app's manual (manual.nssurge.com Policies, nsloon.app Node, the
+  crossutility/Quantumult-X sample.conf v1.9.0) and kept in `testdata/golden`. Every Quantumult X line
+  that uses TLS turns its certificate check on. Not run in the apps themselves (none has a parser to
+  run here, and the e2e VM is not on this machine).
 
 ## Tested for 1.7.0
 

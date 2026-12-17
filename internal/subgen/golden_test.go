@@ -17,12 +17,14 @@ import (
 //   - Stash: stash.wiki, Proxy Protocols › Proxy Types (common fields, Shadowsocks, SOCKS5, HTTP,
 //     VMess, Trojan with Reality, Hysteria2 with port hopping, VLESS with VLESS Encryption, XHTTP,
 //     Reality and XTLS Vision, WireGuard)
-//   - Surge: the Surge knowledge base, Policies (VMess, Trojan, Shadowsocks, SOCKS5, HTTP, Hysteria 2
-//     with port-hopping, WireGuard, TLS parameters), Policy Groups and Rules
-//   - Quantumult X: crossutility/Quantumult-X, sample.conf (server lines for shadowsocks, vmess, vless
-//     with reality-base64-pubkey and vless-flow, trojan, http, socks5)
+//   - Surge: the Surge manual, Policies (VLESS with REALITY, Vision, VLESS Encryption, ws, ws-http-upgrade,
+//     grpc and xhttp; VMess, Trojan, Shadowsocks, SOCKS5, HTTP, Hysteria 2 with port-hopping and
+//     salamander-password, AnyTLS, WireGuard, TLS parameters), Policy Groups and Rules
+//   - Quantumult X: crossutility/Quantumult-X, sample.conf v1.9.0 (server lines for shadowsocks, vmess,
+//     vless with reality-base64-pubkey and vless-flow, trojan, http, socks5, hysteria2, anytls, mieru)
 //   - Loon: the Loon manual, Node › Single-Node Configuration (Shadowsocks, VMess, VLESS, Trojan with
-//     Reality, Hysteria2 with server-ports, WireGuard with [IPv6]:port endpoints, HTTP, SOCKS5)
+//     Reality, gRPC and XHTTP, Hysteria2 with server-ports, AnyTLS, mieru, WireGuard with [IPv6]:port
+//     endpoints, HTTP, SOCKS5)
 //   - Shadowrocket documents nothing: its links are the share-link standard (XTLS/Xray-core#716)
 //     limited to what it is known to read.
 //
@@ -90,6 +92,16 @@ func goldenEndpoints() []Endpoint {
 			SNI: "proxy.example.com", ALPN: []string{"http/1.1"}},
 		{Name: "HTTPS pinned", Kind: KindHTTP, Port: 3129, Username: "s7.n122", Password: "http-password", Security: SecurityTLS,
 			SNI: "proxy.example.com", ALPN: []string{"http/1.1"}, PinSHA256: gPin, CertPEM: gPEM},
+		{Name: "VLESS XHTTP REALITY", Kind: KindVLESS, Port: 8444, UUID: gUUID, Transport: TransportXHTTP, Path: "/xr",
+			XHTTPMode: "stream-one", Security: SecurityReality, SNI: "www.apple.com", Fingerprint: "chrome", PublicKey: gPBK, ShortID: gSID},
+		{Name: "Trojan gRPC REALITY", Kind: KindTrojan, Port: 8445, Password: "dHJvamFucGFzc3dvcmQ", Transport: TransportGRPC,
+			ServiceName: "grpcsvc", Security: SecurityReality, SNI: "www.microsoft.com", Fingerprint: "chrome", PublicKey: gPBK, ShortID: gSID},
+		{Name: "VMess HTTPUpgrade TLS", Kind: KindVMess, Port: 2097, UUID: gUUID, Transport: TransportHTTPUpgrade, Path: "/up",
+			HostHeader: "proxy.example.com", Security: SecurityTLS, SNI: "proxy.example.com", Fingerprint: "chrome", ALPN: []string{"http/1.1"}},
+		{Name: "AnyTLS", Kind: KindAnyTLS, Port: 32001, Password: "anytls-password", SNI: "proxy.example.com", Fingerprint: "chrome"},
+		{Name: "AnyTLS pinned", Kind: KindAnyTLS, Port: 32002, Password: "anytls-password", SNI: "www.bing.com", Fingerprint: "chrome",
+			PinSHA256: gPin, CertPEM: gPEM},
+		{Name: "mieru", Kind: KindMieru, Port: 30001, Username: "u7", Password: "mieru-password", Transport: "tcp"},
 	}
 	var out []Endpoint
 	label := map[string]string{goldenHosts[0]: "v4", goldenHosts[1]: "v6", goldenHosts[2]: "dns", "cdn.example.com": "cdn"}

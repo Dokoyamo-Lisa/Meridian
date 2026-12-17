@@ -165,6 +165,9 @@ const (
 	whyMieruUDP      = "this app runs mieru over TCP only - choose the TCP transport"
 	// Stash documents the Vision flow with VLESS Encryption over raw TCP and XHTTP only
 	whyVisionStash = "this app takes the Vision flow with VLESS Encryption only over raw TCP or XHTTP - turn the Vision flow off"
+	// Surge's VLESS page: Vision is not allowed over gRPC, and gRPC needs TLS or REALITY
+	whyVisionGRPC = "this app does not take the Vision flow over gRPC - turn the Vision flow off"
+	whyGRPCNoTLS  = "this app runs gRPC only with TLS or REALITY - choose TLS or REALITY"
 )
 
 // encrypted says the endpoint uses VLESS Encryption.

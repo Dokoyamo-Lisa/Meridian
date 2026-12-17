@@ -17,13 +17,13 @@ func yamlOf(t *testing.T, m omap) string {
 	return string(b)
 }
 
-// TestSoloKinds: mieru goes to mihomo, Stash, Shadowrocket and Loon (over TCP), Snell (version 4)
-// to mihomo, Stash, Surge, sing-box and Loon; every other app says why not.
+// TestSoloKinds: mieru goes to mihomo, Stash, Shadowrocket, Loon and Quantumult X (the last two over
+// TCP), Snell (version 4) to mihomo, Stash, Surge, sing-box and Loon; every other app says why not.
 func TestSoloKinds(t *testing.T) {
 	mieru := Endpoint{Name: "Tokyo · mieru", Kind: KindMieru, Host: "203.0.113.5", Port: 30001, Username: "u7", Password: "p-very-secret-1234", Transport: "tcp"}
 	snell := Endpoint{Name: "Tokyo · Snell", Kind: KindSnell, Host: "203.0.113.5", Port: 31001, Password: "psk-very-secret-12345"}
 	want := map[string]map[string]bool{
-		KindMieru: {"mihomo": true, "stash": true, "shadowrocket": true, "loon": true},
+		KindMieru: {"mihomo": true, "stash": true, "shadowrocket": true, "loon": true, "quanx": true},
 		KindSnell: {"mihomo": true, "stash": true, "surge": true, "singbox": true, "loon": true},
 	}
 	for _, e := range []Endpoint{mieru, snell} {
@@ -57,10 +57,16 @@ func TestSoloKinds(t *testing.T) {
 	if l, why := loonLine(mieru); why != "" || l != `Tokyo · mieru=mieru,203.0.113.5,30001,"u7","p-very-secret-1234",udp=true` {
 		t.Errorf("Loon mieru: %q %s", l, why)
 	}
+	if l, why := quanxLine(mieru); why != "" || l != "mieru=203.0.113.5:30001, username=u7, password=p-very-secret-1234, udp-relay=true, udp-over-tcp=true, tag=Tokyo · mieru" {
+		t.Errorf("Quantumult X mieru: %q %s", l, why)
+	}
 	overUDP := mieru
 	overUDP.Transport = "udp"
 	if _, why := loonLine(overUDP); why != whyMieruUDP {
 		t.Errorf("Loon mieru over UDP: %s", why)
+	}
+	if _, why := quanxLine(overUDP); why != whyMieruUDP {
+		t.Errorf("Quantumult X mieru over UDP: %s", why)
 	}
 	if o, _, why := singboxOutbound(snell); why != "" || o == nil {
 		t.Errorf("sing-box snell: %s", why)
@@ -108,9 +114,9 @@ func TestShadowrocketReadsWhatItSupports(t *testing.T) {
 	if _, why := loonLine(bad); why != whyEncryption {
 		t.Errorf("Loon took an unknown mode: %s", why)
 	}
-	// Surge has no VLESS at all, so the reason is the protocol, not the encryption field.
-	if why := WhyNot(FormatSurge, enc); why != whyProtocol {
-		t.Errorf("surge: %s", why)
+	// Surge 6 takes the client value as it is (encryption=)
+	if l, _, why := surgeLine(enc, 0); why != "" || !strings.Contains(l, ", encryption=mlkem768x25519plus.native.0rtt."+gEncKey+", flow=xtls-rprx-vision,") {
+		t.Errorf("surge: %q %s", l, why)
 	}
 	if o, _, why := singboxOutbound(enc); why != whyEncryption || o != nil {
 		t.Errorf("sing-box emitted an encrypted VLESS node: %v %s", o, why)
@@ -146,17 +152,18 @@ func TestShadowrocketReadsWhatItSupports(t *testing.T) {
 }
 
 // TestAnyTLS: AnyTLS with a domain certificate goes to mihomo, Stash, Surge, sing-box, the
-// Hiddify family, Shadowrocket (a link) and Loon; with a self-signed one only to the apps that pin
-// it - mihomo (fingerprint), sing-box (the certificate itself), Surge and Loon
-// (server-cert-fingerprint-sha256 / tls-cert-sha256). Nothing ever turns certificate checks off.
+// Hiddify family, Shadowrocket (a link), Loon and Quantumult X; with a self-signed one only to the
+// apps that pin it - mihomo (fingerprint), sing-box (the certificate itself), Surge, Loon and
+// Quantumult X (server-cert-fingerprint-sha256 / tls-cert-sha256). Nothing ever turns certificate
+// checks off.
 func TestAnyTLS(t *testing.T) {
 	domain := Endpoint{Name: "Tokyo · AnyTLS", Kind: KindAnyTLS, Host: "203.0.113.5", Port: 32001,
 		Password: "Pa55-word_very-secret1", SNI: "proxy.example.com", Fingerprint: "chrome"}
 	self := domain
 	self.SNI, self.PinSHA256, self.CertPEM = "www.bing.com", strings.Repeat("ab", 32), "-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----"
 	want := map[bool]map[string]bool{
-		false: {"mihomo": true, "stash": true, "surge": true, "singbox": true, "hiddify": true, "shadowrocket": true, "loon": true},
-		true:  {"mihomo": true, "surge": true, "singbox": true, "loon": true},
+		false: {"mihomo": true, "stash": true, "surge": true, "singbox": true, "hiddify": true, "shadowrocket": true, "loon": true, "quanx": true},
+		true:  {"mihomo": true, "surge": true, "singbox": true, "loon": true, "quanx": true},
 	}
 	for _, e := range []Endpoint{domain, self} {
 		for _, s := range Support(e) {
@@ -209,6 +216,13 @@ func TestAnyTLS(t *testing.T) {
 	}
 	if l, why := loonLine(self); why != "" || !strings.Contains(l, "tls-cert-sha256="+pin) || strings.Contains(l, "skip-cert-verify") {
 		t.Errorf("Loon pinned AnyTLS: %q %s", l, why)
+	}
+	// Quantumult X: its certificate check is off unless written, so it is always written
+	if l, why := quanxLine(domain); why != "" || l != "anytls=203.0.113.5:32001, password=Pa55-word_very-secret1, over-tls=true, tls-host=proxy.example.com, tls-verification=true, udp-relay=true, tag=Tokyo · AnyTLS" {
+		t.Errorf("Quantumult X AnyTLS: %q %s", l, why)
+	}
+	if l, why := quanxLine(self); why != "" || !strings.Contains(l, ", tls-verification=true, tls-cert-sha256="+pin+",") {
+		t.Errorf("Quantumult X pinned AnyTLS: %q %s", l, why)
 	}
 	if _, err := XrayOutbound(domain, "t"); err == nil {
 		t.Error("Xray cannot reach an AnyTLS server")

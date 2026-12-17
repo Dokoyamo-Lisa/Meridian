@@ -100,11 +100,11 @@ var kindList = []kindInfo{
 		Securities: []string{secNone, secTLS},
 		Blurb:      "A proxy with a username and password for browsers and apps that only speak HTTP proxy. With TLS it becomes an encrypted HTTPS proxy."},
 	{Kind: subgen.KindMieru, Label: "mieru", Short: "mieru", Engine: "solo", Transports: []string{"tcp", "udp"},
-		Blurb: "Looks like random data, with no pattern to spot. Each user gets their own port and a small process on the server. Apps: Clash Verge Rev, FlClash, Mihomo Party and other mihomo apps, Stash."},
+		Blurb: "Looks like random data, with no pattern to spot. Each user gets their own port and a small process on the server. Apps: Clash Verge Rev, FlClash, Mihomo Party and other mihomo apps, Stash, Shadowrocket, Loon and Quantumult X (over TCP)."},
 	{Kind: subgen.KindSnell, Label: "Snell", Short: "Snell", Engine: "solo",
-		Blurb: "Surge's own protocol, fast and light (server 5, apps speak version 4). Each user gets their own port and a small process on the server. Apps: Surge, Stash, mihomo apps, sing-box."},
+		Blurb: "Surge's own protocol, fast and light (server 5, apps speak version 4). Each user gets their own port and a small process on the server. Apps: Surge, Stash, mihomo apps, sing-box, Loon."},
 	{Kind: subgen.KindAnyTLS, Label: "AnyTLS", Short: "AnyTLS", Engine: "solo",
-		Blurb: "TLS with padding that hides the tell-tale pattern of TLS inside TLS. A domain certificate works in every app with AnyTLS; a self-signed one (pinned) in mihomo apps, sing-box and Surge. Each user gets their own port and a small process on the server. Apps: Clash Verge Rev, FlClash, Mihomo Party, sing-box, Surge, Stash, Hiddify."},
+		Blurb: "TLS with padding that hides the tell-tale pattern of TLS inside TLS. A domain certificate works in every app with AnyTLS; a self-signed one (pinned) in mihomo apps, sing-box, Surge, Loon and Quantumult X. Each user gets their own port and a small process on the server. Apps: Clash Verge Rev, FlClash, Mihomo Party, sing-box, Surge, Stash, Hiddify, Shadowrocket, Loon, Quantumult X."},
 }
 
 func kindOf(kind string) (kindInfo, bool) {
@@ -2061,7 +2061,7 @@ func protocolNotes(kind string, raw json.RawMessage, acmePort int) []string {
 		case certACME:
 			out = append(out, fmt.Sprintf("Point %s at this server and %s: the agent gets and renews the certificate there.", s.SNI, port80))
 		case certSelf:
-			out = append(out, "Self-signed certificate: mihomo apps, sing-box and Surge pin it and check it exactly; Stash and the Hiddify apps cannot pin one and leave this protocol out - give it a domain certificate for them.")
+			out = append(out, "Self-signed certificate: mihomo apps, sing-box, Surge, Loon and Quantumult X pin it and check it exactly; Stash and the Hiddify apps cannot pin one and leave this protocol out - give it a domain certificate for them.")
 		case certCustom:
 			if why := publicTrust(s.CertPEM); why != "" {
 				out = append(out, "Apps will refuse its certificate: "+why+". Links never turn certificate checks off.")

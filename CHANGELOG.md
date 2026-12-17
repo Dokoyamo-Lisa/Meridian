@@ -1,5 +1,47 @@
 # Changelog
 
+## 1.7.2 - 2026-12-17
+
+**Subscriptions for the apps of December 2026.** Each app's current manual was read again (Surge 6.1,
+Loon 3.5.4, Quantumult X 1.9.1, Shadowrocket 2.2.93, Stash 5.1, mihomo 1.19.35, sing-box 1.14.9, and the
+share-link apps), and the subscriptions now send what each app reads. Upgrade the panel (**Settings ›
+Updates** - nobody is disconnected); agents and servers do not change, and devices get the new lines
+when they refresh their subscription.
+
+- **Surge: VLESS** (iOS 6.0, Mac 6.12 and later). VLESS with REALITY (over raw TCP, gRPC or XHTTP), TLS
+  (a self-signed certificate pinned with `server-cert-fingerprint-sha256`), the Vision flow, VLESS
+  Encryption, and WebSocket, HTTPUpgrade, gRPC and XHTTP - so the default VLESS · REALITY protocol now
+  works in Surge. VMess and Trojan get HTTPUpgrade (`ws-http-upgrade`), and Hysteria2 with Salamander
+  obfuscation is no longer left out (`salamander-password`). What Surge's manual does not allow stays
+  out with its reason: the Vision flow over gRPC, gRPC without TLS, Trojan with REALITY. The profile no
+  longer writes `loglevel`, which Surge 6.1 ignores. An older Surge does not know the new lines:
+  update Surge before refreshing.
+- **Loon: gRPC, and REALITY on more transports** (3.5.4). VLESS, VMess and Trojan over gRPC (with TLS,
+  REALITY or plain HTTP/2), and REALITY with VLESS and Trojan over gRPC and XHTTP besides raw TCP.
+  `path`, `host` and the gRPC service name are quoted, as the manual writes them now.
+- **Quantumult X: Hysteria2, mieru and AnyTLS** (1.9, and 1.7 for AnyTLS). Hysteria2 with Salamander,
+  port hopping and the download bandwidth; mieru over TCP; AnyTLS. Quantumult X checks certificates
+  only when told to, so every line that uses TLS says `tls-verification=true`, and a self-signed
+  certificate is pinned with `tls-cert-sha256` - never accepted unchecked.
+- **The protocol form names the right apps**: the mieru, Snell and AnyTLS starting points, the VLESS
+  Encryption hint and the Salamander hint (which said Surge could not use it) list the apps that take
+  them now, in English and both Chinese catalogs.
+- **Security: the UI's build tools** - vite 8.4.4 (GHSA-p4f5-76q4-ffq7, its development server only),
+  semver 6.3.2 (GHSA-rfgr-cjwv-66j6) and node-html-parser 9.0.22 with css-what 8.1.0
+  (GHSA-4x64-245j-54h4 and two more). Nothing that runs in the panel used them; `npm audit` is clean
+  again.
+- **Tests on Linux**: the setup-script test waited for a server preparation that never happens in a
+  test, and needs root for the script's /root; it now marks the preparation done and runs that part
+  as root only, so `make check` also passes on a Linux workstation.
+- **No change needed** for Shadowrocket, Stash, the mihomo apps, sing-box and the share-link apps:
+  what they gained since (Shadowrocket's XHTTP download settings and Sudoku, Stash's TUIC, MASQUE and
+  Snell 6, mihomo's Snell 6 and XHTTP options, sing-box's `certificate_public_key_sha256`) is either
+  already sent or not something Rosélune runs. Still left out because the apps have no field for it:
+  VLESS Encryption, XHTTP and mieru in sing-box and the apps built on it; Snell in Shadowrocket and
+  Quantumult X; self-signed certificates in share links. mihomo's warning about REALITY with Xray
+  26.7.11 and later concerns a minimum client version that Xray 26.11.9 still leaves off and that
+  Rosélune never sets: REALITY keeps working in the mihomo apps.
+
 ## 1.7.1 - 2026-12-16
 
 - **Block page no longer times out**: Xray (26.10.31 and later) held a proxy user's connection to the
