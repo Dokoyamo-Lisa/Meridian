@@ -1,8 +1,8 @@
 # Meridian status
 
-Last updated 2026-12-17 (version 1.7.2).
+Last updated 2026-12-17 (version 1.7.3).
 
-## Tested for 1.7.2
+## Tested for 1.7.3
 
 - **Subscriptions for the apps of December 2026** (`TestSurgeVLESS`, `TestSurgeHysteria2Salamander`,
   `TestLoonGRPCAndReality`, `TestQuantumultXNewProtocols`, `TestGolden`, `TestSoloKinds`, `TestAnyTLS`,

@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.7.2 - 2026-12-17
+## 1.7.3 - 2026-12-17
 
 **A new look, Farewell Letter (诀别书): everything in blue, except love. A logo of its own, a loading
 screen that fades away from the sign-in picture, and the block page redone.**

@@ -1454,7 +1454,7 @@ type BlockPage struct {
 	// Categories are the blocked sites the page knows a reason for: category -> domains (each with
 	// its subdomains).
 	Categories map[string][]string `json:"categories,omitempty"`
-	// Server and Key let the agent say whose device a visit came from (panels from 1.7.2, only for
+	// Server and Key let the agent say whose device a visit came from (panels from 1.7.3, only for
 	// the panel's own page): when Xray lists exactly one user online from the visitor's address, the
 	// redirect carries "u=" BlockWho - the server, the user, an end and a signature made with Key -
 	// and the page shows that user their own name, usage and end date. Anything else: no "u=".

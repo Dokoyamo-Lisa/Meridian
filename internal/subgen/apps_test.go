@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-// The app updates of December 2026 (Rosélune 1.7.2), each checked against the app's own manual:
+// The app updates of December 2026 (Rosélune 1.7.3), each checked against the app's own manual:
 // Surge 6 (VLESS, HTTPUpgrade, Hysteria2 Salamander), Loon 3.5.4 (gRPC, REALITY over gRPC and
 // XHTTP) and Quantumult X 1.9 (Hysteria2, AnyTLS and mieru).
 
