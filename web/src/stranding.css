@@ -81,7 +81,7 @@
 :root[data-theme="stranding"] .btn { letter-spacing: .08em; }
 :root[data-theme="stranding"] .btn.primary { border-color: rgba(120, 170, 255, .55); background: linear-gradient(rgba(58, 116, 220, .85), rgba(27, 69, 151, .9)); box-shadow: 0 0 18px rgba(58, 116, 220, .35); }
 :root[data-theme="stranding"] .btn.primary:hover { border-color: var(--accent-ink); box-shadow: 0 0 24px rgba(58, 116, 220, .55); }
-:root[data-theme="stranding"] :is(input, select, textarea) { background-color: rgba(4, 8, 14, .55); }
+:root[data-theme="stranding"] :is(input:where(:not([type="checkbox"], [type="radio"])), select, textarea) { background-color: rgba(4, 8, 14, .55); }
 
 /* text that keeps its shape: figures stay on one line, long titles wrap evenly */
 :root[data-theme="stranding"] :is(.num, .a-num, .k-val, .t-val) { white-space: nowrap; }

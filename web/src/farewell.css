@@ -55,8 +55,8 @@
 :root[data-theme="farewell"] .btn.primary:hover:not(:disabled) { background: #0f2c63; border-color: #0f2c63; }
 :root[data-theme="farewell"] .btn.danger { --accent: var(--crit); }
 :root[data-theme="farewell"][data-face="night"] .btn.primary:hover:not(:disabled) { background: #c9dcff; border-color: #c9dcff; box-shadow: 0 0 18px rgba(150, 190, 255, .35); }
-:root[data-theme="farewell"] :is(.input, input, select, textarea) { background-color: rgba(255, 253, 249, .7); }
-:root[data-theme="farewell"][data-face="night"] :is(.input, input, select, textarea) { background-color: rgba(4, 8, 16, .55); }
+:root[data-theme="farewell"] :is(.input, input:where(:not([type="checkbox"], [type="radio"])), select, textarea) { background-color: rgba(255, 253, 249, .7); }
+:root[data-theme="farewell"][data-face="night"] :is(.input, input:where(:not([type="checkbox"], [type="radio"])), select, textarea) { background-color: rgba(4, 8, 16, .55); }
 :root[data-theme="farewell"] .proto-jump { background: rgba(244, 241, 234, .94); }
 :root[data-theme="farewell"][data-face="night"] .proto-jump { background: rgba(6, 10, 20, .9); }
 

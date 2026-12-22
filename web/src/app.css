@@ -1019,7 +1019,7 @@ label.btn.disabled { opacity: .55; pointer-events: none; }
 /* Security › Protection (guarding.ts): an item a row, with a tick for every server, one for new ones, and
    the servers unfolded under it. The ticks are those of Audit's grids (.gd) */
 :is(.gd, .gi) input[type="checkbox"] { appearance: none; -webkit-appearance: none; display: grid; place-content: center; width: 17px; height: 17px; margin: 1px 0 0; flex: none; border: 1.5px solid var(--ink-4); border-radius: 5px; background: none; cursor: pointer; transition: background .15s, border-color .15s; }
-:is(.gd, .gi) input[type="checkbox"]::before { content: ""; width: 9px; height: 5px; margin-top: -2px; border: solid var(--surface); border-width: 0 0 2px 2px; transform: rotate(-45deg); opacity: 0; }
+:is(.gd, .gi) input[type="checkbox"]::before { content: ""; width: 9px; height: 5px; margin-top: -2px; border: solid var(--tick, var(--on-accent)); border-width: 0 0 2px 2px; transform: rotate(-45deg); opacity: 0; }
 :is(.gd, .gi) input[type="checkbox"]:checked { background: var(--accent); border-color: var(--accent); }
 :is(.gd, .gi) input[type="checkbox"]:checked::before { opacity: 1; }
 :is(.gd, .gi) input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }

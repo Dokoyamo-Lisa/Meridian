@@ -335,6 +335,7 @@
   --accent-ink: #7fe08a;
   --accent-soft: rgba(63, 174, 74, .18);
   --on-accent: #ffffff;
+  --tick: #12260a; /* white is lost on this green */
   --grid: rgba(255, 255, 255, .07);
   --baseline: rgba(255, 255, 255, .22);
   --good: #6fdc6a;

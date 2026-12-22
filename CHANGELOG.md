@@ -29,6 +29,8 @@
   then tries once a day, instead of having SSH read its settings again every minute. A new port that does not answer
   from outside is tried once a day too, after the first day.
 - **Changing several users at once**: when it ends early, the servers hear of the users already changed.
+- **Ticks show again in Farewell Letter by night**: on Security › Protection and Audit › Limits a ticked box looked
+  empty. They are clearer in Minecraft and Silent Night too.
 - Removed what nothing uses any more: functions, names, styles, two pictures and 95 translations.
 
 ## 1.7.6 - 2026-12-22
