@@ -38,7 +38,7 @@ func TestUsageByProtocol(t *testing.T) {
 	srv, _ := h.p.serverByID(ctx, sid)
 	report := func(seq int64, traffic ...proto.UserTraffic) {
 		if err := h.p.db.Write(ctx, func(tx *sql.Tx) error {
-			return h.p.applyBatch(tx, srv, &proto.Batch{Seq: seq, To: now(), Traffic: traffic}, h.p.settings())
+			return h.p.applyBatch(tx, srv, &proto.Batch{Seq: seq, To: now(), Traffic: traffic}, h.p.settings(), new([]fwdNotice))
 		}); err != nil {
 			t.Fatal(err)
 		}

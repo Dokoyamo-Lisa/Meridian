@@ -91,7 +91,7 @@ and how many miners it stopped. Every block and stop is in the server's timeline
 check's risk shows the step taken.
 
 Each protection says whether it is **in force** and when the server last looked. **Not in force** gives the reason and becomes a
-risk; **last look too old** means the server is offline. *Unknown* means its agent is older than 1.7.5.
+risk; what could not be set up is tried again a day later - press **Check now** to try at once; **last look too old** means the server is offline. *Unknown* means its agent is older than 1.7.5.
 
 Below the protections, tick **what the health check tells you of** - all of it unless you change it.
 

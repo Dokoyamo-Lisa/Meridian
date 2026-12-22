@@ -34,13 +34,20 @@ func TestSiteOf(t *testing.T) {
 			t.Errorf("siteOf(%q) = %q, want %q", host, got, want)
 		}
 	}
+	d := testDB(t, t.TempDir())
+	defer d.Close()
 	for host, want := range map[string]bool{
 		"connectivitycheck.gstatic.com": true, "captive.apple.com": true, "ocsp.digicert.com": true, "time.nist.gov": true,
 		"dns.google": true, "1.courier-push-apple.com.akadns.net": false, "time.com": false, "www.youtube.com": false,
 		"crl.example.org": true, "crlfans.com": false,
 	} {
-		if got := isNoise(host); got != want {
-			t.Errorf("isNoise(%q) = %v, want %v", host, got, want)
+		cond, args := noiseSQL("host")
+		var kept int
+		if err := d.QueryRow(`SELECT COUNT(*) FROM (SELECT CAST(? AS TEXT) AS host) AS x WHERE `+cond, append([]any{host}, args...)...).Scan(&kept); err != nil {
+			t.Fatal(err)
+		}
+		if got := kept == 0; got != want {
+			t.Errorf("noise %q: %v, want %v", host, got, want)
 		}
 	}
 }

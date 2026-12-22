@@ -99,9 +99,3 @@ func ServiceByPort(proto uint8, port uint16) string {
 	s, _ := lookupService(proto, port)
 	return s.name
 }
-
-// ServiceCount is how many port names the table holds (for the docs and tests).
-func ServiceCount() int {
-	svcOnce.Do(loadServices)
-	return len(svcTCP) + len(svcUDP)
-}

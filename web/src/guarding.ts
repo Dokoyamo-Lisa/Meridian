@@ -125,6 +125,8 @@ export interface Standing {
   word: string
   why: string
   at: number
+  /** When it is tried again (0 or none: it is not waiting for that). */
+  next?: number
 }
 
 /** Each protection asked for on a server, and whether it was in force when its agent last looked. */
@@ -132,5 +134,5 @@ export function standing(s: Server): Standing[] {
   const labels: Record<string, string> = { port_policy: t('Port policy') }
   for (const it of doing()) labels[it.key.slice(3)] = it.label
   const words = { on: t('in force'), off: t('not in force'), waiting: t('waiting'), stale: t('last look too old'), unknown: t('unknown') }
-  return (s.protections || []).map((p) => ({ label: labels[p.part] || p.part, state: p.state, word: words[p.state], why: p.why, at: p.at }))
+  return (s.protections || []).map((p) => ({ label: labels[p.part] || p.part, state: p.state, word: words[p.state], why: p.why, at: p.at, next: p.next }))
 }

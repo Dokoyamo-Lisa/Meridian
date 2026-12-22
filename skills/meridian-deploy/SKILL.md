@@ -397,6 +397,11 @@ Xray, Hysteria2, users' own mieru/Snell/AnyTLS servers, realm forwards - and the
 only after the human's yes). Expected answer: `{"servers":["Tokyo"],"skipped":[{"name":"Old","why":"agent
 older than 1.3.1 - upgrade it first (nobody is disconnected by that)"}]}`.
 
+**The proxy software's versions**: with `core_auto_upgrade` in `GET /api/settings` true (new panels), they follow the
+releases on GitHub: looked for once a day, installed between 03:00 and 05:00 panel time, one server at a time, each program
+restarting once. `GET /api/update` lists them (`cores`: `version`, `latest`, `behind`, `skipped`). Turning it on restarts
+proxies at night: ask first.
+
 **A server's cores** (agent 1.4): `scripts/api.sh GET /api/servers/ID` has `prepare` - each step's
 `state` (`done`, `running`, `failed`, `missing`) and `detail`. A server added before 1.4 shows a core it
 never had as `missing`; install it (disconnects nobody):

@@ -762,6 +762,17 @@ func clip(s string) string {
 	return s
 }
 
+// Units are the services of the Hysteria2 nodes here.
+func (e *Engine) Units() []string {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	var out []string
+	for id := range e.nodes {
+		out = append(out, unitName(id))
+	}
+	return out
+}
+
 // RestartAll restarts every Hysteria2 node (after an upgrade, or on the supervisor's request), with
 // whatever waited for a restart: their devices reconnect by themselves.
 func (e *Engine) RestartAll() (int, error) {

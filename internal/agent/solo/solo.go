@@ -651,39 +651,39 @@ func (e *Engine) Upgrade(ctx context.Context, c proto.Cores) ([]string, int, err
 		return nil, 0, nil
 	}
 	want := map[string]string{"mieru": c.Mita, "snell": c.Snell, "anytls": c.SingBox}
-	used := map[string]bool{}
+	used := map[string][]string{} // kind -> its processes' services
 	e.mu.Lock()
 	for _, i := range e.running {
-		used[i.Kind] = true
+		used[i.Kind] = append(used[i.Kind], i.unit())
 	}
 	e.mu.Unlock()
-	var changed []string
-	kinds := map[string]bool{}
-	var errs []string
+	var changed, errs []string
+	restarted := 0
 	for _, kind := range []string{"mieru", "snell", "anytls"} {
 		name, v := programs[kind], strings.TrimPrefix(want[kind], "v")
-		if !used[kind] || v == "" {
+		if len(used[kind]) == 0 || v == "" {
 			continue // nothing runs it here: the next start takes the version anyway
 		}
 		prev := cores.Current(e.Base, name)
 		if prev == v {
 			continue
 		}
-		if _, err := cores.Upgrade(ctx, e.Base, name, v, c.Mirror); err != nil {
+		_, n, err := cores.Move{Base: e.Base, Name: name, Version: v, Mirror: c.Mirror, Up: service.Up(used[kind]),
+			Restart:  func() (int, error) { return e.restartWhere(func(i Inst) bool { return i.Kind == kind }) },
+			Unsteady: service.Unsteady, Why: service.Logs}.Do(ctx)
+		if err != nil {
 			errs = append(errs, fmt.Sprintf("%s %s: %v", name, v, err))
-			continue
+		}
+		restarted += n
+		if n == 0 && err != nil {
+			continue // not installed, or gone back
 		}
 		changed = append(changed, fmt.Sprintf("%s %s -> %s", name, nzs(prev, "none"), v))
-		kinds[kind] = true
-	}
-	n, err := e.restartWhere(func(i Inst) bool { return kinds[i.Kind] })
-	if err != nil {
-		errs = append(errs, err.Error())
 	}
 	if len(errs) > 0 {
-		return changed, n, errors.New(strings.Join(errs, "; "))
+		return changed, restarted, errors.New(strings.Join(errs, "; "))
 	}
-	return changed, n, nil
+	return changed, restarted, nil
 }
 
 func nzs(s, alt string) string {

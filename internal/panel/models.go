@@ -37,7 +37,7 @@ type Settings struct {
 	SnellVersion     string  `json:"snell_version" doc:"snell-server version servers install for Snell - one Rosélune can verify (5.0.1)"`
 	SingBoxVersion   string  `json:"singbox_version" doc:"sing-box version servers install for AnyTLS"`
 	Mirror           bool    `json:"mirror" doc:"Agents may download cores through the panel, when their official release does not answer"`
-	CoreAutoUpgrade  bool    `json:"core_auto_upgrade" doc:"Servers' Xray and Hysteria upgrade themselves to the versions here, at night (03:00 to 05:00 panel time), one server at a time - each restarts once and its users reconnect by themselves. Off: only a person upgrades them"`
+	CoreAutoUpgrade  bool    `json:"core_auto_upgrade" doc:"The proxy software follows its official releases on GitHub: once a day the panel looks for new ones of Xray, Hysteria, realm, mieru and sing-box and puts them into the versions here; servers install them between 03:00 and 05:00 panel time, one at a time - each program restarts once and its users reconnect by themselves. A version that does not run on a server is taken back and passed over. On for new panels. Off: versions change only here, and only a person upgrades servers. snell-server has no releases on GitHub"`
 	AgentAutoUpgrade bool    `json:"agent_auto_upgrade" doc:"Servers' agents follow the panel by themselves, within minutes of it changing version, with nobody asked and nobody disconnected: the proxies keep running. On by default"`
 	AutoUpdate       bool    `json:"auto_update" doc:"Install new Rosélune releases by themselves: checked every few hours, installed between 03:00 and 05:00 panel time, then every server's agent follows. Proxies keep running; only the panel restarts"`
 	AutoRelay        int64   `json:"auto_relay" doc:"A server that keeps losing the panel (see panel_trouble on servers) is switched to reach it through this server, once - by itself, with an event; switch it back on its page at any time. 0 = off: the panel only tells"`
@@ -111,6 +111,7 @@ func defaultSettings() Settings {
 		DefaultTone:      "romance",
 		DefaultLang:      "en",
 		AgentAutoUpgrade: true,
+		CoreAutoUpgrade:  true,
 		LogoMark:         "rose",
 		LogoAnimation:    "assemble",
 		AgentPort:        50000,

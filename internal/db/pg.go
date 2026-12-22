@@ -20,6 +20,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5/stdlib"
 )
@@ -316,8 +317,16 @@ func (c *pgConn) IsValid() bool {
 	return true
 }
 
-// CheckNamedValue sends booleans as 0 and 1, as the schema stores them (and SQLite did).
+// CheckNamedValue sends booleans as 0 and 1, as the schema stores them (and SQLite did), and leaves
+// out what PostgreSQL's text cannot hold and SQLite's can: a zero byte, or bytes that are not UTF-8.
+// Without this one odd character - in a search, or in a program's name a server reports - would fail
+// the whole statement.
 func (c *pgConn) CheckNamedValue(nv *driver.NamedValue) error {
+	if s, ok := nv.Value.(string); ok {
+		if strings.IndexByte(s, 0) >= 0 || !utf8.ValidString(s) {
+			nv.Value = strings.ReplaceAll(strings.ToValidUTF8(s, "\uFFFD"), "\x00", "")
+		}
+	}
 	if b, ok := nv.Value.(bool); ok {
 		nv.Value = int64(0)
 		if b {

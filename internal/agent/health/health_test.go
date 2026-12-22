@@ -880,3 +880,22 @@ func TestGuardChecks(t *testing.T) {
 		t.Errorf("an address that signed in is not trusted: %v", m.TrustedSSH())
 	}
 }
+
+// TestScanNow: a scan asked for runs at once and is waited for, but not right after another.
+func TestScanNow(t *testing.T) {
+	h := newHost(t)
+	m := newMonitor(t, h)
+	m.Every = time.Hour
+	ctx, stop := context.WithCancel(t.Context())
+	defer stop()
+	go m.Run(ctx)
+	m.ScanNow(ctx)
+	at, _ := m.Looked()
+	if at.IsZero() {
+		t.Fatal("no scan ran")
+	}
+	n := m.scans
+	if m.ScanNow(ctx); m.scans != n {
+		t.Error("scanned again right after a scan")
+	}
+}

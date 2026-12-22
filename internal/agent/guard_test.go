@@ -139,8 +139,14 @@ func TestGuardStopsMiners(t *testing.T) {
 			t.Errorf("stopped although %s is expected", k)
 		}
 	}
-	if !g.failedFor(miner, "busy") || g.failedFor(miner, "busy") || !g.failedFor(miner, "other") {
+	at := time.Unix(1_800_000_000, 0)
+	if g.failedLately(miner, at) || !g.failedFor(miner, "busy", at) || g.failedFor(miner, "busy", at) || !g.failedFor(miner, "other", at) {
 		t.Error("a failure is told once, and again when the reason changes")
+	}
+	anew := miner
+	anew.Fix = &proto.Fix{Kind: proto.FixStopProcess, PID: fix.PID + 1, Start: fix.Start}
+	if !g.failedLately(miner, at.Add(23*time.Hour)) || g.failedLately(miner, at.Add(24*time.Hour)) || g.failedLately(anew, at) {
+		t.Error("what could not be stopped is tried again a day later, another process at once")
 	}
 }
 
@@ -149,7 +155,7 @@ func TestGuardJudge(t *testing.T) {
 	now := time.Unix(1_800_000_000, 0)
 	ago := func(d time.Duration) time.Time { return now.Add(-d) }
 	all := &proto.Guard{SSHBan: true, KeysOnly: true, StopMiners: true, Harden: true, Updates: true}
-	good := guardSeen{table: true, keys: "on", keysAt: ago(time.Minute), keyUsed: true, harden: "on", updates: "on", moreAt: ago(time.Minute),
+	good := guardSeen{table: true, keys: "on", keysAt: ago(time.Minute), keyUsed: true, harden: "on", hardAt: ago(time.Minute), updates: "on", updAt: ago(time.Minute),
 		readAt: now, scanAt: ago(time.Minute), policy: true, status: &proto.PolicyStatus{}}
 	for name, c := range map[string]struct {
 		change func(*guardSeen)
@@ -184,5 +190,75 @@ func TestGuardJudge(t *testing.T) {
 	}
 	if c := guardJudge(nil, guardSeen{}, now); len(c) != 0 {
 		t.Errorf("nothing asked for, yet judged: %+v", c)
+	}
+}
+
+// TestGuardAgain: what could not be set up is left alone for a day - unless its part is turned on anew, or a
+// key signed in where only that was missing - and the panel hears when it is tried again.
+func TestGuardAgain(t *testing.T) {
+	now := time.Unix(1_800_000_000, 0)
+	g := &guardian{}
+	on := func(trusted ...string) *proto.Guard {
+		return &proto.Guard{SSHBan: true, KeysOnly: true, Harden: true, Updates: true, Trusted: trusted}
+	}
+	g.set(on())
+	if !g.keysDue(true, true, false, now) || !g.takes("updates", true, now) {
+		t.Fatal("not tried at first")
+	}
+	g.mu.Lock()
+	g.tried("keys_only", "sign in with a key first", now)
+	g.tried("updates", "the package system is locked", now)
+	g.tried("harden", "on", now)
+	g.mu.Unlock()
+	hour := now.Add(time.Hour)
+	if g.keysDue(true, false, false, hour) || g.takes("updates", true, hour) {
+		t.Error("tried again within a day")
+	}
+	if !g.takes("harden", true, hour) {
+		t.Error("what is in force is no longer looked at")
+	}
+	g.set(on("203.0.113.9")) // the trusted addresses changed: nothing about what failed
+	if g.keysDue(true, true, false, hour) || g.takes("updates", true, hour) {
+		t.Error("tried again because something else changed")
+	}
+	checks := guardJudge(on(), guardSeen{table: true, readAt: now, keys: "sign in with a key first", keysAt: now, harden: "on", hardAt: hour,
+		updates: "the package system is locked", updAt: now, again: g.again}, hour)
+	for _, c := range checks {
+		if want := map[string]int64{"updates": now.Add(24 * time.Hour).Unix(), "keys_only": now.Add(24 * time.Hour).Unix()}[c.Part]; c.Next != want {
+			t.Errorf("%s: next %d, want %d", c.Part, c.Next, want)
+		}
+	}
+	if !g.keysDue(true, false, true, hour) {
+		t.Error("a key signed in, and SSH still waits")
+	}
+	if g.keysDue(true, false, true, hour.Add(time.Minute)) {
+		t.Error("tried over and over once a key had signed in")
+	}
+	off := on()
+	off.Updates = false
+	g.set(off)
+	g.set(on())
+	if !g.takes("updates", true, hour) {
+		t.Error("turned on anew, and not tried")
+	}
+	if day := now.Add(24 * time.Hour); !g.keysDue(true, false, true, day) {
+		t.Error("not tried again after a day")
+	}
+}
+
+// TestSteady: a look that found the same is not news by its time alone; one that found something else is.
+func TestSteady(t *testing.T) {
+	was := []proto.GuardCheck{{Part: "ssh_ban", State: "on", At: 1000}}
+	for _, c := range []struct {
+		is   proto.GuardCheck
+		want int64
+	}{{proto.GuardCheck{Part: "ssh_ban", State: "on", At: 1060}, 1000}, {proto.GuardCheck{Part: "ssh_ban", State: "on", At: 1300}, 1300},
+		{proto.GuardCheck{Part: "ssh_ban", State: "off", Why: "gone", At: 1060}, 1060}, {proto.GuardCheck{Part: "harden", State: "on", At: 1060}, 1060}} {
+		if got := steady(was, []proto.GuardCheck{c.is}); got[0].At != c.want {
+			t.Errorf("%+v: at %d, want %d", c.is, got[0].At, c.want)
+		}
+	}
+	if got := checkedNow([]proto.GuardCheck{{Part: "ssh_ban", State: "on"}, {Part: "updates", State: "off", Why: "locked"}}); got != "checked now: 1 of 2 protections in force; not yet: updates (locked)" {
+		t.Errorf("in words: %q", got)
 	}
 }

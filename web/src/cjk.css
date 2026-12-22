@@ -62,7 +62,7 @@
 
 /* Romance: upright Kaiti/Songti headings (avoid synthetic oblique on Chinese characters), keep italic on numbers */
 :root:is(:lang(zh-Hans), :lang(zh-Hant))[data-theme="romance"] :is(
-  .top .brand, .page-head h1, .page-h h1, .gate h1, .d-head h3, .dlg h3, .modal-head h3, .menu .who b, .login-box .brand, .brand-preview b
+  .top .brand, .page-head h1, .page-h h1, .gate h1, .d-head h3, .modal-head h3, .menu .who b, .login-box .brand, .brand-preview b
 ) {
   font-style: normal;
   letter-spacing: .02em;

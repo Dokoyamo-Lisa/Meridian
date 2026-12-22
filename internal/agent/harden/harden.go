@@ -28,23 +28,13 @@ import (
 type Engine struct {
 	Root string
 	File string // where the kernel's settings from before are kept
-	// Run runs a program with fixed arguments (nil = exec); Now is the clock (nil = time.Now)
+	// Run runs a program with fixed arguments (nil = exec)
 	Run func(ctx context.Context, name string, args ...string) (string, error)
-	Now func() time.Time
 
-	mu    sync.Mutex
-	tried time.Time // when installing unattended-upgrades was last tried, and why it did not work
-	why   string
+	mu sync.Mutex
 }
 
 func (e *Engine) path(p string) string { return filepath.Join(e.Root, p) }
-
-func (e *Engine) now() time.Time {
-	if e.Now != nil {
-		return e.Now()
-	}
-	return time.Now()
-}
 
 func (e *Engine) run(ctx context.Context, name string, args ...string) (string, error) {
 	if e.Run != nil {
@@ -186,7 +176,6 @@ func (e *Engine) Kernel(on bool) string {
 const (
 	aptConf     = "/etc/apt/apt.conf.d/99meridian-guard"
 	restartConf = "/etc/needrestart/conf.d/meridian.conf"
-	tryAgain    = time.Hour
 )
 
 const aptBody = `// Rosélune's security mode: the system installs its security updates by itself.
@@ -202,7 +191,7 @@ $nrconf{override_rc}{qr(^meridian)} = 0;
 `
 
 // Updates has the system install its security updates by itself (on), or leaves that to its own settings
-// again. It says "on", or why not ("" when off).
+// again. It says "on", or why not ("" when off) - the caller waits before it asks again after that.
 func (e *Engine) Updates(ctx context.Context, on bool) string {
 	e.mu.Lock()
 	defer e.mu.Unlock()
@@ -219,12 +208,8 @@ func (e *Engine) Updates(ctx context.Context, on bool) string {
 		}
 	}
 	if _, err := os.Stat(e.path("/usr/bin/unattended-upgrade")); err != nil {
-		if e.why != "" && e.now().Sub(e.tried) < tryAgain {
-			return e.why
-		}
-		e.tried = e.now()
-		if e.why = e.install(ctx); e.why != "" {
-			return e.why
+		if why := e.install(ctx); why != "" {
+			return why
 		}
 	}
 	if err := keep(e.path(aptConf), aptBody); err != nil {
@@ -255,7 +240,7 @@ func (e *Engine) install(ctx context.Context) string {
 	const lock = "DPkg::Lock::Timeout=120"
 	_, _ = e.run(ctx, "apt-get", "-q", "-o", lock, "update") // a list that is old may still do
 	if out, err := e.run(ctx, "apt-get", "-q", "-y", "-o", lock, "--no-install-recommends", "install", "unattended-upgrades"); err != nil {
-		return "unattended-upgrades could not be installed (" + lastLine(out, err) + ") - it is tried again every hour"
+		return "unattended-upgrades could not be installed (" + lastLine(out, err) + ")"
 	}
 	if _, err := os.Stat(e.path("/usr/bin/unattended-upgrade")); err != nil {
 		return "unattended-upgrades is not there after installing it - install it by hand: apt-get install unattended-upgrades"

@@ -21,8 +21,10 @@ func (g *demoAgent) guard(t int64) *proto.GuardStatus {
 			return
 		}
 		c := proto.GuardCheck{Part: part, State: "on", At: at}
-		if g.s.idx == 2 && part == "updates" {
+		if g.s.idx == 2 && part == "updates" && g.checked == 0 { // checked on request, it works
 			c.State, c.Why = "off", "another program holds the package system's lock"
+			c.At = at - at%86400 // tried once a day
+			c.Next = c.At + 86400
 		}
 		st.Checks = append(st.Checks, c)
 	}

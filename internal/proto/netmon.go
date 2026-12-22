@@ -108,7 +108,6 @@ type NetLive struct {
 	// only while it asks for them (ReportAck.NetFlows), and the first report that has them again adds
 	// the open connections that carried nothing since the last report (agents 1.6.6)
 	Flows []NetFlow `json:"flows,omitempty"`
-	Rest  NetCounts `json:"rest,omitzero"`  // what the connections not in Flows carried
 	Open  int       `json:"open,omitempty"` // connections tracked now
 	// since the monitor started: packets read, packets the capture lost because the server was too
 	// busy to read them (the traffic itself is never touched), bytes the monitor keeps in memory

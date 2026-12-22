@@ -88,9 +88,6 @@ func parsePortRange(s string) ([2]uint16, error) {
 	return [2]uint16{uint16(lo), uint16(hi)}, nil
 }
 
-// Empty says whether the matcher keeps everything.
-func (m *Matcher) Empty() bool { return m == nil || (m.empty && !m.not) }
-
 // Match says whether the capture keeps p.
 func (m *Matcher) Match(p Packet) bool {
 	if m == nil {

@@ -16,6 +16,7 @@ type protection struct {
 	Was   string `json:"was,omitempty" doc:"stale: what the last look found"`
 	Why   string `json:"why" doc:"Why it is not on"`
 	At    int64  `json:"at" doc:"When the agent last looked (0: never)"`
+	Next  int64  `json:"next,omitempty" doc:"off: when the agent tries again to set it up, a day after it could not"`
 }
 
 // staleAfter is how old a look may be, by how often the agent takes one.
@@ -63,7 +64,11 @@ func (p *Panel) protections(s *Server) []protection {
 			x.State, x.Why = "waiting", "the agent has not looked yet"
 		default:
 			x.State, x.Why, x.At = c.State, c.Why, c.At
-			if !s.Online || t-c.At > staleAfter(part) {
+			if c.State == "off" {
+				x.Next = c.Next
+			}
+			if !s.Online || t-max(c.At, c.Next) > staleAfter(part) { // what rests until Next is not looked at before
+				x.Next = 0
 				x.Was, x.State = c.State, "stale"
 				if x.Why == "" {
 					x.Why = "the agent has not looked lately"
@@ -105,6 +110,9 @@ func sanitizeGuardLive(lv *proto.Live) {
 		c.Why = cleanNote(c.Why, 500)
 		if c.At < 0 || c.At > t {
 			c.At = t // the server's clock is ahead
+		}
+		if c.State == "on" || c.Next < 0 || c.Next > t+25*3600 { // a day, and a clock a little ahead
+			c.Next = 0
 		}
 		checks = append(checks, c)
 	}

@@ -76,8 +76,7 @@ func typicalReport(net bool) *proto.Report {
 		}
 	}
 	if net {
-		live.Net = &proto.NetLive{On: true, Open: 1840, Packets: 912345678, Drops: 12, Memory: 1840 * 320, Since: ts - 86400,
-			Rest: proto.NetCounts{BI: 120000, BO: 98000, PI: 300, PO: 280}}
+		live.Net = &proto.NetLive{On: true, Open: 1840, Packets: 912345678, Drops: 12, Memory: 1840 * 320, Since: ts - 86400}
 		for s := ts - 5; s < ts; s++ {
 			live.Net.Series = append(live.Net.Series, proto.NetPoint{T: s, NetCounts: proto.NetCounts{BI: 4123456, BO: 4398765, PI: 3812, PO: 3977}})
 		}
@@ -135,7 +134,7 @@ func TestReportSizes(t *testing.T) {
 		after := typicalReport(net)
 		after.Live.TS = 0
 		if !s.flows() && after.Live.Net != nil {
-			after.Live.Net.Flows, after.Live.Net.Rest = nil, proto.NetCounts{}
+			after.Live.Net.Flows = nil
 		}
 		after.Batch.IPs = p.thin(after.Batch.IPs, 1765000000)
 		s.leave(after)

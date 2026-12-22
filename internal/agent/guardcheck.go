@@ -1,6 +1,10 @@
 package agent
 
 import (
+	"context"
+	"fmt"
+	"maps"
+	"strings"
 	"time"
 
 	"meridian/internal/agent/health"
@@ -19,13 +23,15 @@ type guardSeen struct {
 	keysAt  time.Time
 	keyUsed bool // someone signed in with a key lately: until then SSH by keys only waits, and nothing is wrong
 	harden  string
+	hardAt  time.Time
 	updates string
-	moreAt  time.Time
-	readAt  time.Time // when the SSH server's messages were last read...
-	readErr string    // ...and why they could not be
-	scanAt  time.Time // when the health check last looked at the programs...
-	scanGap string    // ...and what kept it from seeing them all
-	policy  bool      // the port policy is on
+	updAt   time.Time
+	again   map[string]time.Time // parts that could not be set up, and when each is tried again
+	readAt  time.Time            // when the SSH server's messages were last read...
+	readErr string               // ...and why they could not be
+	scanAt  time.Time            // when the health check last looked at the programs...
+	scanGap string               // ...and what kept it from seeing them all
+	policy  bool                 // the port policy is on
 	status  *proto.PolicyStatus
 }
 
@@ -38,6 +44,9 @@ func guardJudge(g *proto.Guard, s guardSeen, now time.Time) []proto.GuardCheck {
 		c := proto.GuardCheck{Part: part, State: state, Why: why}
 		if !at.IsZero() {
 			c.At = at.Unix()
+		}
+		if next, failed := s.again[part]; failed && state != "on" {
+			c.Next = next.Unix()
 		}
 		out = append(out, c)
 	}
@@ -86,10 +95,10 @@ func guardJudge(g *proto.Guard, s guardSeen, now time.Time) []proto.GuardCheck {
 		}
 	}
 	if g.Harden {
-		said("harden", s.harden, s.moreAt)
+		said("harden", s.harden, s.hardAt)
 	}
 	if g.Updates {
-		said("updates", s.updates, s.moreAt)
+		said("updates", s.updates, s.updAt)
 	}
 	if s.policy {
 		switch {
@@ -106,8 +115,15 @@ func guardJudge(g *proto.Guard, s guardSeen, now time.Time) []proto.GuardCheck {
 	return out
 }
 
-// guardVerify looks at each protection asked for.
+// guardVerify looks at each protection asked for, once a minute.
 func (a *Agent) guardVerify(now time.Time) {
+	checks := a.guardLook(now)
+	a.guard.mu.Lock()
+	a.guard.checks = steady(a.guard.checks, checks)
+	a.guard.mu.Unlock()
+}
+
+func (a *Agent) guardLook(now time.Time) []proto.GuardCheck {
 	g := a.guard.on()
 	a.mu.Lock()
 	full := a.full
@@ -123,14 +139,66 @@ func (a *Agent) guardVerify(now time.Time) {
 	s.scanAt, s.scanGap = a.health.Looked()
 	a.guard.mu.Lock()
 	before := a.guard.before
-	s.keys, s.keysAt, s.harden, s.updates, s.moreAt = a.guard.keys, a.guard.keysAt, a.guard.harden, a.guard.updates, a.guard.moreAt
+	s.keys, s.keysAt, s.again = a.guard.keys, a.guard.keysAt, maps.Clone(a.guard.again)
+	s.harden, s.hardAt, s.updates, s.updAt = a.guard.harden, a.guard.hardAt, a.guard.updates, a.guard.updAt
 	s.readAt, s.readErr = a.guard.readAt, a.guard.readErr
 	a.guard.mu.Unlock()
 	s.keyUsed = a.health.KeyWorked(before)
-	checks := guardJudge(g, s, now)
+	return guardJudge(g, s, now)
+}
+
+// lookTold is how old the time of a look may be before the panel hears of a newer one that found the same:
+// a new minute alone is no reason to send all of it again.
+const lookTold = 5 * 60
+
+// steady keeps the time of the look before where nothing else changed.
+func steady(was, is []proto.GuardCheck) []proto.GuardCheck {
+	for i, c := range is {
+		for _, w := range was {
+			if w.Part == c.Part && w.State == c.State && w.Why == c.Why && w.Next == c.Next && c.At >= w.At && c.At-w.At < lookTold {
+				is[i].At = w.At
+			}
+		}
+	}
+	return is
+}
+
+// checkNow looks at everything at once, on the supervisor's request: what could not be set up is tried again
+// without waiting for its day, and the health check runs. It says what is in force.
+func (a *Agent) checkNow(ctx context.Context) string {
+	a.guard.mu.Lock()
+	a.guard.again, a.guard.failed = nil, nil
+	a.guard.mu.Unlock()
+	a.guardKeys(ctx, a.guard.on(), time.Now(), true)
+	a.guardMore(ctx)
+	a.guardVerify(time.Now()) // the health check tells of what is not in force
+	a.health.ScanNow(ctx)
+	checks := a.guardLook(time.Now())
 	a.guard.mu.Lock()
 	a.guard.checks = checks
 	a.guard.mu.Unlock()
+	return checkedNow(checks)
+}
+
+// checkedNow words what a check found.
+func checkedNow(checks []proto.GuardCheck) string {
+	if len(checks) == 0 {
+		return "checked now: the health check ran; no protections are turned on"
+	}
+	good := 0
+	var not []string
+	for _, c := range checks {
+		if c.State == "on" {
+			good++
+			continue
+		}
+		not = append(not, strings.ReplaceAll(c.Part, "_", " ")+" ("+c.Why+")")
+	}
+	msg := fmt.Sprintf("checked now: %d of %d protections in force", good, len(checks))
+	if len(not) > 0 {
+		msg += "; not yet: " + strings.Join(not, ", ")
+	}
+	return msg
 }
 
 // guardChecks is what the last look found, for the health check: it tells of what is not in force.

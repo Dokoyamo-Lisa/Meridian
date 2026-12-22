@@ -266,7 +266,7 @@ export class Stage {
     const dt = this.last ? Math.min(0.05, (ts - this.last) / 1000) : 0.016
     this.last = this.drawn = ts
     this.busy = this.move(dt)
-    this.draw(ts, dt)
+    this.draw(dt)
     if (!this.still()) this.raf = requestAnimationFrame(this.tick)
     else this.last = 0
   }
@@ -333,7 +333,7 @@ export class Stage {
     return on
   }
 
-  private draw(ts: number, dt: number) {
+  private draw(dt: number) {
     const s = this.scene!
     const { cv, g, box } = this
     const dpr = Math.min(2, window.devicePixelRatio || 1)

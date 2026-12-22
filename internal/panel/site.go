@@ -110,24 +110,3 @@ func noiseSQL(col string) (string, []any) {
 	}
 	return "NOT (" + strings.Join(parts, " OR ") + ")", args
 }
-
-// isNoise is noiseSQL for one host, in Go.
-func isNoise(host string) bool {
-	h := strings.ToLower(host)
-	for _, x := range noiseHosts {
-		if h == x {
-			return true
-		}
-	}
-	for _, p := range noisePrefixes {
-		if strings.HasPrefix(h, p) && strings.Contains(h[len(p):], ".") {
-			return true
-		}
-	}
-	for _, s := range noiseSuffixes {
-		if strings.HasSuffix(h, s) {
-			return true
-		}
-	}
-	return false
-}

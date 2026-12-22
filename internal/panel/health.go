@@ -356,7 +356,7 @@ func (p *Panel) apiReadRisks(w http.ResponseWriter, r *http.Request, a *Account)
 	n := 0
 	err := p.db.Write(r.Context(), func(tx *sql.Tx) error {
 		n = 0
-		const mine = ` status = 'open' AND account_id = ? AND id IN (SELECT value FROM json_each(?))`
+		const mine = ` status = 'open' AND account_id = ? AND id IN (SELECT CAST(value AS INTEGER) FROM json_each(?))`
 		// each one's history (audit_health.go), then the decision
 		if _, err := tx.Exec(`INSERT INTO risk_events (server_id, risk_id, ts, kind, actor, detail)
 			SELECT server_id, id, ?, 'decided', ?, 'acknowledged with all the others' FROM risks WHERE`+mine, t, who, a.ID, string(ids)); err != nil {
@@ -384,15 +384,21 @@ func (p *Panel) apiReadRisks(w http.ResponseWriter, r *http.Request, a *Account)
 
 var riskKeyRE = regexp.MustCompile(`^[a-z0-9_-]{1,24}(:.{0,200})?$`)
 
-// cleanFinding bounds and checks what an agent says it found; false: drop it. Unprintable
-// characters in a key are replaced, not refused: a file named to slip past would otherwise do so.
-func cleanFinding(f *proto.Finding) bool {
-	f.Key = truncate(strings.Map(func(r rune) rune {
+// cleanRiskKey is a finding's key as the panel stores it. The list of what is still there names the
+// same findings, so its keys go through here too.
+func cleanRiskKey(k string) string {
+	return truncate(strings.Map(func(r rune) rune {
 		if r == utf8.RuneError || unicode.IsControl(r) || (!unicode.IsPrint(r) && r != ' ') {
 			return '?'
 		}
 		return r
-	}, f.Key), 200)
+	}, k), 200)
+}
+
+// cleanFinding bounds and checks what an agent says it found; false: drop it. Unprintable
+// characters in a key are replaced, not refused: a file named to slip past would otherwise do so.
+func cleanFinding(f *proto.Finding) bool {
+	f.Key = cleanRiskKey(f.Key)
 	if !riskKeyRE.MatchString(f.Key) || !slices.Contains(findKinds, f.Kind) || sevRank(f.Severity) < 0 {
 		return false
 	}
@@ -422,6 +428,9 @@ func (p *Panel) ingestHealth(ctx context.Context, srv *Server, h *proto.Health) 
 	}
 	if len(h.Active) > 5000 {
 		h.Active = h.Active[:5000]
+	}
+	for i, k := range h.Active {
+		h.Active[i] = cleanRiskKey(k)
 	}
 	sort.Slice(h.Findings, func(i, j int) bool { return h.Findings[i].Seq < h.Findings[j].Seq })
 	t := now()

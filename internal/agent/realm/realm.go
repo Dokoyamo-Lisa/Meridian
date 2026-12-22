@@ -50,19 +50,39 @@ func render(f proto.Forward) []byte {
 	return append(b, '\n')
 }
 
+// Units are the services of the realm forwards here.
+func (e *Engine) Units() []string {
+	entries, _ := os.ReadDir(e.ConfDir)
+	var out []string
+	for _, ent := range entries {
+		num, ok := strings.CutSuffix(ent.Name(), ".json")
+		if id, err := strconv.ParseInt(num, 10, 64); ok && err == nil {
+			out = append(out, unitName(id))
+		}
+	}
+	return out
+}
+
+// Status says how the realm forwards run, and with which version (false: there are none).
+func (e *Engine) Status() (proto.CoreStatus, bool) {
+	units := e.Units()
+	st := proto.CoreStatus{Running: true, Version: cores.Current(e.Base, "realm")}
+	for _, u := range units {
+		if active, _, _ := service.State(u); !active {
+			st.Running, st.Error = false, "a forward is not running: "+service.Logs(u)
+		}
+	}
+	return st, len(units) > 0
+}
+
 // RestartAll restarts every realm forward (after an upgrade): open connections through them drop.
 func (e *Engine) RestartAll() (int, error) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	entries, _ := os.ReadDir(e.ConfDir)
 	n := 0
 	var errs []string
-	for _, ent := range entries {
-		id, err := strconv.ParseInt(strings.TrimSuffix(ent.Name(), ".json"), 10, 64)
-		if err != nil || !strings.HasSuffix(ent.Name(), ".json") {
-			continue
-		}
-		if err := service.Restart(unitName(id)); err != nil {
+	for _, u := range e.Units() {
+		if err := service.Restart(u); err != nil {
 			errs = append(errs, err.Error())
 			continue
 		}
@@ -184,15 +204,4 @@ func (e *Engine) Apply(ctx context.Context, forwards []proto.Forward, version, m
 func (e *Engine) Remove() {
 	_ = e.Apply(context.Background(), nil, "", "")
 	service.Undefine(template)
-}
-
-// Running reports which forwards have a running process.
-func (e *Engine) Running(forwards []proto.Forward) map[int64]bool {
-	out := map[int64]bool{}
-	for _, f := range forwards {
-		if f.Engine == "realm" {
-			out[f.ID] = service.IsActive(unitName(f.ID))
-		}
-	}
-	return out
 }

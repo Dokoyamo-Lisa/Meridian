@@ -211,7 +211,7 @@ Go 1.26 or newer (it fetches the toolchain `go.mod` names) and Node 22+.
 ```bash
 make            # UI, panel (dist/meridian) and agents (dist/meridian-agent-linux-*)
 make test       # Go tests with the race detector, UI type check and UI tests
-make check      # test + vet + staticcheck + govulncheck + npm audit
+make check      # test + the tests on PostgreSQL (MERIDIAN_TEST_PG) + vet + staticcheck + govulncheck + npm audit
 make release    # dist/release: tarballs and CLI builds for linux/amd64 and linux/arm64, SHA256SUMS(.sig)
 make dev        # panel on 127.0.0.1:18080 and the UI dev server on :5173
 ```

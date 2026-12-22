@@ -111,6 +111,7 @@ func (p *Panel) Handler() http.Handler {
 	handle("GET /api/security/listening", p.authed(p.apiListening))     // what listens, and who can reach it (listening.go)
 	handle("GET /api/servers/{id}/listening", p.authed(p.apiServerListening))
 	handle("POST /api/servers/{id}/listening/check", p.authed(p.apiCheckListening))
+	handle("POST /api/security/check", p.sessionOnly(p.apiCheckNow)) // look at the protections now (checknow.go)
 	handle("GET /api/security/new-servers", p.authed(p.apiNewGuard))
 	handle("PUT /api/security/new-servers", p.sessionOnly(p.apiPutNewGuard))
 	// the IP allowlist (allowlist.go): turned on per server, changed and off from a browser only; a token

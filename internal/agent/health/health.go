@@ -75,6 +75,9 @@ type Monitor struct {
 	Updates func(ctx context.Context) ([]string, error)
 	Disk    func(path string) (total, free uint64, err error)
 
+	askOnce sync.Once
+	ask     chan chan struct{} // scans asked for (ScanNow)
+
 	mu       sync.Mutex
 	s        saved
 	loaded   bool
@@ -169,10 +172,12 @@ func (m *Monitor) Run(ctx context.Context) {
 	}
 	wait := time.Minute
 	for {
+		var ran chan struct{} // closed once the scan somebody asked for is over
 		select {
 		case <-ctx.Done():
 			return
 		case <-time.After(wait):
+		case ran = <-m.asks():
 		}
 		wait = every
 		done := make(chan struct{})
@@ -194,6 +199,40 @@ func (m *Monitor) Run(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		}
+		if ran != nil {
+			close(ran)
+		}
+	}
+}
+
+func (m *Monitor) asks() chan chan struct{} {
+	m.askOnce.Do(func() { m.ask = make(chan chan struct{}) })
+	return m.ask
+}
+
+// ScanNow has the next scan run at once, in its turn, and waits for it (a few minutes at most). Right after
+// another one it does nothing: some findings count only once two scans apart saw them.
+func (m *Monitor) ScanNow(ctx context.Context) {
+	if m == nil {
+		return
+	}
+	m.mu.Lock()
+	last := m.s.ScannedAt
+	m.mu.Unlock()
+	if d := m.now().Unix() - last; d >= 0 && d < 60 {
+		return
+	}
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Minute)
+	defer cancel()
+	ran := make(chan struct{})
+	select {
+	case m.asks() <- ran:
+	case <-ctx.Done():
+		return
+	}
+	select {
+	case <-ran:
+	case <-ctx.Done():
 	}
 }
 

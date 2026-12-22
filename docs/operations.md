@@ -105,11 +105,18 @@ as it restarted) is settled as soon as the agent says it runs the new version; *
 agents** replaces an upgrade that still waits with binaries the panel no longer has, and says which
 servers it left out and why (an upgrade already under way, or waiting for an offline server).
 
-**Cores (Xray, Hysteria, realm, mieru, Snell, AnyTLS)** - set the versions in **Settings › Cores**.
-Running servers keep their version until you choose **More actions › Upgrade Xray**, **Upgrade
+**Cores (Xray, Hysteria, realm, mieru, Snell, AnyTLS)** - with **Settings › Updates › Follow the releases on
+GitHub** on (new panels start with it), the panel asks GitHub for new releases once a day, at two in the
+morning (panel time), and puts them into the versions in Settings; servers install them between 03:00 and
+05:00, one at a time, each program restarting once. Pre-releases and releases without checksums are left
+alone. A version that does not stay up on a server is rolled back there and passed over everywhere; the
+timeline says so. All but Xray need agent 1.7.7. snell-server is closed source and has no releases on GitHub:
+Rosélune pins the versions it accepts.
+
+With that off, set the versions in **Settings › Panel › Cores**. Running servers keep their version until you choose **More actions › Upgrade Xray**, **Upgrade
 Hysteria**, **Upgrade realm** or **Upgrade mieru, Snell, AnyTLS** on a server (that core restarts once;
-Xray's configuration is tested with the new version first, and Xray is rolled back if it does not stay
-up; of the users' own servers only the programs whose version changes restart, each user's process once
+Xray's configuration is tested with the new version first, and a core that does not stay up is rolled
+back - all but Xray from agent 1.7.7; of the users' own servers only the programs whose version changes restart, each user's process once
 - agent 1.5.3 and later). New servers install the configured versions.
 A core whose download fails holds back only its own changes; everything else still applies.
 

@@ -353,6 +353,11 @@ func (p *Panel) mirrorVersions(ctx context.Context, core string) map[string]bool
 		}
 	case "realm":
 		out[set.RealmVersion] = true
+		for _, ls := range p.live.all() {
+			if v := ls.Live.Cores["realm"].Version; v != "" {
+				out[v] = true
+			}
+		}
 	}
 	return out
 }

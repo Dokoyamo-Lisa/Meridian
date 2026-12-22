@@ -1142,15 +1142,15 @@ func (a *Agent) runAction(ctx context.Context, st *proto.State, act proto.Action
 			want = v
 		}
 		want = strings.TrimPrefix(want, "v")
-		prev, err := cores.Upgrade(ctx, DataDir, name, want, st.Cores.Mirror)
-		if err != nil {
-			return "", fmt.Errorf("upgrading %s to %s: %w", label, want, err)
+		units, restart := a.hy.Units(), a.hy.RestartAll
+		if name == "realm" {
+			units, restart = a.realm.Units(), a.realm.RestartAll
 		}
-		var n int
-		if name == "hysteria" {
-			n, err = a.hy.RestartAll()
-		} else {
-			n, err = a.realm.RestartAll()
+		prev, n, err := cores.Move{Base: DataDir, Name: name, Version: want, Mirror: st.Cores.Mirror, Up: service.Up(units), Restart: restart,
+			Unsteady: service.Unsteady, Why: service.Logs}.Do(ctx)
+		if n == 0 && err != nil {
+			a.reapply()
+			return "", fmt.Errorf("upgrading %s to %s: %w", label, want, err)
 		}
 		a.event("core_restarted", "warn", fmt.Sprintf("%s upgraded from %s to %s on request (%d restarted)", label, nzs(prev, "none"), want, n))
 		a.reapply()
@@ -1249,6 +1249,8 @@ func (a *Agent) runAction(ctx context.Context, st *proto.State, act proto.Action
 		return string(b), nil
 	case proto.ActionTune: // the one-click setup's part on this host (tune/)
 		return a.tuneAction(ctx, act.Args)
+	case proto.ActionCheckNow: // the protections and the health check, now
+		return a.checkNow(ctx), nil
 	case proto.ActionCheckPorts: // are another server's ports open to the outside, seen from here?
 		var req proto.PortCheck
 		if err := json.Unmarshal(act.Args, &req); err != nil {
@@ -1575,6 +1577,9 @@ func (a *Agent) report(ctx context.Context) {
 		for name, cs := range a.solo.Status() {
 			live.Cores[name] = cs
 		}
+		if cs, on := a.realm.Status(); on {
+			live.Cores["realm"] = cs
+		}
 		a.limitDevices(full, live.Online) // users' speed limits follow their devices (limits.go)
 	}
 	var fwds []proto.FwdTraffic
@@ -1683,6 +1688,8 @@ func (a *Agent) report(ctx context.Context) {
 	caps.Reinstall = true   // installs its cores again on request (prepare.go)
 	caps.Guard = true       // runs the security mode the supervisor turns on (guard.go)
 	caps.GuardMore = true   // ...with all its parts, and only the health checks wanted
+	caps.CheckNow = true    // looks at the protections and the server's health on request (guardcheck.go)
+	caps.CoreBack = true    // goes back to the version before when a core's new one does not run (cores/switch.go)
 	caps.Tune = true        // sets up BBR and fq, a key and the SSH port on request (tune/)
 	caps.Setup = true       // runs the supervisor's setup script after the cores (setup.go)
 	caps.Rates = true       // measures speed now, per user and per client address (rates.go)

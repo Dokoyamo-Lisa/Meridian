@@ -33,6 +33,7 @@ type demoAgent struct {
 	asked     *proto.Guard     // the security mode the panel wants (guard.go)
 	setup     *proto.HostSetup // the one-click setup (tune.go)
 	tuned     map[int64]bool   // the setups answered already
+	checked   int64            // when it was last asked to check now
 	scanned   int64            // when the health check last ran
 	since     map[string]int64 // device address -> online since
 }
@@ -68,7 +69,7 @@ func (g *demoAgent) hello() *proto.Hello {
 		Caps: proto.Caps{Systemd: systemd, WireGuard: true, Conntrack: true, Nftables: true, Iptables: true, Certs: true,
 			APIPort: g.apiPort, RestartPending: true, Relay: true, PortHop: true, Limits: true, NoIPv6: false, WG6: m.IPv6 != "",
 			Cut: true, Solo: true, AnyTLS: true, RestartAll: true, Protect: true, Rates: true, BlockSites: true, LiveSpeed: true,
-			Guard: true, GuardMore: true, HostAllow: true, Tune: true},
+			Guard: true, GuardMore: true, HostAllow: true, Tune: true, CheckNow: true, CoreBack: true},
 	}
 }
 

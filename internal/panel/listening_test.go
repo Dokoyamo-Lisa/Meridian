@@ -263,6 +263,27 @@ func TestProtectionStates(t *testing.T) {
 	want("as the agent says", "ssh_ban:on keys_only:off harden:waiting updates:waiting")
 	say(now() - 1200)
 	want("twenty minutes old", "ssh_ban:stale keys_only:off harden:waiting updates:waiting")
+	next := now() + 3600
+	failed := func(at, next int64) {
+		t.Helper()
+		srv, _ := h.p.serverByID(ctx, sid)
+		if _, err := h.p.ingest(ctx, srv, &proto.Report{Instance: "i", Live: &proto.Live{Guard: &proto.GuardStatus{Checks: []proto.GuardCheck{
+			{Part: "updates", State: "off", Why: "locked", At: at, Next: next}, {Part: "ssh_ban", State: "on", At: now(), Next: next}}}}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	failed(now()-23*3600, next) // tried once a day: its look is not too old before the next one is due
+	want("waiting for its next try", "ssh_ban:on keys_only:waiting harden:waiting updates:off")
+	if srv, _ := h.p.serverByID(ctx, sid); h.p.protections(srv)[3].Next != next || h.p.protections(srv)[0].Next != 0 {
+		t.Errorf("when it is tried again: %+v", h.p.protections(srv))
+	}
+	failed(now()-30*3600, now()-3600)
+	want("the next try never came", "ssh_ban:on keys_only:waiting harden:waiting updates:stale")
+	failed(now(), now()+90*24*3600)
+	if srv, _ := h.p.serverByID(ctx, sid); h.p.protections(srv)[3].Next != 0 {
+		t.Error("a next try in three months is believed")
+	}
+	say(now() - 1200)
 	if _, err := h.p.db.Exec1(`UPDATE servers SET online = 0 WHERE id = ?`, sid); err != nil {
 		t.Fatal(err)
 	}
@@ -314,7 +335,7 @@ func TestEvidenceKept(t *testing.T) {
 		t.Errorf("after they ended: %+v %+v", r.Evidence, r.EvidenceLast)
 	}
 	var hist int
-	_ = h.p.db.QueryRow(`SELECT COUNT(*) FROM risk_events WHERE evidence LIKE '%"pid":777%' AND json_valid(evidence)`).Scan(&hist)
+	_ = h.p.db.QueryRow(`SELECT COUNT(*) FROM risk_events WHERE evidence LIKE '%"pid":777%'`).Scan(&hist)
 	if hist != 1 {
 		t.Errorf("the history has the second process %d times", hist)
 	}

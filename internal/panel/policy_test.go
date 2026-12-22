@@ -261,8 +261,11 @@ func TestPortPolicy(t *testing.T) {
 		t.Error("kept, but still a trial")
 	}
 	b.must("PUT", path(osaka, ""), map[string]any{"on": true, "confirm": true}, 200)
-	if _, err := h.p.db.Exec(`UPDATE servers SET port_policy = json_set(port_policy, '$.until', 1) WHERE id = ?`, osaka); err != nil {
-		t.Skip("json_set:", err)
+	over := *mustServer(t, h, osaka).Policy // the trial's time is up
+	over.Until = 1
+	raw, _ := json.Marshal(over)
+	if _, err := h.p.db.Exec1(`UPDATE servers SET port_policy = ? WHERE id = ?`, string(raw), osaka); err != nil {
+		t.Fatal(err)
 	}
 	h.p.policyJob(t.Context())
 	if v := b.must("GET", path(osaka, ""), nil, 200); v["on"] != false {

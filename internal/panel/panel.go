@@ -48,6 +48,10 @@ type Panel struct {
 	silentTold sync.Map
 	// what can be reached from outside (listening.go), by server: since when its ports are being tried, when
 	// the panel last tried them by itself, and what was to be tried then
+	followMu                    sync.Mutex // the cores' releases (corefollow.go)
+	followBusy                  atomic.Bool
+	checkMu                     sync.Mutex // one POST /api/security/check at a time
+	checking                    sync.Map   // server -> when its agent was asked to check now (checknow.go)
 	reaching, reachAt, reachSig sync.Map
 	reachBusy                   sync.Mutex
 	// tuneMu orders the one-click setup (tune.go); moving: server id -> what trying its new SSH port found
@@ -162,6 +166,7 @@ func (p *Panel) loadSettings() error {
 	s := defaultSettings()
 	adopted := ""
 	if err == nil {
+		s.CoreAutoUpgrade = false // on for new panels only: cores never start restarting by themselves with an update
 		if err := json.Unmarshal([]byte(raw), &s); err != nil {
 			return err
 		}

@@ -175,16 +175,6 @@ func Restart(name string) error {
 	return err
 }
 
-func Stop(name string) error {
-	defer forget(name)
-	if Init() == "openrc" {
-		_, err := run("rc-service", name, "stop")
-		return err
-	}
-	_, err := run("systemctl", "stop", systemdName(name))
-	return err
-}
-
 // DisableNow stops a service and keeps it from starting at boot.
 func DisableNow(name string) error {
 	defer forget(name)

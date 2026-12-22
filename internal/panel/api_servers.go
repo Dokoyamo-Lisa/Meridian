@@ -91,6 +91,7 @@ type serverView struct {
 	Choices     []addrChoice                `json:"addr_choices" doc:"The addresses a protocol can have to itself: each public address of the server, and each private one whose public address the agent found - with the address devices reach it at"`
 	Prepare     *proto.Prepare              `json:"prepare,omitempty" doc:"How the agent prepares the server - its cores from their official releases, and what the host offers - as it goes (agents 1.4 and later)"`
 	Protections []protection                `json:"protections" doc:"Each protection asked for (the security mode's parts and the port policy), and whether it was in force when the agent last looked at the server"`
+	Checking    bool                        `json:"checking,omitempty" doc:"The agent was asked to look at the protections and the server's health now (POST /api/security/check) and has not answered yet"`
 	HostNow     *proto.HostSetup            `json:"host_now,omitempty" doc:"How the server stands on what the one-click setup does: congestion control and queue, SSH's ports, whether it takes passwords, whether a key may sign in (agent 1.7.5)"`
 	SSHMove     *sshMove                    `json:"ssh_move,omitempty" doc:"SSH is on its way to another port (one-click setup): it answers on the old and the new one"`
 	GuardNow    *proto.GuardStatus          `json:"guard_now,omitempty" doc:"What the security mode does now: addresses blocked from SSH, whether SSH takes keys only, miners stopped (while it is on)"`
@@ -153,7 +154,7 @@ const nftMissing = "nftables is not installed on this server (apk add nftables o
 
 func (p *Panel) serverView(ctx context.Context, s *Server, detail bool) (*serverView, error) {
 	v := &serverView{Server: s, BwUsed: s.BwUsed(), Nodes: []nodeView{}, Forwards: []*Forward{}, Choices: s.addrChoices(), Access: p.accessOf(s),
-		Protections: p.protections(s)}
+		Protections: p.protections(s), Checking: p.isChecking(s.ID)}
 	_ = json.Unmarshal([]byte(s.Caps), &v.Caps)
 	if c := p.hub.get(s.ID); c != nil {
 		v.DesiredRev = c.state.Rev

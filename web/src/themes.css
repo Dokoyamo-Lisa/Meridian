@@ -441,7 +441,7 @@
   box-shadow: var(--mc-slab);
 }
 :root[data-theme="minecraft"] .card:hover { background: var(--raised); }
-:root[data-theme="minecraft"] :is(.modal, .menu, .pal-pop, .toast, .dlg) { border: 0; border-radius: 0; background: var(--surface); box-shadow: var(--shadow-pop); }
+:root[data-theme="minecraft"] :is(.modal, .menu, .pal-pop, .toast) { border: 0; border-radius: 0; background: var(--surface); box-shadow: var(--shadow-pop); }
 :root[data-theme="minecraft"] .kpis { border: 0; background: rgba(0, 0, 0, .66); box-shadow: 0 0 0 2px #000, inset 2px 2px 0 rgba(0, 0, 0, .4), inset -2px -2px 0 rgba(255, 255, 255, .08); }
 :root[data-theme="minecraft"] .kpi { border-left-color: rgba(255, 255, 255, .08); }
 :root[data-theme="minecraft"] :is(.kpi:first-child, .kpi:nth-child(3)) { padding-left: 18px; }   /* on a phone the third starts a row */

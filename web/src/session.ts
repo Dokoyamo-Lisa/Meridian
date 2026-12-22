@@ -94,10 +94,6 @@ export function setMeta(m: Meta) {
   set({ meta: m })
 }
 
-export function setAccount(a: Account) {
-  set({ account: a })
-}
-
 // ---------------------------------------------------------------- tones
 
 // the looks, Rosélune's own first (web/public/boot.js knows the same)

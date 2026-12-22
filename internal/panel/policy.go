@@ -44,8 +44,7 @@ import (
 // keeps it from a browser; nothing here runs from a token, MCP or the bot.
 
 const (
-	policyTrial      = 10 * 60 // seconds a policy runs before it ends by itself, unless kept
-	policyStale      = 3 * 60  // an inventory older than this (seconds) is stale
+	policyStale      = 3 * 60 // an inventory older than this (seconds) is stale
 	policyMaxEntries = proto.PolicyMaxEntries
 	policyAhead      = 5 * 60 * 1000  // a report's time may be ahead of the panel's by this much (ms)
 	policyLate       = 10 * 60 * 1000 // ...and behind it by this much at most (ms)

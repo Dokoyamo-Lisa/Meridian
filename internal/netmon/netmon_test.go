@@ -167,8 +167,9 @@ func TestPcapRoundTrip(t *testing.T) {
 	if _, err := NewPcapReader(strings.NewReader("not a pcap file at all..")); err == nil {
 		t.Fatal("garbage must be refused")
 	}
-	if ServiceCount() < 10000 {
-		t.Fatalf("services: %d", ServiceCount())
+	svcOnce.Do(loadServices)
+	if n := len(svcTCP) + len(svcUDP); n < 10000 {
+		t.Fatalf("services: %d", n)
 	}
 }
 

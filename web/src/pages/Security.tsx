@@ -5,7 +5,8 @@
 //   - Your sign-in (SignIn.tsx), the IP allowlist (Allowlist.tsx), countries (Access.tsx) and the
 //     block page (BlockPage.tsx).
 import { useState } from 'preact/hooks'
-import { NewGuard, Risk, Server, get, put } from '../api'
+import { NewGuard, Risk, Server, get, put, until } from '../api'
+import { checkNow } from '../checknow'
 import { Choice, Item, choiceBody, choiceOf, doing, lockedOn, standing, watching } from '../guarding.ts'
 import { t, tCount } from '../i18n.ts'
 import { Icon } from '../icons'
@@ -74,6 +75,13 @@ function Protection() {
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
   const [unfolded, setUnfolded] = useState('')
+  const [asking, setAsking] = useState(false)
+  const look = async (id?: number) => {
+    setAsking(true)
+    await checkNow(id ? [id] : [])
+    await list.reload()
+    setAsking(false)
+  }
   if (!list.data || !first.data) {
     const e = list.error || first.error
     return e ? <ErrorBox error={e} retry={() => (void list.reload(), void first.reload())} /> : <Loading />
@@ -236,7 +244,16 @@ function Protection() {
         <div class="ph">
           <span class="pn">03</span>
           <h2 class="h">{t('Server by server')}</h2>
+          {servers.length > 0 && (
+            <span class="pm">
+              <button type="button" class="btn sm" disabled={asking || servers.every((s) => s.checking)} onClick={() => void look()}>
+                <Icon name="refresh" size="sm" />
+                {t('Check now')}
+              </button>
+            </span>
+          )}
         </div>
+        <p class="muted gi-lead">{t('What could not be set up is tried again a day later, or when you check now.')}</p>
         {servers.map((s) => {
           const why = lockedOn(s, 'do:ssh_ban')
           const later = why ? '' : lockedOn(s, 'do:harden')
@@ -249,6 +266,15 @@ function Protection() {
             <div class={'gs' + (changed.includes(s.id) ? ' edited' : '')} key={s.id}>
               <div class="gs-name">
                 <a href={`/servers/${s.id}`}>{s.name}</a>
+                {s.checking ? (
+                  <span class="faint"> · {t('checking…')}</span>
+                ) : (
+                  all.some((x) => x.state === 'off') && (
+                    <button type="button" class="btn sm ghost" disabled={asking} onClick={() => void look(s.id)} aria-label={t('Check {name} now', { name: s.name })}>
+                      {t('Check now')}
+                    </button>
+                  )
+                )}
                 {(why || later) && <div class="cell-sub">{why || t('{what} for the rest', { what: later })}</div>}
                 {!why &&
                   all
@@ -263,6 +289,7 @@ function Protection() {
                             <Ago ts={x.at} />
                           </>
                         )}
+                        {!!x.next && ` · ${t('tried again {when}', { when: x.next * 1000 > Date.now() ? until(x.next) : t('soon') })}`}
                       </div>
                     ))}
                 {banned > 0 && <div class="cell-sub">{tCount(banned, '{n} address blocked now', '{n} addresses blocked now')}</div>}

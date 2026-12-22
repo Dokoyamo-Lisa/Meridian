@@ -336,11 +336,7 @@ function General() {
       res.set(r)
       setV(r)
       toast(
-        versions
-          ? r.core_auto_upgrade
-            ? t('Saved - servers upgrade to these versions at night, one at a time')
-            : t('Saved - servers keep their core versions until you upgrade each one')
-          : t('Saved'),
+        versions ? t('Saved - servers keep their core versions until you upgrade each one') : t('Saved'),
       )
       void loadSession()
     } catch (e) {
@@ -604,52 +600,23 @@ function General() {
         </p>
       </Part>
 
-      <Part title={t('Cores')} said={`Xray ${v.xray_version} · Hysteria ${v.hysteria_version}${v.core_auto_upgrade ? ' · ' + t('upgraded at night') : ''}`} {...part('cores')}>
+      <Part title={t('Cores')} said={`Xray ${v.xray_version} · Hysteria ${v.hysteria_version}${v.core_auto_upgrade ? ' · ' + t('follow GitHub') : ''}`} {...part('cores')}>
         <p class="muted" style="margin-top:0">
           {v.core_auto_upgrade
-            ? t('Versions new servers install - and running servers upgrade to at night, one at a time.')
+            ? t('These follow the releases on GitHub by themselves. To set them by hand, turn that off in Settings › Updates.')
             : t('Versions new servers install. Running servers keep their version until you upgrade them from the server page - a version change never restarts anything by itself.')}
         </p>
         <div class="inline-fields">
           <Field label="Xray">
-            <input class="input mono" value={v.xray_version} onInput={(e) => set('xray_version', e.currentTarget.value.trim())} />
+            <input class="input mono" value={v.xray_version} disabled={!!v.core_auto_upgrade} onInput={(e) => set('xray_version', e.currentTarget.value.trim())} />
           </Field>
           <Field label="Hysteria">
-            <input class="input mono" value={v.hysteria_version} onInput={(e) => set('hysteria_version', e.currentTarget.value.trim())} />
+            <input class="input mono" value={v.hysteria_version} disabled={!!v.core_auto_upgrade} onInput={(e) => set('hysteria_version', e.currentTarget.value.trim())} />
           </Field>
           <Field label="realm">
-            <input class="input mono" value={v.realm_version} onInput={(e) => set('realm_version', e.currentTarget.value.trim())} />
+            <input class="input mono" value={v.realm_version} disabled={!!v.core_auto_upgrade} onInput={(e) => set('realm_version', e.currentTarget.value.trim())} />
           </Field>
         </div>
-        <Check
-          checked={!!v.core_auto_upgrade}
-          onChange={async (x) => {
-            if (
-              x &&
-              !(await ask({
-                title: t('Let servers upgrade their cores by themselves?'),
-                body: (
-                  <>
-                    <p style="margin-top:0">
-                      {t('A server whose Xray or Hysteria is older than the versions here upgrades it at night - between 03:00 and 05:00 panel time ({tz}), one server at a time, once a day at most.', {
-                        tz: v.timezone || 'UTC',
-                      })}
-                    </p>
-                    <div class="callout warn" style="margin-bottom:0">
-                      <Icon name="alert" size="sm" />
-                      <div>{t('Each core that upgrades restarts once: the people connected through it drop for a moment and their apps reconnect by themselves.')}</div>
-                    </div>
-                  </>
-                ),
-                confirm: t('Turn on'),
-              }))
-            )
-              return
-            set('core_auto_upgrade', x)
-          }}
-          label={t('Upgrade servers’ cores by themselves, at night')}
-          hint={t('Off (the default): only you upgrade a server’s cores, from its page. On: Xray and Hysteria follow the versions here, at night, one server at a time - each restarts once.')}
-        />
         <Check
           checked={v.mirror}
           onChange={(x) => set('mirror', x)}

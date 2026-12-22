@@ -617,9 +617,10 @@ func (p *Panel) apiPutSettings(w http.ResponseWriter, r *http.Request, a *Accoun
 	}
 	switch { // automatic core upgrades (coreupgrades.go)
 	case s.CoreAutoUpgrade && !old.CoreAutoUpgrade:
-		p.event(0, "warn", "settings", 0, 0, a.ID, a.Username+" let servers upgrade Xray and Hysteria by themselves, at night (03:00-05:00), one server at a time - each restarts once", nil)
+		p.event(0, "warn", "settings", 0, 0, a.ID, a.Username+" let the proxy software follow its releases on GitHub: looked for once a day, installed at night (03:00-05:00), one server at a time - each program restarts once", nil)
+		p.followSoon()
 	case !s.CoreAutoUpgrade && old.CoreAutoUpgrade:
-		p.event(0, "info", "settings", 0, 0, a.ID, a.Username+" turned automatic core upgrades off: only a person upgrades servers' cores", nil)
+		p.event(0, "info", "settings", 0, 0, a.ID, a.Username+" turned automatic core upgrades off: versions change only in Settings, and only a person upgrades servers' cores", nil)
 	}
 	if s.AgentAutoUpgrade != old.AgentAutoUpgrade {
 		what := "turned automatic agent upgrades off: only a person upgrades agents"

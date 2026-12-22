@@ -1194,19 +1194,3 @@ func Public(a netip.Addr) bool {
 }
 
 // ---------------------------------------------------------------- helpers for the agent
-
-// Has says whether the journal holds steps of a kind that are not undone.
-func (e *Engine) Has(kind string) bool {
-	if e == nil {
-		return false
-	}
-	e.mu.Lock()
-	defer e.mu.Unlock()
-	e.load()
-	for _, en := range e.j.Entries {
-		if en.Fix.Kind == kind && en.Undone == 0 {
-			return true
-		}
-	}
-	return false
-}

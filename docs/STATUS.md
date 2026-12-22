@@ -1,6 +1,20 @@
 # Meridian status
 
-Last updated 2026-12-22 (version 1.7.5).
+Last updated 2026-12-22 (version 1.7.7).
+
+## Tested for 1.7.7
+
+- **Both databases**: the panel and database suites on SQLite and on PostgreSQL 17.12. `TestNoInternalErrors` calls every documented
+  operation except those that ask other services or sign out, with nothing, odd and sensible input; `TestJobsRun` runs the periodic
+  jobs on old data. On PostgreSQL both also fail on a statement it refused for how it is written, even where nobody was told.
+- **The panel's pages** on the local demo panel, its data moved to PostgreSQL: 43 pages and tabs opened, and the buttons on them
+  pressed one by one: no internal error; the only requests refused were forms sent empty. The users' own page was not opened there.
+- **Following GitHub** (`TestCoreFollow`, `TestFollowDue`, `TestMove`): against a stand-in for GitHub and made-up programs - pre-releases,
+  releases without all files, one server at a time, going back, passing a release over. The demo panel asked the real GitHub and found
+  the current releases. **No real server has upgraded or rolled back a core by itself.**
+- **Check now and the day's rest** (`TestCheckNow`, `TestGuardAgain`, `TestSteady`, `TestScanNow`), and on the demo panel, whose servers
+  only answer as an agent would.
+- **SSH's old port that cannot be closed** (`TestSSHMoveGivesUp`): against a stand-in, not a real server.
 
 ## Tested for 1.7.5
 

@@ -292,7 +292,15 @@ func TestReinstallAndCoreUpgrades(t *testing.T) {
 	}
 	b.must("POST", acts, map[string]any{"kind": "reinstall", "args": map[string]any{"core": "xray"}}, 202)
 
-	// automatic upgrades: off by default - nothing happens even with an older Xray
+	// automatic upgrades turned off: nothing happens even with an older Xray
+	off := h.p.settings()
+	if !off.CoreAutoUpgrade {
+		t.Error("a new panel's proxy software does not follow its releases")
+	}
+	off.CoreAutoUpgrade = false
+	if err := h.p.saveSettings(off); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := h.p.db.Exec1(`UPDATE servers SET xray_version = '1.0.0', online = 1 WHERE id = ?`, sid); err != nil {
 		t.Fatal(err)
 	}
@@ -307,15 +315,15 @@ func TestReinstallAndCoreUpgrades(t *testing.T) {
 	}
 	srv, _ := h.p.serverByID(context.Background(), sid)
 	set := h.p.settings()
-	if kind, from, to := h.p.coreBehind(srv, set); kind != proto.ActionUpgradeXray || from != "1.0.0" || to != set.XrayVersion {
-		t.Errorf("behind: %s %s %s", kind, from, to)
+	if u := h.p.coresBehind(srv, set); len(u) != 1 || u[0].kind != proto.ActionUpgradeXray || u[0].text != "Xray from 1.0.0 to "+set.XrayVersion {
+		t.Errorf("behind: %+v", u)
 	}
 	if _, err := h.p.db.Exec1(`UPDATE servers SET xray_version = ? WHERE id = ?`, set.XrayVersion, sid); err != nil {
 		t.Fatal(err)
 	}
 	srv, _ = h.p.serverByID(context.Background(), sid)
-	if kind, _, _ := h.p.coreBehind(srv, set); kind != "" {
-		t.Errorf("a server on the set version is behind: %s", kind)
+	if u := h.p.coresBehind(srv, set); len(u) != 0 {
+		t.Errorf("a server on the set version is behind: %+v", u)
 	}
 }
 

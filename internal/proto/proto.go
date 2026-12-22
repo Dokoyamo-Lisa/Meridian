@@ -239,9 +239,6 @@ type SoloUser struct {
 	Blocked []string `json:"blocked,omitempty"`
 }
 
-// SoloKinds are the protocols a SoloNode can be.
-var SoloKinds = []string{"mieru", "snell", "anytls"}
-
 // SoloMieruMTU is the packet size of users' mieru servers; links that name one name this.
 const SoloMieruMTU = 1400
 
@@ -542,7 +539,11 @@ const (
 	ActionCheckPorts = "check_ports"
 	// ActionTune is the one-click setup's part on the server itself (Tune; Caps.Tune, 1.7.5): the answer is
 	// a TuneResult
-	ActionTune    = "tune"
+	ActionTune = "tune"
+	// ActionCheckNow has the agent look at the protections and run the health check at once, and try again
+	// what it could not set up (Caps.CheckNow, 1.7.7)
+	ActionCheckNow = "check_now"
+
 	ActionConsole = "console" // open the supervisor's console: a shell joined to the panel (Caps.Console)
 	// ActionShareAdd / ActionShareRemove: the server's own panel shares it with another panel, or stops
 	// (ShareAdd / ShareRemove; Caps.Share). Only the server's own panel can; a panel it is shared with
@@ -767,8 +768,6 @@ type Report struct {
 
 type ReportAck struct {
 	Ack int64 `json:"ack"`
-	// ServerTime: the panel's clock - no agent reads it; panels 1.6.6 and later leave it out
-	ServerTime int64 `json:"server_time,omitempty"`
 	// Same: the panel keeps each server's last report, and the next one may leave out what has not
 	// changed since (Live.Same) - for as long as the panel answers with this same value (it changes
 	// when the panel starts again). Empty: an older panel, every report whole (1.6.5 and later).
@@ -967,6 +966,11 @@ type Caps struct {
 	// Tune: the agent sets up BBR and fq, adds the supervisor's SSH key and moves SSH to another port on
 	// request (ActionTune), and says how the host stands on those (Live.Host; 1.7.5).
 	Tune bool `json:"tune,omitempty"`
+	// CoreBack: an upgrade of any core whose new version does not stay up goes back to the one before, and
+	// Live.Cores says which realm runs (1.7.7).
+	CoreBack bool `json:"core_back,omitempty"`
+	// CheckNow: the agent checks its protections and the server's health on request (ActionCheckNow; 1.7.7).
+	CheckNow bool `json:"check_now,omitempty"`
 	// Setup: the agent runs the supervisor's setup script after the cores (State.Setup, Live.Setup).
 	Setup bool `json:"setup,omitempty"`
 	// UpgradeSolo: the agent upgrades mieru, Snell and AnyTLS on request (ActionUpgradeSolo; 1.5.3).
@@ -1433,6 +1437,8 @@ type GuardCheck struct {
 	State string `json:"state"`         // on | off (asked for, not in force) | waiting (not yet, for a good reason)
 	Why   string `json:"why,omitempty"` // why it is not on
 	At    int64  `json:"at"`            // when that was looked at
+	// Next: when a part that could not be set up is tried again (it is not looked at before)
+	Next int64 `json:"next,omitempty"`
 }
 
 // GuardParts are the parts of the security mode, and the port policy.
@@ -1611,9 +1617,6 @@ const (
 	FixKeysOnly       = "ssh_keys_only"   // SSH takes keys only: no passwords, no empty passwords
 	FixBlockSSH       = "block_ssh"       // refuse addresses on the SSH server's port
 )
-
-// FixKinds are the kinds of fixes.
-var FixKinds = []string{FixStopProcess, FixRemoveKey, FixLockAccount, FixDisableService, FixQuarantine, FixKeysOnly, FixBlockSSH}
 
 // Protect is ActionProtect's argument: do a finding's fix - ID is the panel's id for it, under which
 // the agent keeps what undoing it needs - or undo the fix done under ID.

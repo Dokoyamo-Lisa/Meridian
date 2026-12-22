@@ -31,6 +31,16 @@ func (g *demoAgent) host() *proto.HostSetup {
 // tune answers the setups the panel sent; the first result comes with the next report.
 func (g *demoAgent) tune(ctx context.Context, actions []proto.Action) error {
 	for _, a := range actions {
+		if a.Kind == proto.ActionCheckNow && !g.tuned[a.ID] {
+			if g.tuned == nil {
+				g.tuned = map[int64]bool{}
+			}
+			g.tuned[a.ID], g.checked = true, time.Now().Unix()
+			if err := g.report(ctx, &proto.Report{Live: g.live(g.checked), ActionResults: []proto.ActionResult{{ID: a.ID, OK: true, Output: "checked now"}}}); err != nil {
+				return err
+			}
+			continue
+		}
 		var t proto.Tune
 		if a.Kind != proto.ActionTune || g.tuned[a.ID] || json.Unmarshal(a.Args, &t) != nil {
 			continue

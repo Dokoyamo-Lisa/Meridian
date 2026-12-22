@@ -49,19 +49,23 @@ had Hysteria (for example) shows *Hysteria not installed* on its page, with **In
 downloaded there without asking. **Servers** › **Install missing software** does it for every such
 server at once. New servers get their cores by themselves.
 
-## The cores: Xray and Hysteria
+## The proxy software
 
-The versions new servers install are in **Settings › Panel** (**Cores**). Servers already running
-keep theirs until you upgrade them (**⋯** › **Upgrade Xray…** on a server's page) - a version change
-never restarts anything by itself.
+**Settings › Updates › Proxy software** lists Xray, Hysteria, realm, mieru, sing-box (it runs AnyTLS) and
+snell-server with their versions, and says when GitHub has a newer one.
 
-To have them follow the versions there by themselves, tick **Upgrade servers' cores by themselves, at
-night**, confirm, and press **Save**. Then a server whose Xray or Hysteria is older upgrades it between
-03:00 and 05:00 (panel time), one server at a time, once a day at most.
+With **Follow the releases on GitHub** ticked, all of that happens by itself: the panel looks once a day, and
+servers install new versions between 03:00 and 05:00 (panel time), one server at a time. New panels start with
+it on; on a panel you already had, tick it once and confirm.
 
-> **Good to know:** Each core that upgrades restarts once: the people connected through it drop for a
-> moment and reconnect by themselves. Off (the default), only you upgrade cores. Every automatic
-> upgrade is in the timeline.
+> **Good to know:** Each program that upgrades restarts once: the people connected through it drop for a
+> moment and reconnect by themselves. If a new version does not run on a server, that server goes back to
+> the old one, no other server installs it, and the timeline tells you.
+
+Unticked, versions change only when you set them in **Settings › Panel** (**Cores**), and running servers
+keep theirs until you upgrade them (**⋯** › **Upgrade Xray…** on a server's page).
+
+snell-server is closed source and not on GitHub: new versions of it come with Rosélune.
 
 ## Back up
 

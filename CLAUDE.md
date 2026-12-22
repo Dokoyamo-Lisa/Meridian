@@ -23,6 +23,12 @@ step-by-step procedures.
   wgctrl, atomic nftables). Anything that would restart a core becomes "pending restart" and waits
   for an explicit click (one server's, or **Restart everything**). Agent restarts and upgrades must
   never touch traffic.
+  The one exception, by the owner's decision: the proxy software follows its GitHub releases (`corefollow.go`,
+  `coreupgrades.go`; on for new panels, a switch in Settings › Updates) - looked for once a day, installed between
+  03:00 and 05:00 panel time, one server at a time, one restart per program. Finished releases only, with their
+  checksums; a version that does not stay up goes back (`agent/cores/switch.go`) and is not tried anywhere else.
+- **Panel and servers talk as little as possible**: what has not changed is not sent again, what needs a look now
+  is asked for by a click (`checknow.go`), and nothing polls faster than somebody watches.
 - **Protective steps only on a person's click.** A health finding may offer a fix (`proto.Fix`:
   stop a process, remove a key, lock an account ...); it runs only from `POST /api/risks/{id}/protect`,
   a browser session after a confirmation - never by itself, never from a token, MCP or the bot. The
@@ -70,7 +76,8 @@ step-by-step procedures.
 ```bash
 make                 # UI + panel + agents
 make test            # go test -race ./... + UI typecheck + UI tests (web/test, node --test)
-make check           # + vet, staticcheck, govulncheck (Go + Linux), npm audit
+make test-pg         # the database and panel tests on PostgreSQL (MERIDIAN_TEST_PG names a server)
+make check           # test + test-pg + vet, staticcheck, govulncheck (Go + Linux), npm audit
 make docs            # regenerate docs/openapi.json after API changes
 make release         # dist/release tarballs + Linux CLI builds + SHA256SUMS(.sig - needs the release key)
 ```
@@ -93,6 +100,8 @@ UI only: `cd web && npm run dev` (proxies /api to 127.0.0.1:18080).
 - Agent code must build and vet with `GOOS=linux`. Rosélune supports Linux only (panel, agent, CLI); the
   code compiles on macOS solely so the panel can run on a development Mac - never ship or document other
   systems.
+- **PostgreSQL is the main database**: new panels use it, and SQLite stays for older ones. SQL is written once, for SQLite,
+  and translated (`internal/db/pg.go`), so anything that touches SQL counts as tested only after `make test-pg`.
 - Tests: `internal/panel/api_test.go` has an httptest harness (`newHarness`, `browser()`, `bearer()`).
 - Generated files: `docs/openapi.json` (`make docs`), `web/dist` (`make web`). Do not edit them.
 - The UI has two pages: the panel (`web/index.html`, `web/src/main.tsx`) and the status page / users'

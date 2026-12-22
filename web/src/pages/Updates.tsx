@@ -25,6 +25,21 @@ interface UpdateView {
   not_ready: string
   state: 'idle' | 'downloading' | 'installing'
   error: string
+  /** The proxy software: the version in Settings and the newest release of each. */
+  cores: {
+    name: string
+    version: string
+    latest: string
+    url: string
+    published: number
+    error: string
+    behind: number
+    skipped: string
+    skip_why: string
+    follows: boolean
+  }[]
+  cores_checked_at: number
+  core_auto_upgrade: boolean
   outdated_agents: { id: number; name: string; version: string; online: boolean }[]
   /** The database the panel keeps its data in, e.g. PostgreSQL 18.6 or SQLite 3.53.4. */
   database: string
@@ -114,6 +129,34 @@ export function Updates() {
       v.set({ ...u, auto_update: on })
       toast(on ? t('New releases install by themselves at night') : t('Automatic updates are off'))
     })
+
+  const setCoreAuto = async (on: boolean) => {
+    if (
+      on &&
+      !(await ask({
+        title: t('Let the proxy software update itself?'),
+        body: (
+          <>
+            <p style="margin-top:0">
+              {t('The panel looks on GitHub once a day. New releases of Xray, Hysteria, realm, mieru and sing-box install between 03:00 and 05:00 (panel time), one server at a time.')}
+            </p>
+            <div class="callout warn" style="margin-bottom:0">
+              <Icon name="alert" size="sm" />
+              <div>{t('Each program that upgrades restarts once: the people connected through it drop for a moment and their apps reconnect by themselves.')}</div>
+            </div>
+          </>
+        ),
+        confirm: t('Turn on'),
+      }))
+    )
+      return
+    await act('auto', async () => {
+      const cur = await get<PanelSettings>('/api/settings')
+      await put<PanelSettings>('/api/settings', { ...cur, core_auto_upgrade: on })
+      v.set({ ...u, core_auto_upgrade: on })
+      toast(on ? t('The proxy software follows its releases') : t('The proxy software now waits for you'))
+    })
+  }
 
   const setAgentAuto = (on: boolean) =>
     act('auto', async () => {
@@ -229,6 +272,57 @@ export function Updates() {
       <section class="panel">
         <div class="ph">
           <span class="pn">03</span>
+          <h2 class="h">{t('Proxy software')}</h2>
+          {u.cores_checked_at > 0 && (
+            <span class="pm faint" style="font-size:12px">
+              {t('Looked on GitHub')} <Ago ts={u.cores_checked_at} />
+            </span>
+          )}
+        </div>
+        <div class="table-wrap">
+          <table class="t">
+            <tbody>
+              {u.cores.map((c) => (
+                <tr key={c.name}>
+                  <td class="cell-main">{c.name}</td>
+                  <td class="mono">{c.version}</td>
+                  <td class="right">
+                    {!c.follows ? (
+                      <span class="faint">{t('closed source, not on GitHub')}</span>
+                    ) : c.error ? (
+                      <span class="crit-ink">{c.error}</span>
+                    ) : c.latest && c.latest === c.skipped ? (
+                      <span class="warn-ink" title={c.skip_why}>
+                        {t('{version} did not run and is left out', { version: c.skipped })}
+                      </span>
+                    ) : c.latest && c.latest !== c.version ? (
+                      <a href={c.url} target="_blank" rel="noopener noreferrer">
+                        {t('newest: {version}', { version: c.latest })}
+                      </a>
+                    ) : c.behind > 0 ? (
+                      <span class="faint">{tCount(c.behind, '{n} server still older', '{n} servers still older')}</span>
+                    ) : c.latest ? (
+                      <span class="good-ink">{t('up to date')}</span>
+                    ) : (
+                      <span class="faint">{t('not looked up yet')}</span>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <Check
+          checked={u.core_auto_upgrade}
+          disabled={busy !== ''}
+          onChange={(on) => void setCoreAuto(on)}
+          label={t('Follow the releases on GitHub')}
+          hint={t('Looked for once a day, installed between 03:00 and 05:00 (panel time), one server at a time. Each program restarts once. A version that does not run is taken back and left out.')}
+        />
+      </section>
+      <section class="panel">
+        <div class="ph">
+          <span class="pn">04</span>
           <h2 class="h">{t('Agents')}</h2>
           {u.outdated_agents.length > 0 && (
             <span class="pm">

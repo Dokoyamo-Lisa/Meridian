@@ -72,7 +72,8 @@ Never test against production servers, users or links.
 ## Before calling it done
 
 ```bash
-make check     # race tests, vet (darwin + linux), staticcheck, govulncheck, npm audit
+make check     # race tests, the tests on PostgreSQL (below), vet (darwin + linux), staticcheck, govulncheck, npm audit
+make test-pg   # the panel tests on PostgreSQL, the main database; needs MERIDIAN_TEST_PG
 ```
 
 All must be clean. Then update `docs/STATUS.md` and, for user-visible changes, `CHANGELOG.md`.

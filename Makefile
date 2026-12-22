@@ -2,7 +2,7 @@
 #
 #   make            web UI + panel + agents for this machine's OS (panel) and Linux (agents)
 #   make test       Go tests (race detector) + UI type check
-#   make check      test + vet + staticcheck + govulncheck + npm audit
+#   make check      test + test-pg (PostgreSQL, MERIDIAN_TEST_PG) + vet + staticcheck + govulncheck + npm audit
 #   make release    tarballs for linux/amd64 and linux/arm64 in dist/release
 #   make dev        panel on :18080 with a throwaway data dir, UI dev server on :5173
 
@@ -38,6 +38,13 @@ test:
 	MERIDIAN_NO_GEO_DOWNLOAD=1 $(GO) test -race -count=1 ./...
 	cd web && npm run typecheck && npm test
 
+# the panel's tests on PostgreSQL, the main database: MERIDIAN_TEST_PG names a server
+# and a role that may create databases, e.g. postgres://me@127.0.0.1/postgres?sslmode=disable
+.PHONY: test-pg
+test-pg:
+	@test -n "$(MERIDIAN_TEST_PG)" || { echo "set MERIDIAN_TEST_PG to a PostgreSQL URL (see the Makefile)"; exit 1; }
+	MERIDIAN_DB_DEBUG=1 MERIDIAN_NO_GEO_DOWNLOAD=1 $(GO) test -count=1 ./internal/db ./internal/panel
+
 vet:
 	$(GO) vet ./...
 	GOOS=linux $(GO) vet ./...
@@ -55,7 +62,7 @@ vuln:
 audit:
 	cd web && npm audit --audit-level=low
 
-check: test vet lint vuln audit
+check: test test-pg vet lint vuln audit
 
 # the subscription formats checked by the real clients' own parsers (test/formats/README.md); the
 # first run downloads the pinned clients

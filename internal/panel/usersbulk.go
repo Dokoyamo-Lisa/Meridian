@@ -92,6 +92,13 @@ func (p *Panel) apiBulkUsers(w http.ResponseWriter, r *http.Request, a *Account)
 	done := usersBulkDone{Failed: []usersBulkFail{}}
 	blockable := map[int64]blockNodes{} // by account
 	touched := map[int64]bool{}
+	defer func() { // also when it ends early: what was changed so far is in force
+		for acct, touch := range touched {
+			if touch {
+				p.touchAccount(acct)
+			}
+		}
+	}()
 	for _, id := range in.IDs {
 		s, err := p.ownSub(ctx, a, id)
 		if err != nil { // removed meanwhile
@@ -119,16 +126,11 @@ func (p *Panel) apiBulkUsers(w http.ResponseWriter, r *http.Request, a *Account)
 		}
 		touch, err := p.changeSub(ctx, s, &one)
 		if err != nil {
-			done.Failed = append(done.Failed, usersBulkFail{ID: s.ID, Name: s.Name, Error: err.Error()})
+			done.Failed = append(done.Failed, usersBulkFail{ID: s.ID, Name: s.Name, Error: errText(err)})
 			continue
 		}
 		done.Changed++
 		touched[s.AccountID] = touched[s.AccountID] || touch
-	}
-	for acct, touch := range touched {
-		if touch {
-			p.touchAccount(acct)
-		}
 	}
 	writeJSON(w, http.StatusOK, done)
 	return nil

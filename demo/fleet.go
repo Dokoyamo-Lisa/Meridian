@@ -72,13 +72,12 @@ var fleet = []machine{
 var hub = map[string]any{"city": "Amsterdam", "cc": "NL", "lat": 52.3676, "lon": 4.9041}
 
 type plan struct {
-	Name     string
-	Note     string
-	QuotaGB  float64
-	Devices  int
-	Refuse   bool // devices over the limit are turned away
-	Price    float64
-	Duration int // months; 0 = no end
+	Name    string
+	Note    string
+	QuotaGB float64
+	Devices int
+	Refuse  bool // devices over the limit are turned away
+	Price   float64
 }
 
 var plans = []plan{

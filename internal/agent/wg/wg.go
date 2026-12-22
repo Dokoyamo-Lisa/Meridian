@@ -5,7 +5,6 @@
 package wg
 
 import (
-	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -459,8 +458,6 @@ func joinErr(errs []string) error {
 	}
 	return fmt.Errorf("%s", strings.Join(errs, "; "))
 }
-
-var _ = context.Background
 
 // ipv6Off says whether the kernel has IPv6 turned off (ipv6.disable=1, or disable_ipv6 for all).
 func ipv6Off() bool {

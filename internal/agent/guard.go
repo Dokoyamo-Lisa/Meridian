@@ -36,6 +36,9 @@ import (
 //   - Harden, Updates: the kernel's settings stay on the safe side, and the system installs its security
 //     updates by itself (agent/harden).
 //
+// What could not be done is not tried over and over: it is looked at again a day later (guardAgain) - or at
+// once when the supervisor turns that part on again, or a key has signed in where only that was missing.
+//
 // Each block and each stop is in the timeline. Turned off, the blocks go and SSH takes passwords
 // again where its own settings allow them.
 
@@ -48,13 +51,19 @@ const (
 	guardStrikes = 3
 	guardMaxBans = 1000
 	guardKeysAt  = 10 * time.Minute // SSH's settings are looked at again this often
-	guardKeysTry = 2 * time.Minute  // ...and this often while SSH does not take keys only yet
 	guardMoreAt  = 10 * time.Minute // the kernel's settings and the updates'
+	guardAgain   = 24 * time.Hour   // what failed, or cannot be done on this server, is tried again after this
 )
 
 type sshBlock struct {
 	until time.Time
 	fails int
+}
+
+// stopTry is a miner that could not be stopped: why (told once), and when that was tried.
+type stopTry struct {
+	why string
+	at  time.Time
 }
 
 type guardian struct {
@@ -73,16 +82,20 @@ type guardian struct {
 	keysAt  time.Time
 	keysOn  bool // what the last look at SSH's settings asked for
 	stopped int
-	harden  string // "on", or why the kernel's settings are not kept
-	updates string // "on", or why the system does not install its updates by itself
-	moreAt  time.Time
-	readAt  time.Time // when the SSH server's messages were last read, and why they could not be
+	harden  string    // "on", or why the kernel's settings are not kept
+	updates string    // "on", or why the system does not install its updates by itself
+	moreAt  time.Time // when guardMore last ran
+	hardAt  time.Time // when the kernel's settings were last looked at, and the updates'
+	updAt   time.Time
+	again   map[string]time.Time // parts that could not be set up, and when each is tried again
+	keyUsed bool                 // a key had signed in when SSH's settings were last tried
+	readAt  time.Time            // when the SSH server's messages were last read, and why they could not be
 	readErr string
 	checks  []proto.GuardCheck // what the last look found on the host (guardcheck.go)
 	moreNow sync.Mutex         // one look at those two at a time
 	before  []string           // the SSH server's lines from before this agent, read once (keyWorked)
 	looked  bool
-	failed  map[string]string // miners that could not be stopped (process), and why: told once
+	failed  map[string]stopTry // miners that could not be stopped (process)
 	started time.Time
 }
 
@@ -102,11 +115,44 @@ func (g *guardian) set(next *proto.Guard) bool {
 		a.Trusted, a.Expected, b.Trusted, b.Expected = nil, nil, nil, nil
 		same = reflect.DeepEqual(a, b) && slices.Equal(g.g.Trusted, next.Trusted) && slices.Equal(g.g.Expected, next.Expected)
 	}
+	was, is := g.g, next
+	if was == nil {
+		was = &proto.Guard{}
+	}
+	if is == nil {
+		is = &proto.Guard{}
+	}
+	for part, turned := range map[string]bool{"keys_only": was.KeysOnly != is.KeysOnly, "harden": was.Harden != is.Harden, "updates": was.Updates != is.Updates} {
+		if turned { // turned off, or on again: tried at once
+			delete(g.again, part)
+		}
+	}
+	if was.StopMiners != is.StopMiners {
+		g.failed = nil
+	}
 	g.g, g.known = next, true
 	if next == nil || !next.SSHBan {
 		g.bans, g.fails, g.strikes = nil, nil, nil
 	}
 	return !same
+}
+
+// rests says whether a part that could not be set up waits for its next try (g.mu held).
+func (g *guardian) rests(part string, now time.Time) bool {
+	at, failed := g.again[part]
+	return failed && now.Before(at)
+}
+
+// tried notes how setting up a part went (g.mu held): what did not work rests for a day.
+func (g *guardian) tried(part, msg string, now time.Time) {
+	if msg == "on" || msg == "" {
+		delete(g.again, part)
+		return
+	}
+	if g.again == nil {
+		g.again = map[string]time.Time{}
+	}
+	g.again[part] = now.Add(guardAgain)
 }
 
 // banned are the addresses blocked from SSH now.
@@ -280,7 +326,7 @@ func (a *Agent) guardTick(ctx context.Context, now time.Time) {
 }
 
 // guardMore keeps the kernel's settings and the system's updates as the security mode asks - or puts back
-// what it changed.
+// what it changed. One that could not be done is left alone until its next try.
 func (a *Agent) guardMore(ctx context.Context) {
 	if !runtimeOK() || !a.guard.moreNow.TryLock() {
 		return
@@ -292,28 +338,45 @@ func (a *Agent) guardMore(ctx context.Context) {
 	for { // a change that came while this was at work is taken too
 		g := a.guard.on()
 		hard, upd := g != nil && g.Harden, g != nil && g.Updates
-		k := a.harden.Kernel(hard)
-		a.guardSays(&a.guard.harden, k, "the kernel's settings are kept on the safe side", "the kernel's settings are as they were before", "the kernel's settings are not all safe yet")
-		u := a.harden.Updates(ctx, upd)
-		a.guardSays(&a.guard.updates, u, "the system installs its security updates by itself, once a day", "security updates are up to the system's own settings again", "the system does not install its security updates by itself yet")
+		if a.guard.takes("harden", hard, time.Now()) {
+			k := a.harden.Kernel(hard)
+			a.guardSays("harden", k, "the kernel's settings are kept on the safe side", "the kernel's settings are as they were before", "the kernel's settings are not all safe yet")
+		}
+		if a.guard.takes("updates", upd, time.Now()) {
+			u := a.harden.Updates(ctx, upd)
+			a.guardSays("updates", u, "the system installs its security updates by itself, once a day", "security updates are up to the system's own settings again", "the system does not install its security updates by itself yet")
+		}
 		if n := a.guard.on(); (n != nil && n.Harden) == hard && (n != nil && n.Updates) == upd {
 			return
 		}
 	}
 }
 
+// takes says whether a part is to be looked at now: always, unless it could not be set up lately.
+func (g *guardian) takes(part string, on bool, now time.Time) bool {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return !on || !g.rests(part, now)
+}
+
 // guardSays keeps how a part of the security mode goes, and tells once when that changes.
-func (a *Agent) guardSays(kept *string, msg, on, off, not string) {
+func (a *Agent) guardSays(part, msg, on, off, not string) {
+	now := time.Now()
 	a.guard.mu.Lock()
+	kept, at := &a.guard.harden, &a.guard.hardAt
+	if part == "updates" {
+		kept, at = &a.guard.updates, &a.guard.updAt
+	}
 	was := *kept
-	*kept = msg
+	*kept, *at = msg, now
+	a.guard.tried(part, msg, now)
 	a.guard.mu.Unlock()
 	switch {
 	case msg == was:
 	case msg == "on":
 		a.event("guard_system", "info", "Security mode: "+on)
 	case msg != "":
-		a.event("guard_system", "warn", "Security mode: "+not+" - "+msg)
+		a.event("guard_system", "warn", "Security mode: "+not+" - "+msg+". It is tried again in a day")
 	case was == "on":
 		a.event("guard_system", "info", "Security mode: "+off)
 	}
@@ -343,20 +406,30 @@ func (a *Agent) keyWorked(ctx context.Context) bool {
 	return a.health.KeyWorked(before)
 }
 
-// guardKeys asks SSH to take keys only, or no longer, when the security mode says so - on a change at
-// once, and every guardKeysAt to see that it still does.
+// keysDue says whether SSH's settings are to be looked at now, and notes that they are: on a change at once,
+// every guardKeysAt while SSH takes keys only, and a day after that could not be set - or as soon as a key
+// has signed in, where none had.
+func (g *guardian) keysDue(want, force, used bool, now time.Time) bool {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	due := force || want != g.keysOn || now.Sub(g.keysAt) >= guardKeysAt
+	if want && g.rests("keys_only", now) {
+		due = used && !g.keyUsed
+	}
+	if due {
+		g.keysOn, g.keysAt, g.keyUsed = want, now, used
+	}
+	return due
+}
+
+// guardKeys asks SSH to take keys only, or no longer, when the security mode says so (keysDue).
 func (a *Agent) guardKeys(ctx context.Context, g *proto.Guard, now time.Time, force bool) {
 	want := g != nil && g.KeysOnly
 	a.guard.mu.Lock()
-	every := guardKeysAt
-	if want && a.guard.keys != "on" {
-		every = guardKeysTry
-	}
-	due := force || want != a.guard.keysOn || now.Sub(a.guard.keysAt) >= every
-	if due {
-		a.guard.keysOn, a.guard.keysAt = want, now
-	}
+	before := a.guard.before
 	a.guard.mu.Unlock()
+	used := a.health.KeyWorked(before)
+	due := a.guard.keysDue(want, force, used, now)
 	if !due || !runtimeOK() {
 		return
 	}
@@ -369,12 +442,19 @@ func (a *Agent) guardKeys(ctx context.Context, g *proto.Guard, now time.Time, fo
 	a.guard.mu.Lock()
 	was := a.guard.keys
 	a.guard.keys = msg
+	if want {
+		a.guard.tried("keys_only", msg, now)
+	}
 	a.guard.mu.Unlock()
+	when := ". It is tried again in a day"
+	if !used {
+		when += ", or once a key has signed in"
+	}
 	switch {
 	case want && msg == "on" && was != "on":
 		a.event("guard_keys", "info", "Security mode: SSH takes keys only - passwords no longer sign in (sessions already open stay)")
 	case want && msg != "on" && msg != was:
-		a.event("guard_keys", "warn", "Security mode: SSH does not take keys only yet - "+msg)
+		a.event("guard_keys", "warn", "Security mode: SSH does not take keys only yet - "+msg+when)
 	case !want && msg == "" && was == "on":
 		a.event("guard_keys", "info", "Security mode: SSH takes passwords again where its own settings allow them")
 	}
@@ -394,31 +474,39 @@ func (g *guardian) stops(f proto.Finding) bool {
 	return ok && !slices.Contains(on.Expected, f.Key) && !slices.Contains(on.Expected, "pool:"+name)
 }
 
-// failedFor notes why a miner could not be stopped; false when that was said already (the health
-// check tells of it at every scan).
-func (g *guardian) failedFor(f proto.Finding, why string) bool {
+func stopKey(f proto.Finding) string { return fmt.Sprintf("%d:%d", f.Fix.PID, f.Fix.Start) }
+
+// failedLately says whether stopping this very process failed within the last day: the health check tells
+// of it at every scan. The same program started anew is another process.
+func (g *guardian) failedLately(f proto.Finding, now time.Time) bool {
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	k := fmt.Sprintf("%d:%d", f.Fix.PID, f.Fix.Start)
-	if g.failed[k] == why {
-		return false
-	}
+	x, ok := g.failed[stopKey(f)]
+	return ok && now.Sub(x.at) < guardAgain
+}
+
+// failedFor notes why a miner could not be stopped; false when that was said already.
+func (g *guardian) failedFor(f proto.Finding, why string, now time.Time) bool {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	k := stopKey(f)
+	said := g.failed[k].why == why
 	if g.failed == nil || len(g.failed) >= 100 {
-		g.failed = map[string]string{}
+		g.failed = map[string]stopTry{}
 	}
-	g.failed[k] = why
-	return true
+	g.failed[k] = stopTry{why, now}
+	return !said
 }
 
 // guardMiner hears, at every scan, of the crypto-miners the health check sees at work.
 func (a *Agent) guardMiner(f proto.Finding) {
-	if !a.guard.stops(f) {
+	if !a.guard.stops(f) || a.guard.failedLately(f, time.Now()) {
 		return
 	}
 	msg, err := a.protect.GuardStop(context.Background(), *f.Fix)
 	if err != nil {
-		if a.guard.failedFor(f, err.Error()) {
-			a.event("guard_miner", "crit", fmt.Sprintf("Security mode could not stop %s: %v", f.Title, err))
+		if a.guard.failedFor(f, err.Error(), time.Now()) {
+			a.event("guard_miner", "crit", fmt.Sprintf("Security mode could not stop %s: %v. It is tried again in a day - look at it in Audit › Health", f.Title, err))
 		}
 		return
 	}

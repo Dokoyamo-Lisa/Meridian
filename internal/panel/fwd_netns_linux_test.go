@@ -73,7 +73,7 @@ func TestForwardingNetns(t *testing.T) {
 	report := func() {
 		t.Helper()
 		var fwds []proto.FwdTraffic
-		for fid, c := range eng.Take() {
+		for fid, c := range eng.TakeAll().Forwards {
 			fwds = append(fwds, proto.FwdTraffic{ID: fid, Up: c.Up, Down: c.Down, Conns: c.Conns})
 		}
 		seq++
@@ -132,11 +132,11 @@ func TestForwardingNetns(t *testing.T) {
 			ps = append(ps, n.start(t, r...))
 		}
 		time.Sleep(2500 * time.Millisecond)
-		eng.Take()
+		eng.TakeAll()
 		t0 := time.Now()
 		time.Sleep(5 * time.Second)
 		var up, down int64
-		for _, c := range eng.Take() {
+		for _, c := range eng.TakeAll().Forwards {
 			up, down = up+c.Up, down+c.Down
 		}
 		secs := time.Since(t0).Seconds()

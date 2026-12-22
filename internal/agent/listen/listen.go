@@ -440,30 +440,6 @@ func clean(s string) string {
 	return string(b)
 }
 
-// Scan lists the listeners with their owners, ordered by protocol, port and address.
-func (s Scanner) Scan() []Listener {
-	socks := s.Sockets()
-	inodes := make([]uint64, 0, len(socks))
-	for _, k := range socks {
-		inodes = append(inodes, k.Inode)
-	}
-	owners := s.Owners(inodes)
-	out := make([]Listener, 0, len(socks))
-	for _, k := range socks {
-		out = append(out, Listener{Socket: k, Owner: owners[k.Inode]})
-	}
-	sort.Slice(out, func(i, j int) bool {
-		if out[i].Proto != out[j].Proto {
-			return out[i].Proto < out[j].Proto
-		}
-		if out[i].Port != out[j].Port {
-			return out[i].Port < out[j].Port
-		}
-		return out[i].Addr.Less(out[j].Addr)
-	})
-	return out
-}
-
 // Fingerprint says what Sockets found, cheaply comparable: the owners are looked up again only when
 // it changes.
 func Fingerprint(socks []Socket) string {

@@ -127,7 +127,6 @@ button { cursor: pointer; }
 .row { display: flex; align-items: center; gap: 10px; }
 .row.wrap { flex-wrap: wrap; }
 .col { display: flex; flex-direction: column; gap: 6px; }
-.gap-l { gap: 18px; }
 .ic { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; flex: none; }
 .ic.sm { width: 13px; height: 13px; }
 
@@ -194,6 +193,7 @@ h2.h { margin: 0; font-size: 12.5px; font-weight: 600; letter-spacing: .08em; co
 /* hover and press feedback only where a click does something */
 .btn:is(:enabled, a, label):not([aria-disabled="true"]):hover { background: var(--hover); border-color: color-mix(in srgb, var(--line-2) 100%, var(--ink-4)); }
 .btn:is(:enabled, a, label):not([aria-disabled="true"]):active { transform: scale(.97); }
+.input:disabled { opacity: .55; cursor: not-allowed; }
 .btn:disabled, .btn[aria-disabled="true"] { opacity: .45; cursor: not-allowed; transform: none; }
 .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 500; }
 .btn.primary:is(:enabled, a, label):not([aria-disabled="true"]):hover { background: var(--accent-ink); border-color: var(--accent-ink); }
@@ -452,7 +452,6 @@ details.adv summary:hover { color: var(--ink); }
 .step p { margin: 0 0 8px; font-size: 12.5px; line-height: 1.5; }
 
 .share { display: flex; gap: 22px; align-items: flex-start; }
-.pick-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 0 14px; margin: -6px 0 10px; }
 .code-edit { font-size: 12px; line-height: 1.5; tab-size: 2; white-space: pre; resize: vertical; min-height: 220px; }
 
 /* shared certificates */

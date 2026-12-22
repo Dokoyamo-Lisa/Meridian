@@ -383,14 +383,6 @@ func (e *Engine) resolve(host string) []netip.Addr {
 	return out
 }
 
-// Refresh re-resolves domain targets; it reports whether any address changed.
-func (e *Engine) Refresh(spec Spec) error {
-	e.mu.Lock()
-	e.resolvedAt = time.Time{}
-	e.mu.Unlock()
-	return e.Apply(spec)
-}
-
 func comment(id int64, what string) string { return fmt.Sprintf("f%d:%s", id, what) }
 
 func (e *Engine) render(spec Spec) string {
@@ -899,9 +891,6 @@ func (e *Engine) readCounters() {
 	}
 }
 
-// Take returns per-forward byte and connection deltas since the last call.
-func (e *Engine) Take() map[int64]Counter { return e.TakeAll().Forwards }
-
 // Counts is everything the table counted since the last call.
 type Counts struct {
 	Forwards map[int64]Counter
@@ -909,7 +898,7 @@ type Counts struct {
 	GeoDrops int64
 }
 
-// TakeAll is Take, TakeSolo and TakeGeoDrops with one reading of the counters: what a report needs.
+// TakeAll returns what was counted since the last call, with one reading of the counters: what a report needs.
 func (e *Engine) TakeAll() Counts {
 	e.mu.Lock()
 	defer e.mu.Unlock()

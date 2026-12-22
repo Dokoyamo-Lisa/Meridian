@@ -490,6 +490,14 @@ export interface ProtectionState {
   why: string
   /** When the agent last looked (0: never). */
   at: number
+  /** off: when it is tried again, a day after it could not be set up. */
+  next?: number
+}
+
+/** What POST /api/security/check answers. */
+export interface CheckNow {
+  asked: number[]
+  skipped: { id: number; name: string; why: string }[]
 }
 
 /** What listens on every server, at a glance (GET /api/security/listening). */
@@ -726,9 +734,11 @@ export interface Server {
   guard_now?: GuardStatus
   host_now?: HostSetup
   /** SSH is on its way to another port: it answers on both. */
-  ssh_move?: { port: number; old: number[]; state: 'checking' | 'closed' | 'yourself'; since: number }
+  ssh_move?: { port: number; old: number[]; state: 'checking' | 'closed' | 'yourself' | 'kept'; since: number }
   /** Each protection asked for, and whether it was in force when the agent last looked. */
   protections?: ProtectionState[]
+  /** Its agent was asked to check now and has not answered yet. */
+  checking?: boolean
   /** The addresses a protocol can have to itself, and where devices reach each. */
   addr_choices?: { addr: string; public: string }[]
   /** For each private address of the server, the public one its traffic leaves with. */
@@ -1450,10 +1460,6 @@ export function until(ts: number | undefined): string {
   if (s < 86400) return t('in {n} h', { n: Math.floor(s / 3600) })
   if (s < 86400 * 60) return t('in {n} days', { n: Math.floor(s / 86400) })
   return t('on {date}', { date: date(ts) })
-}
-
-export function plural(n: number, one: string, many?: string): string {
-  return `${n} ${n === 1 ? one : many || one + 's'}`
 }
 
 export function duration(sec: number | undefined): string {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"net/netip"
 	"os"
@@ -406,8 +407,8 @@ func Banner(ctx context.Context, addr string) bool {
 	defer c.Close()
 	_ = c.SetDeadline(time.Now().Add(4 * time.Second))
 	b := make([]byte, 4)
-	n, _ := c.Read(b)
-	return string(b[:n]) == "SSH-"
+	_, err = io.ReadFull(c, b)
+	return err == nil && string(b) == "SSH-"
 }
 
 // ---------------------------------------------------------------- what else must let the port through

@@ -7,7 +7,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 )
 
 func put(t *testing.T, root, p, body string) {
@@ -65,14 +64,12 @@ func TestKernel(t *testing.T) {
 	}
 }
 
-// TestUpdates: Debian's own unattended-upgrades does it - installed when it is missing, not tried over and
-// over - and off removes what was written.
+// TestUpdates: Debian's own unattended-upgrades does it - installed when it is missing - and off removes what was written.
 func TestUpdates(t *testing.T) {
 	root := t.TempDir()
-	clock := time.Date(2026, 12, 22, 12, 0, 0, 0, time.UTC)
 	var ran []string
 	fail, timer := true, "enabled"
-	e := &Engine{Root: root, File: filepath.Join(root, "h.json"), Now: func() time.Time { return clock }}
+	e := &Engine{Root: root, File: filepath.Join(root, "h.json")}
 	e.Run = func(_ context.Context, name string, args ...string) (string, error) {
 		line := name + " " + strings.Join(args, " ")
 		ran = append(ran, line)
@@ -97,10 +94,7 @@ func TestUpdates(t *testing.T) {
 	if got := e.Updates(ctx, true); !strings.Contains(got, "Could not get lock") || len(ran) != 2 {
 		t.Errorf("a failed install: %q %v", got, ran)
 	}
-	if e.Updates(ctx, true); len(ran) != 2 {
-		t.Errorf("tried again at once: %v", ran)
-	}
-	clock, fail = clock.Add(2*time.Hour), false
+	fail = false
 	if got := e.Updates(ctx, true); got != "on" {
 		t.Errorf("installed: %q", got)
 	}

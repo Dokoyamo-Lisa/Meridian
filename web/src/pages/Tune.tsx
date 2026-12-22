@@ -293,7 +293,9 @@ export function SSHMoveNote(props: { server: Server; onChanged: () => void }) {
             ? t('The new port does not answer from outside: open it in the provider’s firewall. The panel keeps trying and then closes the old one.')
             : m.state === 'yourself'
               ? t('The panel cannot try it from outside. Sign in with ssh -p {port}, then close the old port here.', { port: m.port })
-              : t('The panel is trying the new port from outside, and then closes the old one.')}
+              : m.state === 'kept'
+                ? t('The new port works, but the server could not close the old one. It is tried again once a day; the server’s events say why.')
+                : t('The panel is trying the new port from outside, and then closes the old one.')}
         </div>
       </div>
       <span class="row wrap" style="gap:6px">

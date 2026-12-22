@@ -165,7 +165,7 @@ func (p *Panel) ingest(ctx context.Context, srv *Server, rep *proto.Report) (int
 				if err := seqGap(tx, srv, lastSeq, b, t); err != nil { // reports that never came (audit.go)
 					return err
 				}
-				if err := p.applyBatchNotes(tx, srv, b, set, &fwdNotes); err != nil {
+				if err := p.applyBatch(tx, srv, b, set, &fwdNotes); err != nil {
 					return err
 				}
 				counted = b.Traffic
@@ -206,6 +206,9 @@ func (p *Panel) ingest(ctx context.Context, srv *Server, rep *proto.Report) (int
 				// the scan carries credentials: keep it apart, show only a summary
 				output = storeScan(tx, srv.ID, ar)
 				ar.Output = output
+			}
+			if kind == proto.ActionCheckNow {
+				p.checking.Delete(srv.ID)
 			}
 			if kind == proto.ActionCheckPorts { // another server's ports, seen from this one (listening.go)
 				output = p.finishPortCheck(tx, srv, ar)
@@ -468,14 +471,9 @@ func sanitizeHello(h *proto.Hello) {
 // batchLimit caps how many entries of each kind one report may carry.
 const batchLimit = 50000
 
-func (p *Panel) applyBatch(tx *sql.Tx, srv *Server, b *proto.Batch, set Settings) error {
-	var notes []fwdNotice
-	return p.applyBatchNotes(tx, srv, b, set, &notes)
-}
-
-// applyBatchNotes is applyBatch that also says which users' forwarding authorizations the batch
-// took past 80% or all of their data (fwdgrants.go).
-func (p *Panel) applyBatchNotes(tx *sql.Tx, srv *Server, b *proto.Batch, set Settings, notes *[]fwdNotice) error {
+// applyBatch stores what a report counted; notes gets which users' forwarding authorizations it took
+// past 80% or all of their data (fwdgrants.go).
+func (p *Panel) applyBatch(tx *sql.Tx, srv *Server, b *proto.Batch, set Settings, notes *[]fwdNotice) error {
 	ts := b.To
 	if ts <= 0 || ts > now()+3600 {
 		ts = now()

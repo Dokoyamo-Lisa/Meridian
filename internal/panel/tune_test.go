@@ -133,6 +133,57 @@ func TestTune(t *testing.T) {
 	}
 }
 
+// TestSSHMoveGivesUp: an old SSH port that cannot be closed is not tried for ever - every try has SSH read
+// its settings again. After three the supervisor is told, once, and it is tried once a day.
+func TestSSHMoveGivesUp(t *testing.T) {
+	h := newHarness(t)
+	b := h.browser()
+	b.login("owner", "owner-password-1")
+	sid := id(b.must("POST", "/api/servers", map[string]any{"name": "Tokyo", "address": "203.0.113.10"}, 201)["server"].(map[string]any)["id"])
+	was := sshAnswers
+	sshAnswers = func(context.Context, string) bool { return true }
+	t.Cleanup(func() { sshAnswers = was })
+	helloCaps(t, h, sid, "203.0.113.10", proto.Caps{Systemd: true, Guard: true, Tune: true})
+	srv, err := h.p.serverByID(t.Context(), sid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	asked, next := 0, int64(0)
+	for range 8 {
+		rep := &proto.Report{Instance: "i", Live: &proto.Live{TS: now(), Host: &proto.HostSetup{SSH: true, SSHPorts: []int{22, 23456}, SSHNew: 23456, SSHSince: now()}}}
+		for _, x := range stateOf(t, h, sid).Actions {
+			asked++
+			rep.ActionResults = append(rep.ActionResults, proto.ActionResult{ID: x.ID, OK: true, Output: `{"steps":[{"key":"ssh_port","state":"failed","detail":"no"}]}`})
+		}
+		if _, err := h.p.ingest(t.Context(), srv, rep); err != nil {
+			t.Fatal(err)
+		}
+		if v, ok := h.p.moving.Load(sid); ok { // a minute later
+			try := v.(portTry)
+			try.next = 0
+			h.p.moving.Store(sid, try)
+		}
+		h.p.tuneJob(t.Context())
+		if v, ok := h.p.moving.Load(sid); ok {
+			next = v.(portTry).next
+		}
+	}
+	// this test turns each wait into a minute: three tries, the news, and then one try per round - a day apart
+	if asked < closeTries+1 {
+		t.Errorf("the agent was told %d times to close the old port: never again after the first %d", asked, closeTries)
+	}
+	if next < now()+tryNextDay-60 {
+		t.Errorf("tried again in %d seconds, want a day", next-now())
+	}
+	if m, _ := serverJSON(b, sid)["ssh_move"].(map[string]any); m["state"] != "kept" {
+		t.Errorf("the move: %v", m)
+	}
+	var told int
+	if err := h.p.db.QueryRow(`SELECT COUNT(*) FROM events WHERE kind = 'tune' AND message LIKE '%could not be closed%'`).Scan(&told); err != nil || told != 1 {
+		t.Errorf("told %d times (%v)", told, err)
+	}
+}
+
 // TestTunePort: a port something of Rosélune's uses, or that the provider does not forward, is refused with
 // the reason; an agent too old does the protections alone; a port policy lets the new port in as the old one.
 func TestTunePort(t *testing.T) {

@@ -332,6 +332,9 @@ type updateView struct {
 	State      string          `json:"state" doc:"idle | downloading (the panel fetches and checks the release) | installing (the updater service has it; the panel restarts)"`
 	Error      string          `json:"error" doc:"Why the last update request failed"`
 	Outdated   []outdatedAgent `json:"outdated_agents" doc:"Servers whose agent is not this panel's version"`
+	Cores      []coreView      `json:"cores" doc:"The proxy software: the version in Settings and the newest release of each"`
+	CoresAt    int64           `json:"cores_checked_at" doc:"When GitHub was last asked for the proxy software's releases"`
+	CoreAuto   bool            `json:"core_auto_upgrade" doc:"Whether the proxy software follows its releases by itself (Settings › core_auto_upgrade)"`
 	Database   string          `json:"database" doc:"The database the panel keeps its data in, e.g. PostgreSQL 18.6 or SQLite 3.53.4 (meridian db to-postgres / to-sqlite on the panel's host move it)"`
 }
 
@@ -347,6 +350,8 @@ func (p *Panel) viewOfUpdate(ctx context.Context, accountID int64) (*updateView,
 	v := &updateView{Database: p.db.ServerVersion(), Current: Version, Latest: st.Latest, Newer: update.Newer(st.Latest, Version), URL: st.URL,
 		Published: st.Published, Notes: st.Notes, CheckedAt: st.CheckedAt, CheckError: st.CheckErr,
 		Auto: p.settings().AutoUpdate, AgentAuto: p.settings().AgentAutoUpgrade, State: "idle", Outdated: []outdatedAgent{}}
+	v.CoreAuto = p.settings().CoreAutoUpgrade
+	v.Cores, v.CoresAt = p.coreViews(ctx)
 	v.Ready, v.NotReady = p.updaterReady()
 	p.upd.mu.Lock()
 	if p.upd.busy {
@@ -381,6 +386,7 @@ func (p *Panel) apiUpdate(w http.ResponseWriter, r *http.Request, a *Account) er
 
 func (p *Panel) apiUpdateCheck(w http.ResponseWriter, r *http.Request, a *Account) error {
 	p.checkUpdate(r.Context())
+	p.checkCores(r.Context())
 	return p.apiUpdate(w, r, a)
 }
 

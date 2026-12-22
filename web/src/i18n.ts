@@ -14,19 +14,6 @@ export function normalizeLang(v?: string | null): Lang | null {
   return null
 }
 
-export function detectBrowserLang(): Lang {
-  if (typeof navigator === 'undefined') return 'en'
-  const pref = navigator.languages?.length ? navigator.languages : [navigator.language || '']
-  for (const raw of pref) {
-    const tag = String(raw || '').toLowerCase()
-    if (tag.startsWith('zh')) {
-      return /zh[-_](hant|tw|hk|mo)/.test(tag) ? 'zh-Hant' : 'zh-Hans'
-    }
-    if (tag.startsWith('en')) return 'en'
-  }
-  return 'en'
-}
-
 let activeLang: Lang = 'en'
 
 export function currentLang(): Lang {

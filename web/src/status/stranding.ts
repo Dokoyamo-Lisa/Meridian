@@ -130,7 +130,7 @@ function overlay(c: HTMLCanvasElement) {
   size()
   return {
     size,
-    draw(t: number, dt: number, dark: number, scroll: number) {
+    draw(t: number, dt: number, dark: number) {
       if (!g) return
       const w = window.innerWidth
       const ht = window.innerHeight
@@ -216,7 +216,7 @@ function world() {
     land?.draw(t, dt, wx)
     fxAcc += dt
     if (fxAcc >= 1 / 30) {
-      fx?.draw(t, Math.min(0.1, fxAcc), dark, window.scrollY)
+      fx?.draw(t, Math.min(0.1, fxAcc), dark)
       fxAcc = 0
     }
   }
@@ -225,7 +225,7 @@ function world() {
     wx = weather()
     land?.draw(30, 0, wx)
     // with nothing moving, a short trail of handprints is left where it passed
-    for (let k = 0; k < 9; k++) fx?.draw(20 + k * 0.7, k ? 0.7 : 0, dark, window.scrollY)
+    for (let k = 0; k < 9; k++) fx?.draw(20 + k * 0.7, k ? 0.7 : 0, dark)
   }
   repaint = () => {
     if (!raf && host) once()

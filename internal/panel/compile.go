@@ -126,17 +126,6 @@ func (h *hub) markDirty(ids ...int64) {
 	}
 }
 
-func (h *hub) takeDirty() []int64 {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	ids := make([]int64, 0, len(h.dirty))
-	for id := range h.dirty {
-		ids = append(ids, id)
-	}
-	h.dirty = map[int64]bool{}
-	return ids
-}
-
 // compileLoop recompiles dirty servers shortly after they change, batching bursts of edits.
 func (p *Panel) compileLoop(ctx context.Context) {
 	p.hub.startLoop()

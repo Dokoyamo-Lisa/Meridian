@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Rosélune API",
-    "version": "1.7.6",
+    "version": "1.7.7",
     "description": "Everything the web panel does, as JSON over HTTP. Authenticate with an API token (Authorization: Bearer mrd_...) or the supervisor's browser session. Users who sign in to their own page reach only the User page operations. Errors are {\"error\": \"...\"} with a 4xx/5xx status."
   },
   "tags": [
@@ -7874,6 +7874,54 @@
         }
       }
     },
+    "/api/security/check": {
+      "post": {
+        "tags": [
+          "Health"
+        ],
+        "summary": "Check servers now",
+        "description": "Each agent looks at the protections asked for and runs its health check at once, and tries again what it could not set up - by itself it does that a day later. Without servers, all of them are checked; asked says which are, skipped which are not and why. What was found comes with the agent's next reports: protections on each server (checking is true meanwhile) and /api/risks. Needs agent 1.7.7. Browser sessions only.",
+        "operationId": "postSecurityCheck",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CheckNowInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CheckNowOutput"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-scope": "session"
+      }
+    },
     "/api/security/new-servers": {
       "get": {
         "tags": [
@@ -11052,7 +11100,8 @@
         "tags": [
           "Settings"
         ],
-        "summary": "Look for a new release now",
+        "summary": "Look for new releases now",
+        "description": "Of Rosélune and of the proxy software. Nothing is installed by it; with core_auto_upgrade on, newer versions of the proxy software go into Settings.",
         "operationId": "postUpdateCheck",
         "responses": {
           "200": {
@@ -14273,6 +14322,10 @@
             },
             "type": "array"
           },
+          "checking": {
+            "description": "The agent was asked to look at the protections and the server's health now (POST /api/security/check) and has not answered yet",
+            "type": "boolean"
+          },
           "host_now": {
             "allOf": [
               {
@@ -14981,6 +15034,12 @@
           "tune": {
             "type": "boolean"
           },
+          "core_back": {
+            "type": "boolean"
+          },
+          "check_now": {
+            "type": "boolean"
+          },
           "setup": {
             "type": "boolean"
           },
@@ -15161,6 +15220,11 @@
             "description": "When the agent last looked (0: never)",
             "format": "int64",
             "type": "integer"
+          },
+          "next": {
+            "description": "off: when the agent tries again to set it up, a day after it could not",
+            "format": "int64",
+            "type": "integer"
           }
         }
       },
@@ -15215,7 +15279,7 @@
             "type": "array"
           },
           "state": {
-            "description": "checking (the panel is trying the new port from outside), closed (it does not answer there: a firewall at the provider, most likely) or yourself (the panel cannot try it from outside: sign in on it, then finish)",
+            "description": "checking (the panel is trying the new port from outside), closed (it does not answer there: a firewall at the provider, most likely) yourself (the panel cannot try it from outside: sign in on it, then finish) or kept (it answers, but the server could not close the old one: tried again once a day)",
             "type": "string"
           },
           "since": {
@@ -15282,6 +15346,10 @@
             "type": "string"
           },
           "at": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "next": {
             "format": "int64",
             "type": "integer"
           }
@@ -21276,6 +21344,52 @@
           }
         }
       },
+      "CheckNowInput": {
+        "type": "object",
+        "properties": {
+          "servers": {
+            "description": "The servers to check (none given: all of them)",
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": "array"
+          }
+        }
+      },
+      "CheckNowOutput": {
+        "type": "object",
+        "properties": {
+          "asked": {
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "skipped": {
+            "items": {
+              "$ref": "#/components/schemas/CheckNowSkip"
+            },
+            "type": "array"
+          }
+        }
+      },
+      "CheckNowSkip": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "why": {
+            "type": "string"
+          }
+        }
+      },
       "NewGuard": {
         "type": "object",
         "properties": {
@@ -22478,7 +22592,7 @@
             "type": "boolean"
           },
           "core_auto_upgrade": {
-            "description": "Servers' Xray and Hysteria upgrade themselves to the versions here, at night (03:00 to 05:00 panel time), one server at a time - each restarts once and its users reconnect by themselves. Off: only a person upgrades them",
+            "description": "The proxy software follows its official releases on GitHub: once a day the panel looks for new ones of Xray, Hysteria, realm, mieru and sing-box and puts them into the versions here; servers install them between 03:00 and 05:00 panel time, one at a time - each program restarts once and its users reconnect by themselves. A version that does not run on a server is taken back and passed over. On for new panels. Off: versions change only here, and only a person upgrades servers. snell-server has no releases on GitHub",
             "type": "boolean"
           },
           "agent_auto_upgrade": {
@@ -23415,6 +23529,22 @@
             },
             "type": "array"
           },
+          "cores": {
+            "description": "The proxy software: the version in Settings and the newest release of each",
+            "items": {
+              "$ref": "#/components/schemas/CoreView"
+            },
+            "type": "array"
+          },
+          "cores_checked_at": {
+            "description": "When GitHub was last asked for the proxy software's releases",
+            "format": "int64",
+            "type": "integer"
+          },
+          "core_auto_upgrade": {
+            "description": "Whether the proxy software follows its releases by itself (Settings › core_auto_upgrade)",
+            "type": "boolean"
+          },
           "database": {
             "description": "The database the panel keeps its data in, e.g. PostgreSQL 18.6 or SQLite 3.53.4 (meridian db to-postgres / to-sqlite on the panel's host move it)",
             "type": "string"
@@ -23435,6 +23565,49 @@
             "type": "string"
           },
           "online": {
+            "type": "boolean"
+          }
+        }
+      },
+      "CoreView": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "description": "Xray, Hysteria, realm, mieru, sing-box or snell-server",
+            "type": "string"
+          },
+          "version": {
+            "description": "The version in Settings: new servers install it",
+            "type": "string"
+          },
+          "latest": {
+            "description": "The newest release on GitHub (empty: not looked up yet, or not on GitHub)",
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          },
+          "published": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "error": {
+            "description": "Why the last look found nothing",
+            "type": "string"
+          },
+          "behind": {
+            "description": "Servers that run an older version",
+            "type": "integer"
+          },
+          "skipped": {
+            "description": "A release that is passed over because it did not run on a server",
+            "type": "string"
+          },
+          "skip_why": {
+            "type": "string"
+          },
+          "follows": {
+            "description": "Whether it can follow its releases (snell-server cannot: it has none on GitHub)",
             "type": "boolean"
           }
         }

@@ -8,7 +8,7 @@
  ┌───────────────┐   long-poll state  ◄──────┤   ├─ Hysteria2   (meridian-hy2@N)     │
  │ meridian      │   signed + sealed         │   ├─ WireGuard   (kernel, wgctrl)     │
  │  panel        │                           │   ├─ mieru/Snell/AnyTLS: one process  │
- │  SQLite (WAL) │   reports (traffic, IPs,  │   │  per user, as meridian-solo       │
+ │  PostgreSQL   │   reports (traffic, IPs,  │   │  per user, as meridian-solo       │
  │  web UI       │ ◄─ destinations, health) ─┤   ├─ nftables    (table inet meridian)│
  └───────────────┘                           │   ├─ realm       (meridian-realm@N)   │
                                              │   └─ ACME        (Let's Encrypt, :80) │
@@ -272,8 +272,17 @@ read whole and what was missing; an incomplete part neither raises nor clears. `
 the panel in `risks.evidence` (the first time) and `evidence_last` (another process later).
 
 **Protections in force** (`agent/guardcheck.go`): once a minute the agent compares what is asked for (`State.Guard`, the port policy) with what it
-reads back from nftables, `sshd -T`, `/proc/sys` and systemd, and reports `GuardStatus.Checks`; `guardJudge` is pure and tested. The panel
+reads back from nftables, `sshd -T`, `/proc/sys` and systemd, and reports `GuardStatus.Checks`; `guardJudge` is pure and tested. A part that
+could not be set up rests for a day (`guardAgain`, `GuardCheck.Next`) unless it is turned on anew, somebody presses **Check now** (`panel/checknow.go`, `ActionCheckNow`: the
+protections and the health check, at most once a minute) or - keys only - a key has signed in since; the SSH blocks and the port policy never
+rest. An unchanged look is not sent again every minute (`steady`). The panel
 (`panel/guardstate.go`) adds *stale* and *unknown* by the age of the look and the agent's version. One not in force is a finding (`guard:<part>`).
+
+**The proxy software's versions** (`panel/corefollow.go`, `coreupgrades.go`, `agent/cores/switch.go`): with `core_auto_upgrade` on, the panel asks
+GitHub for `releases/latest` of each core once a day and writes newer versions, with their checksums, into Settings (`core_follow` keeps what it
+saw). At night one `ActionUpgrade…` at a time brings servers up to them. `cores.Move` restarts the processes, watches that those that ran before
+stay up, and goes back otherwise; the panel reads that from the failed action (`coreSetbacks`), restores the version in Settings and never takes
+that release again.
 
 **Seen from outside** (`panel/listening.go`, `internal/reach`): one TCP connection to each port the inventory (`Live.Inventory`) says others could
 reach, at the server's public addresses only, daily and when its ports change; kept in `port_reach`. `base` is what the port was before - closed only

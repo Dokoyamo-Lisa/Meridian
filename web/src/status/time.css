@@ -79,7 +79,7 @@
 :root[data-theme="time"] .kpi + .kpi { border-left: 1px solid var(--line); }
 :root[data-theme="time"] .kpi .k-val { font: 700 84px/1 var(--font-d); letter-spacing: -.015em; color: var(--ink); }
 :root[data-theme="time"] .kpi .k-val .unit { font-size: .3em; color: var(--ink-3); font-family: var(--font-d); }
-:root[data-theme="time"] .kpi :is(.k-l, .k-lab) { order: -1; margin-bottom: auto; font: 600 12.5px/1.2 var(--font); text-transform: uppercase; letter-spacing: .09em; color: var(--ink-2); }
+:root[data-theme="time"] .kpi .k-lab { order: -1; margin-bottom: auto; font: 600 12.5px/1.2 var(--font); text-transform: uppercase; letter-spacing: .09em; color: var(--ink-2); }
 :root[data-theme="time"] .kpi .k-sub { font: 600 11.5px/1.3 var(--font); color: var(--ink-3); }
 :root[data-theme="time"] .strip { gap: 2px; }
 :root[data-theme="time"] .strip i { border-radius: 0; }

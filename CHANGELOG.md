@@ -1,5 +1,36 @@
 # Changelog
 
+## 1.7.7 - 2026-12-22
+
+- **"Mark all as read" on Audit › Health works on PostgreSQL**: it ended in "internal error" there. Every
+  operation of the API and every periodic job is now tried on both databases (`make test-pg`), with
+  sensible and with odd input.
+- **Odd characters no longer stop a panel on PostgreSQL**: a zero byte in a search, or in a name a server
+  reports, made the whole statement fail. It is left out now.
+- **A health finding about a file with unprintable characters in its name** stays open while the file is
+  there; it was shown as gone.
+- **Protections that cannot be set up are tried again a day later**, not every few minutes: SSH by keys only,
+  the kernel's settings, the daily security updates and a miner that could not be stopped. Security › Protection
+  says when. Turning a protection off and on again tries it at once, and so does the first sign-in with a key where
+  SSH was waiting for one. Blocking addresses from SSH and the port policy are watched every minute as before.
+  Servers need the new agent for this.
+- **The proxy software follows its releases on GitHub**: once a day the panel looks for new releases of Xray, Hysteria,
+  realm, mieru and sing-box (AnyTLS), and servers install them between 03:00 and 05:00 panel time - when the panel
+  updates too - one at a time. Each program restarts once. Only finished releases count, with their checksums. When a
+  new version does not run on a server, the server goes back to the one before, the panel tells you, and no other
+  server installs it. Settings › Updates shows every version and has the switch: on for new panels; **a panel you
+  already have keeps its setting**. Needs the new agent for all but Xray. Snell is closed source and not on GitHub:
+  its version comes with Rosélune.
+- **Hysteria, realm, mieru, Snell and AnyTLS go back to the version before** when a new one does not stay up, as
+  Xray did already - when you upgrade by hand, too.
+- **Check now** on Security › Protection and Audit › Health has servers look at once, instead of waiting for the next look.
+- **Servers send less**: the state of the protections is sent when it changes, not every minute.
+- **Moving SSH's port**: when a server cannot close the old port, the panel asks three times, tells you, and
+  then tries once a day, instead of having SSH read its settings again every minute. A new port that does not answer
+  from outside is tried once a day too, after the first day.
+- **Changing several users at once**: when it ends early, the servers hear of the users already changed.
+- Removed what nothing uses any more: functions, names, styles, two pictures and 95 translations.
+
 ## 1.7.6 - 2026-12-22
 
 - **PostgreSQL upgrade:** migration 43 now creates the port reachability table without SQLite’s

@@ -6,6 +6,7 @@
 
 import { useState } from 'preact/hooks'
 import { Evidence, Protection, Risk, Server, ServerHealth, get, post, ServerBrief } from '../api'
+import { checkNow } from '../checknow'
 import { t, tCount } from '../i18n.ts'
 import { Icon } from '../icons'
 import { setQuery, useLocation } from '../router'
@@ -455,6 +456,11 @@ export function HealthTab(props: { servers: ServerBrief[] }) {
     setBusy(false)
     if (done) void list.reload()
   }
+  const look = async () => {
+    setBusy(true)
+    await checkNow(server ? [server] : [])
+    setBusy(false)
+  }
   return (
     <>
       <details class="intro muted">
@@ -494,8 +500,12 @@ export function HealthTab(props: { servers: ServerBrief[] }) {
             ))}
           </select>
         )}
+        <button type="button" class="btn sm" style="margin-left:auto" disabled={busy || !props.servers.length} onClick={() => void look()}>
+          <Icon name="refresh" size="sm" />
+          {t('Check now')}
+        </button>
         {unread.length > 0 && (
-          <button type="button" class="btn sm" style="margin-left:auto" disabled={busy} onClick={() => void readAll()}>
+          <button type="button" class="btn sm" disabled={busy} onClick={() => void readAll()}>
             <Icon name="check" size="sm" />
             {t('Mark all as read')}
           </button>

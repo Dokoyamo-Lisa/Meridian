@@ -10,13 +10,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"log/slog"
 	"net"
 	"net/netip"
 	"os"
 	"os/exec"
 	"path/filepath"
-	"reflect"
 	"slices"
 	"sort"
 	"strconv"
@@ -1633,15 +1631,6 @@ func lockWithin(mu *sync.Mutex, d time.Duration) bool {
 	}
 	return true
 }
-
-// DesiredEqual reports whether d is what was last applied (used to skip redundant work).
-func (e *Engine) DesiredEqual(d *proto.Xray) bool {
-	e.mu.Lock()
-	defer e.mu.Unlock()
-	return reflect.DeepEqual(e.desired, d)
-}
-
-var _ = slog.Info
 
 // operatorOwn says whether an inbound comes from the operator's own code rather than from a protocol
 // of the panel ("n12"): its users are the ones written in it.

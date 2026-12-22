@@ -51,6 +51,7 @@ func (p *Panel) jobs(ctx context.Context) {
 			p.resetCycles(ctx)      // each minute: a user whose data was used up is back right as it starts over
 			p.fwdGrantJob(ctx)      // ...and users' port forwarding: new cycles, end dates (fwdgrants.go)
 			p.autoUpdate(ctx)       // a night-time install, when automatic updates are on
+			p.followJob(ctx)        // new releases of the proxy software, once a day (corefollow.go)
 			p.coreAutoUpgrade(ctx)  // cores that upgrade themselves at night, when turned on (coreupgrades.go)
 			p.agentAutoUpgrade(ctx) // agents that follow the panel by themselves (agentupgrades.go)
 			p.relayJob(ctx)         // servers that keep losing the panel (relay.go)

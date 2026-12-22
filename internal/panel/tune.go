@@ -62,7 +62,7 @@ type tunePortInput struct {
 type sshMove struct {
 	Port  int    `json:"port" doc:"The new port"`
 	Old   []int  `json:"old" doc:"The ports still open beside it"`
-	State string `json:"state" doc:"checking (the panel is trying the new port from outside), closed (it does not answer there: a firewall at the provider, most likely) or yourself (the panel cannot try it from outside: sign in on it, then finish)"`
+	State string `json:"state" doc:"checking (the panel is trying the new port from outside), closed (it does not answer there: a firewall at the provider, most likely) yourself (the panel cannot try it from outside: sign in on it, then finish) or kept (it answers, but the server could not close the old one: tried again once a day)"`
 	Since int64  `json:"since" doc:"Since when"`
 }
 
@@ -385,8 +385,9 @@ func (p *Panel) apiTunePort(w http.ResponseWriter, r *http.Request, a *Account) 
 // portTry is what the panel found trying a server's new SSH port.
 type portTry struct {
 	port  int
-	state string // checking | closed | yourself
+	state string // checking | closed | yourself | kept
 	tries int
+	asked int // times the agent was told to close the old ports
 	next  int64
 }
 
@@ -408,9 +409,16 @@ var sshAnswers = func(ctx context.Context, addr string) bool {
 	return err == nil && string(b) == "SSH-"
 }
 
+const (
+	closeTries = 3       // how often the agent is told to close the old ports, a minute apart; then once a day
+	dayOfTries = 4 + 288 // tries from outside, five minutes apart; then once a day
+	tryNextDay = 24 * 3600
+)
+
 // tuneJob tries the new port of every server whose SSH is on its way to one: four times within a minute,
-// then every five minutes for a day - somebody may be opening it at the provider. Once it answers, the
-// agent closes the old ports, as the supervisor confirmed.
+// then every five minutes for a day - somebody may be opening it at the provider - and once a day after that.
+// Once it answers, the agent closes the old ports, as the supervisor confirmed; where it cannot, it is told
+// again a day later.
 func (p *Panel) tuneJob(ctx context.Context) {
 	servers, err := p.serversOf(ctx, 0)
 	if err != nil {
@@ -428,7 +436,7 @@ func (p *Panel) tuneJob(ctx context.Context) {
 		if v, ok := p.moving.Load(s.ID); ok && v.(portTry).port == h.SSHNew { //nolint:forcetypeassert // stored here only
 			try = v.(portTry) //nolint:forcetypeassert // as above
 		}
-		if now() < try.next || try.tries > 4+288 {
+		if now() < try.next {
 			continue
 		}
 		addrs := reachAddrs(s)
@@ -440,8 +448,20 @@ func (p *Panel) tuneJob(ctx context.Context) {
 			continue
 		}
 		if p.tryPort(ctx, addrs, port) {
-			p.finishMove(ctx, s, h.SSHNew)
+			if try.asked == closeTries && try.state != "kept" { // each time has SSH read its settings again
+				p.event(s.AccountID, "warn", "tune", s.ID, 0, 0, fmt.Sprintf("SSH on %s answers on port %d from outside, but its old port could not be closed: Audit › Events says why. "+
+					"It is tried again once a day; you can also finish the move or go back on the server's page", s.Name, h.SSHNew), nil)
+				try.state, try.next = "kept", now()+tryNextDay
+				p.moving.Store(s.ID, try)
+				continue
+			}
+			if p.finishMove(ctx, s, h.SSHNew) {
+				try.asked++
+			}
 			try.next = now() + 60
+			if try.state == "kept" {
+				try.next = now() + tryNextDay
+			}
 			p.moving.Store(s.ID, try)
 			continue
 		}
@@ -452,6 +472,9 @@ func (p *Panel) tuneJob(ctx context.Context) {
 					"Until then the old port (%s) stays open too", s.Name, h.SSHNew, numbers(slices.DeleteFunc(slices.Clone(h.SSHPorts), func(x int) bool { return x == h.SSHNew }))), nil)
 			}
 			try.state, try.next = "closed", now()+300
+			if try.tries >= dayOfTries {
+				try.next = now() + tryNextDay
+			}
 		}
 		p.moving.Store(s.ID, try)
 	}
@@ -466,22 +489,24 @@ func (p *Panel) tryPort(ctx context.Context, addrs []netip.Addr, port int) bool 
 	return false
 }
 
-func (p *Panel) finishMove(ctx context.Context, s *Server, port int) {
+// finishMove tells the agent to close the old ports; false: it was not told (it is at work, or done).
+func (p *Panel) finishMove(ctx context.Context, s *Server, port int) bool {
 	p.tuneMu.Lock()
 	defer p.tuneMu.Unlock()
 	if h := p.hostNow(s); h == nil || h.SSHNew != port {
-		return // finished, or gone back, meanwhile
+		return false // finished, or gone back, meanwhile
 	}
 	var busy int
 	if p.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM actions WHERE server_id = ? AND kind = ? AND status = 'pending'`,
 		s.ID, proto.ActionTune).Scan(&busy) != nil || busy > 0 {
-		return
+		return false
 	}
 	if _, err := p.queueTune(ctx, s, nil, proto.Tune{Finish: true}); err != nil {
 		logErr("closing the old SSH port", err)
-		return
+		return false
 	}
 	p.touchServers(s.ID)
+	return true
 }
 
 // ---------------------------------------------------------------- what the agent says
