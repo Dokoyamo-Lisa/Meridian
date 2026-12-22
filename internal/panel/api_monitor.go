@@ -36,6 +36,9 @@ func (p *Panel) alerts(ctx context.Context, accountID int64, servers []*Server, 
 			out = append(out, alert{Level: "crit", Kind: "server_offline", ServerID: s.ID,
 				Message: fmt.Sprintf("%s is offline since %s", s.Name, time.Unix(s.StatusChangedAt, 0).UTC().Format("Jan 2 15:04 UTC"))})
 		}
+		if _, silent := p.silentTold.Load(s.ID); silent && s.Online { // healthstale.go
+			out = append(out, alert{Level: "warn", Kind: "health_silent", ServerID: s.ID, Message: silentText(s.Name)})
+		}
 		if s.ApplyErrors != "" {
 			out = append(out, alert{Level: "warn", Kind: "apply_error", ServerID: s.ID,
 				Message: fmt.Sprintf("%s: %s", s.Name, firstLine(s.ApplyErrors))})
@@ -454,6 +457,7 @@ func (p *Panel) apiMeta(w http.ResponseWriter, r *http.Request) {
 		out["reality_targets"] = RealityTargets
 		out["public_url"] = p.baseURL(r)
 		out["user_url"] = p.userURL(r)
+		out["ip2location"] = p.geo.Alt().Ready               // its licence asks for a line on the pages that show places
 		out["report_interval"] = p.settings().ReportInterval // pages showing live data refresh at this pace
 	}
 	writeJSON(w, http.StatusOK, out)

@@ -10,6 +10,9 @@
 //   - the farewell letter: an envelope in Prussian blue sealed with crimson wax, a heart pressed in the
 //     seal; the Farewell Letter look shows it in place of the rose, and it moves its own way (mark.css):
 //     the flap closes, the seal is stamped, the heart beats, and the letter is sent
+//   - the lantern: an old lantern with snow on its cap and a heart for a flame; the Silent Night look
+//     shows it in place of the rose, and it moves its own way too (mark.css): it comes down swinging, the
+//     snow settles, the flame catches and beats, and its light opens the page
 // dx/dy point away from the centre - where a piece comes from; i orders them (the animation delay).
 // internal/panel/brandmarks.go draws the same pieces for the loading screens and subscription pages.
 
@@ -22,7 +25,7 @@ export interface Wedge {
   i: number
 }
 
-export type BuiltinMark = 'rose' | 'umbrella' | 'confetti' | 'pixel' | 'bridge' | 'letter'
+export type BuiltinMark = 'rose' | 'umbrella' | 'confetti' | 'pixel' | 'bridge' | 'letter' | 'lantern'
 
 const ROSE = '#c13a66'
 const BLUSH = '#fbe1e9'
@@ -37,6 +40,14 @@ const LT_LOW = '#3b76c2'
 const LT_FLAP = '#143a77'
 const LT_WAX = '#b0263f'
 const LT_HEART = '#f6d3da'
+const LN_RING = '#5b83c9'
+const LN_FRAME = '#6d95da'
+const LN_GLASS = '#14306c'
+const LN_LIGHT = '#ffb04f2e'
+const LN_FLAME = '#ffb04f'
+const LN_CORE = '#fff1cc'
+const LN_CAP = '#2a55a4'
+const LN_SNOW = '#f3f8ff'
 const EDGE = '#17151a'
 const SUN = '#ffd23f'
 const COBALT = '#2346d8'
@@ -120,24 +131,36 @@ export const MARKS: Record<BuiltinMark, Wedge[]> = {
     { d: 'M15.22 13.4L15.26 13.97L14.91 14.46L14.45 14.81L14.16 15.21L13.94 15.71L13.56 16.1L13.01 16.18L12.48 16.11L12 16.19L11.47 16.43L10.88 16.49L10.4 16.16L10.11 15.65L9.8 15.25L9.36 14.92L9.01 14.49L8.99 13.93L9.22 13.4L9.35 12.93L9.27 12.41L9.25 11.81L9.56 11.35L10.08 11.12L10.56 10.91L10.96 10.55L11.44 10.2L12 10.19L12.51 10.52L12.93 10.85L13.4 10.97L13.97 11.06L14.4 11.39L14.56 11.92L14.64 12.44L14.9 12.89Z', fill: LT_WAX, white: false, dx: 0, dy: 0, i: 4.4 },
     { d: 'M12 15.2C10.5 14.2 9.9 13.4 9.9 12.6A1.07 1.07 0 0 1 12 12.4A1.07 1.07 0 0 1 14.1 12.6C14.1 13.4 13.5 14.2 12 15.2Z', fill: LT_HEART, white: false, dx: 0, dy: 0, i: 5.2 },
   ],
+  lantern: [
+    { d: 'M8.1 6.6V5.5A3.9 3.9 0 0 1 15.9 5.5V6.6H15V5.5A3 3 0 0 0 9 5.5V6.6Z', fill: LN_RING, white: false, dx: 0, dy: -1, i: 0 },
+    { d: 'M6.4 9.4H17.6C19.4 11.9 19.6 15.9 17.8 19H6.2C4.4 15.9 4.6 11.9 6.4 9.4Z', fill: LN_FRAME, white: false, dx: 0, dy: 1, i: 0.5 },
+    { d: 'M7.4 9.4H16.6C18.2 12 18.3 15.8 16.8 19H7.2C5.7 15.8 5.8 12 7.4 9.4Z', fill: LN_GLASS, white: false, dx: 0, dy: 0, i: 1 },
+    { d: 'M12 10.2A4.2 4.2 0 0 1 12 18.6A4.2 4.2 0 0 1 12 10.2Z', fill: LN_LIGHT, white: false, dx: 0, dy: 0, i: 3 },
+    { d: 'M12 18.1C9.3 16.3 8.3 15 8.3 13.4A1.95 1.95 0 0 1 12 12.4A1.95 1.95 0 0 1 15.7 13.4C15.7 15 14.7 16.3 12 18.1Z', fill: LN_FLAME, white: false, dx: 0, dy: 0, i: 4 },
+    { d: 'M12 17C10.6 16 10.1 15.3 10.1 14.5A1 1 0 0 1 12 14A1 1 0 0 1 13.9 14.5C13.9 15.3 13.4 16 12 17Z', fill: LN_CORE, white: false, dx: 0, dy: 0, i: 4.5 },
+    { d: 'M6.6 18.7H17.4L18.5 20.7A.6 .6 0 0 1 18 21.6H6A.6 .6 0 0 1 5.5 20.7Z', fill: LN_CAP, white: false, dx: 0, dy: 1, i: 0.8 },
+    { d: 'M6 8.7C6.5 6.6 8.8 5.6 12 5.6C15.2 5.6 17.5 6.6 18 8.7A.55 .55 0 0 1 17.9 9.8H6.1A.55 .55 0 0 1 6 8.7Z', fill: LN_CAP, white: false, dx: 0, dy: -1, i: 1.4 },
+    { d: 'M6.7 8C7.3 6.1 9.3 5 12 5C14.7 5 16.7 6.1 17.3 8C17.5 8.8 16.5 9.1 16.1 8.4C15.8 7.8 15 7.8 14.7 8.4C14.4 9.2 13.3 9.2 13 8.4C12.7 7.7 11.7 7.6 11.4 8.2C11 8.9 9.9 8.9 9.7 8.2C9.4 7.6 8.4 7.6 8 8.3C7.6 9 6.5 8.8 6.7 8Z', fill: LN_SNOW, white: true, dx: 0, dy: -1, i: 2.4 },
+  ],
 }
 
 // markPieces are the pieces of a built-in mark: the chosen one, or another for a preview.
 export const builtinMark = (m?: string | null): BuiltinMark =>
-  m === 'umbrella' || m === 'confetti' || m === 'pixel' || m === 'bridge' || m === 'letter' ? m : 'rose'
-// markShown is the mark drawn for a choice: the rose stands aside in two looks - the look of blocks has
-// no curves, so its rose is the pixel one; the Farewell Letter look sends its letter instead
+  m === 'umbrella' || m === 'confetti' || m === 'pixel' || m === 'bridge' || m === 'letter' || m === 'lantern' ? m : 'rose'
+// markShown is the mark drawn for a choice: the rose stands aside in three looks - the look of blocks has
+// no curves, so its rose is the pixel one; the Farewell Letter look sends its letter instead, and
+// Silent Night hangs out its lantern
 export const markShown = (mark?: string): BuiltinMark => {
   const m = builtinMark(mark || brand.mark)
   if (m !== 'rose') return m
   const look = document.documentElement.dataset.theme
-  return look === 'minecraft' ? 'pixel' : look === 'farewell' ? 'letter' : m
+  return look === 'minecraft' ? 'pixel' : look === 'farewell' ? 'letter' : look === 'silentnight' ? 'lantern' : m
 }
 export const markPieces = (mark?: string): Wedge[] => MARKS[markShown(mark)]
 
 export type MarkMode = 'still' | 'once' | 'loop'
 
-// The logo the operator chose (Settings › Panel › Logo): a built-in mark (the rose, the umbrella, confetti, the pixel rose, the drawbridge or the farewell letter) or
+// The logo the operator chose (Settings › Panel › Logo): a built-in mark (the rose, the umbrella, confetti, the pixel rose, the drawbridge, the farewell letter or the lantern) or
 // an uploaded image, and how it moves. Both pages set it from /api/meta.
 export interface LogoInfo {
   custom: boolean
@@ -153,6 +176,16 @@ export function setBrand(l?: Partial<LogoInfo> | null) {
   brand.v = l?.v
   brand.mark = builtinMark(l?.mark)
   brand.animation = l?.animation || 'assemble'
+  tabIcon()
+}
+
+// tabIcon puts the lantern in the browser's tab while the Silent Night look shows it; every other look
+// keeps the icon the panel serves. Called when the logo or the look changes.
+export function tabIcon() {
+  const link = document.querySelector<HTMLLinkElement>('link[rel="icon"]')
+  if (!link) return
+  const href = !brand.custom && brand.mark === 'rose' && markShown() === 'lantern' ? '/favicon-lantern.svg' : '/brand/icon'
+  if (link.getAttribute('href') !== href) link.setAttribute('href', href)
 }
 
 export const logoSrc = () => (brand.custom ? `/brand/logo?v=${encodeURIComponent(brand.v || '')}` : '')

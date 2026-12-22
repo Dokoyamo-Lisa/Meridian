@@ -28,44 +28,72 @@ table.t tbody + tbody tr.sx-grp td { padding-top: 10px; }
 :root[data-theme="stranding"] .sx-cc button.on { border-color: #8fb8ff; box-shadow: 0 0 12px rgba(80, 140, 255, .3); }
 
 /* ------------------------------------------------------------------ Monitor › Live, Sessions (pages/LiveGraph.tsx)
-   Users on the left as pills (the busiest first, with a sparkline), servers on the right as plates, a
-   strand per user on a server: its width is what it carries now, the light along it as fast. */
+   Users on the left (the busiest first, with their last minute), servers on the right, a band per user on a
+   server. livestage.ts moves the rows (transform, opacity) and draws the rest on one canvas under them. */
 .lg-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 10px; }
 .lg-find { display: flex; align-items: center; gap: 10px; }
 .lg-find .input { width: min(360px, 70vw); }
 .lg-find small { color: var(--ink-3); font-size: 11.5px; white-space: nowrap; }
 .lg-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; align-items: start; }
-.lg.with-card .lg-body { grid-template-columns: minmax(0, 1fr) 330px; }
-.lg-scroll { max-height: 72vh; overflow: hidden auto; border: 1px solid var(--line); border-radius: 10px; background: color-mix(in srgb, var(--surface) 55%, transparent); scrollbar-width: thin; }
-.lg-chart { position: relative; margin: 28px 14px 8px; }
-.lg-cols span { position: absolute; top: -22px; font-size: 9.5px; font-weight: 500; letter-spacing: .26em; text-transform: uppercase; color: var(--ink-4); }
-.lg-wires { position: absolute; inset: 0; overflow: visible; }
-.lg-wire { transition: opacity .25s; }
-.lg-wire .strand { fill: none; stroke: var(--accent); opacity: .34; stroke-linecap: round; }
-.lg-wire.idle .strand { stroke: var(--ink-4); stroke-dasharray: 2 5; opacity: .5; }
-.lg-wire.lit .strand { opacity: .85; filter: drop-shadow(0 0 3px color-mix(in srgb, var(--accent) 60%, transparent)); }
-.lg-wire.dim { opacity: .12; }
-.lg-wire .flow { fill: none; stroke: var(--ink); stroke-width: 2; stroke-linecap: round; stroke-dasharray: 1.5 34; opacity: .55; animation: lg-flow 2s linear infinite; }
-@keyframes lg-flow { to { stroke-dashoffset: -35.5; } }
-.lg-user { position: absolute; left: 0; display: grid; grid-template-columns: 18px minmax(0, 1fr) auto auto; align-items: center; gap: 8px; padding: 0 10px 0 6px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--ink); text-align: left; cursor: pointer; transition: border-color .2s, opacity .25s, box-shadow .2s, transform .2s; }
-.lg-user:hover, .lg-user:focus-visible { border-color: var(--accent); transform: translateX(2px); outline: none; }
-.lg-user.sel { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
-.lg-user.dim { opacity: .35; }
-.lg-user.over { border-color: var(--crit); }
-.lg-user b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; font-size: 12.5px; }
-.lg-rank { font-size: 10px; color: var(--ink-4); text-align: right; font-variant-numeric: tabular-nums; }
-.lg-v { font-size: 11px; color: var(--ink-3); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.lg-spark { display: block; }
-.lg-spark .line { fill: none; stroke: var(--accent); stroke-width: 1.3; stroke-linejoin: round; }
-.lg-spark .fill { fill: var(--accent-soft); stroke: none; }
-.lg-srv { position: absolute; display: grid; grid-template-columns: 10px minmax(0, 1fr); grid-template-rows: auto auto; align-content: center; gap: 3px 8px; padding: 0 10px; border: 1px solid var(--line-2); border-radius: 8px; background: var(--surface); color: var(--ink); text-align: left; cursor: pointer; transition: border-color .2s, opacity .25s, top .3s; }
-.lg-srv:hover, .lg-srv.hot { border-color: var(--accent); }
-.lg-srv.dim { opacity: .35; }
-.lg-srv b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; font-weight: 500; }
-.lg-srv small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-3); font-size: 10.5px; font-variant-numeric: tabular-nums; }
-.lg-dia { grid-row: 1 / 3; align-self: center; width: 7px; height: 7px; transform: rotate(45deg); background: var(--good); }
-.lg-none { position: absolute; left: 0; top: 0; margin: 0; color: var(--ink-3); }
-.lg-more { margin: 0 14px 12px; }
+.lg.with-card .lg-body { grid-template-columns: minmax(0, 1fr) 320px; }
+.lg-frame { min-width: 0; border: 1px solid var(--line); border-radius: 14px; background: color-mix(in srgb, var(--surface) 55%, transparent); overflow: hidden; }
+.lg-head { display: flex; align-items: center; gap: 12px; min-height: 42px; padding: 0 16px; border-bottom: 1px solid var(--line); font-size: 12px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.lg-head > span { flex: none; white-space: nowrap; }
+.lg-head > span i { margin-left: 10px; font-style: normal; font-size: 11px; color: var(--ink-4); animation: lg-in .3s ease both; }
+.lg-news { flex: 1 1 0; min-width: 0; display: flex; justify-content: center; gap: 4px 20px; margin: 0; padding: 0; list-style: none; overflow: hidden; }
+.lg-news li { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; animation: lg-news .5s cubic-bezier(.2, .8, .2, 1) both; }
+.lg-news li + li { opacity: .55; }
+.lg-news li.on { color: var(--ink-2); }
+.lg-news li i { display: inline-block; width: 6px; height: 6px; margin: 0 8px 1px 1px; border-radius: 50%; background: var(--ink-4); }
+.lg-news li.on i { background: var(--good); }
+.lg-news small { margin-left: 7px; color: var(--ink-3); }
+@keyframes lg-news { from { opacity: 0; transform: translateY(9px); } }
+@keyframes lg-in { from { opacity: 0; } }
+.lg-scroll { position: relative; max-height: 74vh; max-height: 74dvh; padding: 6px 16px; overflow: hidden auto; scrollbar-width: thin; overscroll-behavior: contain; }
+.lg-stage { position: relative; contain: layout; }
+.lg-stage canvas { position: sticky; top: 0; display: block; width: 100%; pointer-events: none; }
+.lg-user, .lg-srv { position: absolute; top: 0; border: 0; background: none; color: var(--ink); font: inherit; text-align: left; cursor: pointer; will-change: transform; }
+.lg-user { left: 0; display: grid; grid-template-columns: 20px minmax(0, 1fr) 84px; align-items: center; gap: 0 10px; padding: 0; }
+.lg-user::before { content: ""; position: absolute; inset: 3px 0 3px -8px; z-index: -1; border-radius: 10px; background: transparent; transition: background .2s, box-shadow .3s; }
+.lg-user:hover::before { background: var(--hover); }
+.lg-user.sel::before { background: var(--accent-soft); }
+.lg-user.up { z-index: 2; }
+.lg-user.up::before { background: color-mix(in srgb, var(--accent) 7%, var(--surface)); }
+.lg-user:focus-visible, .lg-srv:focus-visible { outline: none; }
+.lg-user:focus-visible::before { box-shadow: 0 0 0 1.5px var(--accent); }
+.lg-srv:focus-visible { box-shadow: 0 0 0 1.5px var(--accent); }
+.lg-rank { font-size: 11px; color: var(--ink-4); text-align: right; font-variant-numeric: tabular-nums; }
+.lg-who { min-width: 0; padding-right: 60px; }
+.lg.roomy .lg-who { padding-right: 118px; }
+.lg-who b, .lg-who small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lg-who b { font-size: 14px; font-weight: 500; line-height: 1.35; }
+.lg-who small { margin-top: 1px; font-size: 11.5px; line-height: 1.35; color: var(--ink-3); }
+.lg-who small.crit-ink { color: var(--crit); }
+.lg-v { text-align: right; font-size: 12.5px; line-height: 1.35; color: var(--ink); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.lg-v > * { display: block; }
+.lg-v small { min-height: 1.35em; margin-top: 1px; font-size: 11px; color: var(--ink-3); }
+.lg-srv { display: flex; flex-direction: column; justify-content: center; gap: 1px; padding: 0 8px; border-radius: 10px; transition: background .2s; }
+.lg-srv:hover, .lg-srv.hot { background: var(--hover); }
+.lg-srv b, .lg-srv small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lg-srv b { font-size: 13.5px; font-weight: 500; }
+.lg-srv small { font-size: 11.5px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.lg-none { margin: 0; padding: 0 0 40px; text-align: center; color: var(--ink-3); }
+.lg-more { display: block; margin: 4px auto 6px; }
+.lg.compact .lg-head { padding: 0 12px; }
+.lg.compact .lg-head-s { margin-left: auto; }
+.lg.compact .lg-news:empty { display: none; }
+.lg.compact .lg-scroll { padding: 4px 10px; }
+.lg.compact .lg-user { grid-template-columns: minmax(0, 1fr) auto; gap: 0 6px; }
+.lg.compact .lg-who { padding: 0; }
+.lg.compact .lg-who b { font-size: 13px; }
+.lg.compact .lg-v { font-size: 11.5px; }
+.lg.compact .lg-srv { padding: 0 4px; }
+.lg.compact .lg-srv b { font-size: 12.5px; }
+.lg-trace { flex: 1 1 0; min-width: 0; width: 100%; height: 40px; }
+.lg-card.off > :not(header) { opacity: .5; transition: opacity .4s; }
+/* the list: rows glide (motion.tsx), one who left fades before the others close up */
+.live-t tr { transition: opacity .4s; }
+.live-t tr.off { opacity: .4; }
 .lg-card { position: sticky; top: calc(var(--top, 56px) + 10px); display: flex; flex-direction: column; max-height: calc(100vh - var(--top, 56px) - 30px); overflow: auto; border: 1px solid var(--line-2); border-radius: 10px; background: var(--surface); box-shadow: var(--shadow-pop); animation: dbx-in .3s cubic-bezier(.22, 1, .36, 1) both; scrollbar-width: thin; }
 .lg-card header { display: flex; align-items: center; gap: 10px; padding: 14px 14px 10px 16px; border-bottom: 1px solid var(--line); }
 .lg-card header > div { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
@@ -74,7 +102,8 @@ table.t tbody + tbody tr.sx-grp td { padding-top: 10px; }
 .lg-card-now { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 16px; }
 .lg-card-now > div { display: flex; flex-direction: column; gap: 4px; }
 .lg-card-now b { font: 300 20px/1 var(--font); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.lg-card-now span { color: var(--ink-3); font-size: 12px; font-variant-numeric: tabular-nums; }
+.lg-card-now b span { font: inherit; color: inherit; }
+.lg-card-now div > span { color: var(--ink-3); font-size: 12px; font-variant-numeric: tabular-nums; }
 .lg-card h5 { margin: 8px 16px 4px; font-size: 9.5px; font-weight: 500; letter-spacing: .24em; text-transform: uppercase; color: var(--ink-3); }
 .lg-card-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 10px; padding: 7px 16px; border-top: 1px solid var(--line); font-size: 12.5px; }
 .lg-card-row small { grid-column: 1; color: var(--ink-3); font-size: 11px; }
@@ -85,22 +114,8 @@ table.t tbody + tbody tr.sx-grp td { padding-top: 10px; }
   .lg.with-card .lg-body { grid-template-columns: minmax(0, 1fr); }
   .lg-card { position: static; max-height: none; }
 }
-/* the chart repaints only itself while light runs along its strands */
-.lg-chart { contain: layout paint; }
-.lg-wire .flow { will-change: stroke-dashoffset; }
-/* phones and iPads in split view: the columns share the width (LiveGraph's compact) */
-.lg.compact .lg-user { grid-template-columns: 14px minmax(0, 1fr) auto; gap: 6px; padding-right: 8px; }
-.lg.compact .lg-srv { padding: 0 8px; }
-.lg.compact .lg-chart { margin: 26px 8px 8px; }
-.lg-scroll { max-height: 72dvh; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
-@media (hover: none) {
-  .lg-user:hover { transform: none; }
-}
 @media (prefers-reduced-motion: reduce) {
-  .lg-wire .flow { animation: none; }
+  .lg-news li, .lg-head > span i { animation: none; }
 }
-:root[data-theme="stranding"] .lg-scroll { background: rgba(6, 11, 22, .5); border-color: rgba(150, 185, 240, .18); border-radius: 0; }
-:root[data-theme="stranding"] :is(.lg-user, .lg-srv, .lg-card) { background: rgba(10, 17, 30, .8); border-color: rgba(150, 185, 240, .24); }
-:root[data-theme="stranding"] .lg-srv, :root[data-theme="stranding"] .lg-card { border-radius: 0; clip-path: polygon(8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 8px); }
-:root[data-theme="stranding"] .lg-wire .strand { stroke: #8fb8ff; }
-:root[data-theme="stranding"] .lg-wire .flow { stroke: #e4efff; }
+:root[data-theme="stranding"] .lg-frame { background: rgba(6, 11, 22, .5); border-color: rgba(150, 185, 240, .18); border-radius: 0; }
+:root[data-theme="stranding"] .lg-card { background: rgba(10, 17, 30, .8); border-color: rgba(150, 185, 240, .24); border-radius: 0; }

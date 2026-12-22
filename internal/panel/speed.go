@@ -22,7 +22,7 @@ type speedView struct {
 	Users      []userSpeed `json:"users" doc:"Users with any speed now, fastest first"`
 	Unmeasured []string    `json:"unmeasured" doc:"Online servers whose agent does not measure speed yet (upgrade it)"`
 	Interval   float64     `json:"interval" doc:"Seconds each measurement covers: the agents' report interval, and 5 at least (faster reports are taken together)"`
-	LiveMS     int         `json:"live_ms,omitempty" doc:"With live=1: how often the speeds change now, in milliseconds - the agents report every second while someone watches (agent 1.7.0). Absent: at the report interval"`
+	LiveMS     int         `json:"live_ms,omitempty" doc:"With live=1: how often the speeds change now, in milliseconds - while someone watches, agents send them on a channel of their own (500), older agents report every second (1000). Left out: at the usual pace"`
 }
 
 type userSpeed struct {
@@ -66,29 +66,25 @@ func (p *Panel) apiLiveSpeed(w http.ResponseWriter, r *http.Request, a *Account)
 	if err != nil {
 		return err
 	}
-	subs, err := p.subsOf(ctx, acct)
+	names, err := p.subNames(ctx, acct) // asked twice a second while someone watches: the names alone
 	if err != nil {
 		return err
-	}
-	names := map[int64]string{}
-	for _, s := range subs {
-		names[s.ID] = s.Name
 	}
 	every := p.settings().ReportInterval
 	fresh := now() - int64(3*every) - 5 // a server that missed two reports has no speed now (and slack for fast reports)
 	out := speedView{Users: []userSpeed{}, Unmeasured: []string{}, Interval: max(every, 5)}
-	// the live tab: its servers report every second while it is open (livespeed.go)
+	// the live tab: its servers send their speeds on a channel of their own while it is open (livespeed.go)
 	if r.URL.Query().Get("live") == "1" {
 		var ids []int64
 		for _, s := range servers {
-			if s.Online && s.caps().LiveSpeed {
+			if ms := p.livePace(s, streamMS); s.Online && ms > 0 {
 				ids = append(ids, s.ID)
+				if out.LiveMS == 0 || ms < out.LiveMS {
+					out.LiveMS = ms
+				}
 			}
 		}
-		p.mon.watchSpeed(ids, time.Now())
-		if len(ids) > 0 && p.liveFaster() {
-			out.LiveMS = liveMS
-		}
+		p.mon.watchSpeed(ids, streamMS, time.Now())
 	}
 	userRate := map[int64][2]int64{}
 	ipRate := map[ipKey][2]int64{}
@@ -106,19 +102,20 @@ func (p *Panel) apiLiveSpeed(w http.ResponseWriter, r *http.Request, a *Account)
 			continue
 		}
 		// each user's speed: Rates, or the sum of their speeds per protocol where an agent leaves it out
-		for sub, x := range proto.SumRates(ls.Live.Rates, ls.Live.NodeRates) {
+		users, nodes, ips := ls.speeds(time.Now())
+		for sub, x := range proto.SumRates(users, nodes) {
 			if _, ours := names[sub]; !ours {
 				continue
 			}
 			v := userRate[sub]
 			userRate[sub] = [2]int64{v[0] + x[0], v[1] + x[1]}
 		}
-		for _, x := range ls.Live.NodeRates {
+		for _, x := range nodes {
 			if _, ours := names[x.Sub]; ours && x.Up >= 0 && x.Down >= 0 {
 				nodeRate[x.Sub] = append(nodeRate[x.Sub], nodeSpeed{ServerID: s.ID, NodeID: x.Node, Up: x.Up, Down: x.Down})
 			}
 		}
-		for _, x := range ls.Live.IPRates {
+		for _, x := range ips {
 			ip, err := netip.ParseAddr(x.IP)
 			if err != nil || x.Up < 0 || x.Down < 0 {
 				continue

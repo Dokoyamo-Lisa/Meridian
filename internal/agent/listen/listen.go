@@ -8,8 +8,10 @@ package listen
 import (
 	"bufio"
 	"encoding/hex"
+	"errors"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"sort"
 	"strconv"
@@ -25,6 +27,14 @@ type Socket struct {
 	Port  int
 	UID   int
 	Inode uint64
+	// V6Only: a socket on :: that takes no IPv4 connections (known over netlink only)
+	V6Only bool
+}
+
+// rawSocket is a socket as the kernel lists it: who it is connected to tells a service from a client.
+type rawSocket struct {
+	Socket
+	remote netip.AddrPort
 }
 
 // Owner is the program holding a socket.
@@ -32,6 +42,24 @@ type Owner struct {
 	PID     int
 	Program string // the executable's file name (sshd, xray ...); its comm when that cannot be read
 	Unit    string // the systemd unit or OpenRC service it runs in ("ssh.service"); "" = none known
+	Exe     string // the executable's path as the kernel knows it ("" = cannot be read)
+	Deleted bool   // ...whose file is gone, or was replaced since
+	Start   uint64 // when the process started, in clock ticks since boot: with PID it names one process
+	Box     string // the container it runs in: the start of its id, or its name ("" = none)
+}
+
+// Origin says what started a program, from the group the kernel keeps it in: container, service, session
+// (somebody's sign-in) - or "" when that is not known.
+func (o Owner) Origin() string {
+	switch {
+	case o.Box != "":
+		return "container"
+	case strings.HasPrefix(o.Unit, "session-") || strings.HasPrefix(o.Unit, "user@"):
+		return "session"
+	case o.Unit != "" && !strings.HasSuffix(o.Unit, ".scope"):
+		return "service"
+	}
+	return ""
 }
 
 // Listener is a socket and its owner (Owner is empty for a kernel socket: WireGuard, or a socket whose
@@ -47,6 +75,8 @@ type Scanner struct {
 	// Ephemeral is the range the kernel picks client ports from (0, 0 = read it): an unconnected UDP
 	// socket there is a program sending, not a service.
 	EphLo, EphHi int
+	// Loopback lists sockets only this host can reach too
+	Loopback bool
 }
 
 const (
@@ -66,21 +96,68 @@ func nz(a, b string) string {
 	return a
 }
 
-// Sockets lists the listening sockets others can reach (loopback ones left out).
+// Sockets lists the listening sockets others can reach (with Loopback, all of them).
 func (s Scanner) Sockets() []Socket {
+	out, _ := s.Look()
+	return out
+}
+
+// Look is Sockets, and whether the list is whole: false when it could not all be read, or was too long.
+func (s Scanner) Look() ([]Socket, bool) {
 	lo, hi := s.EphLo, s.EphHi
 	if lo == 0 && hi == 0 {
 		lo, hi = s.ephemeral()
 	}
+	var raw []rawSocket
+	whole := true
+	err := errNotAsked
+	if nz(s.Root, "/") == "/" {
+		raw, err = diagSockets()
+	}
+	if err != nil {
+		raw, whole = s.procSockets(s.path("proc", "net"))
+	}
 	var out []Socket
+	for _, k := range raw {
+		if len(out) == maxOut {
+			return out, false
+		}
+		if k.Port == 0 || (k.Proto == "udp" && (k.remote.Port() != 0 || !k.remote.Addr().IsUnspecified())) {
+			continue // a connected UDP socket talks to one peer: a client
+		}
+		if !s.Loopback && (k.Addr.IsLoopback() || (k.Addr.Is6() && k.Addr.IsLinkLocalUnicast())) {
+			continue
+		}
+		if k.Proto == "udp" && k.Addr.IsUnspecified() && k.Port >= lo && k.Port <= hi && k.Inode != 0 {
+			// a client's socket in the ephemeral range - unless nothing owns it (WireGuard)
+			continue
+		}
+		out = append(out, k.Socket)
+	}
+	return out, whole
+}
+
+var errNotAsked = errors.New("not this host")
+
+// procSockets reads a /proc/net: another network namespace's, or this host's where the kernel does not answer over netlink.
+func (s Scanner) procSockets(dir string) (out []rawSocket, whole bool) {
+	whole = true
+	v6only := false
+	if b, err := os.ReadFile(s.path("proc", "sys", "net", "ipv6", "bindv6only")); err == nil {
+		v6only = strings.TrimSpace(string(b)) == "1"
+	}
 	for _, f := range []struct{ file, proto string }{{"tcp", "tcp"}, {"tcp6", "tcp"}, {"udp", "udp"}, {"udp6", "udp"}} {
-		fh, err := os.Open(s.path("proc", "net", f.file))
+		fh, err := os.Open(filepath.Join(dir, f.file))
 		if err != nil {
+			if !strings.HasSuffix(f.file, "6") {
+				whole = false
+			}
 			continue
 		}
 		sc := bufio.NewScanner(fh)
 		sc.Buffer(make([]byte, 4096), 4096)
-		for n := 0; sc.Scan() && n < maxLines && len(out) < maxOut; n++ {
+		n := 0
+		for ; sc.Scan() && n < maxLines && len(out) < 4*maxOut; n++ {
 			if n == 0 {
 				continue
 			}
@@ -95,26 +172,18 @@ func (s Scanner) Sockets() []Socket {
 			remote, ok2 := parseHexAddr(x[2])
 			uid, err1 := strconv.Atoi(x[7])
 			inode, err2 := strconv.ParseUint(x[9], 10, 64)
-			if !ok1 || !ok2 || err1 != nil || err2 != nil || local.Port() == 0 {
+			if !ok1 || !ok2 || err1 != nil || err2 != nil {
 				continue
 			}
-			if f.proto == "udp" && (remote.Port() != 0 || !remote.Addr().IsUnspecified()) {
-				continue // a connected UDP socket talks to one peer: a client
-			}
-			a := local.Addr()
-			if a.IsLoopback() || (a.Is6() && a.IsLinkLocalUnicast()) {
-				continue
-			}
-			port := int(local.Port())
-			if f.proto == "udp" && a.IsUnspecified() && port >= lo && port <= hi && inode != 0 {
-				// a client's socket in the ephemeral range - unless nothing owns it (WireGuard)
-				continue
-			}
-			out = append(out, Socket{Proto: f.proto, Addr: a, Port: port, UID: uid, Inode: inode})
+			out = append(out, rawSocket{Socket: Socket{Proto: f.proto, Addr: local.Addr(), Port: int(local.Port()), UID: uid, Inode: inode,
+				V6Only: v6only && local.Addr().Is6()}, remote: remote})
+		}
+		if sc.Err() != nil || n >= maxLines || len(out) >= 4*maxOut {
+			whole = false
 		}
 		fh.Close()
 	}
-	return out
+	return out, whole
 }
 
 func (s Scanner) ephemeral() (int, int) {
@@ -155,17 +224,34 @@ func parseHexAddr(s string) (netip.AddrPort, bool) {
 
 // Owners finds the programs holding the sockets with these inodes.
 func (s Scanner) Owners(inodes []uint64) map[uint64]Owner {
+	out, _ := s.OwnersSince(nil, inodes)
+	return out
+}
+
+// OwnersSince is Owners, knowing what an earlier look found: a socket whose process still runs - the same
+// one, by when it started - is not looked for again. whole is false when some processes could not be
+// looked into, so that a socket without an owner may have one.
+func (s Scanner) OwnersSince(known map[uint64]Owner, inodes []uint64) (out map[uint64]Owner, whole bool) {
 	want := map[uint64]bool{}
+	out, whole = map[uint64]Owner{}, true
 	for _, i := range inodes {
-		if i != 0 {
-			want[i] = true
+		if i == 0 {
+			continue
 		}
+		if o, ok := known[i]; ok && o.PID > 0 && s.started(o.PID) == o.Start && o.Start != 0 {
+			out[i] = o
+			continue
+		}
+		want[i] = true
 	}
-	out := map[uint64]Owner{}
 	if len(want) == 0 {
-		return out
+		return out, true
 	}
-	procs, _ := os.ReadDir(s.path("proc"))
+	left := len(want)
+	procs, err := os.ReadDir(s.path("proc"))
+	if err != nil {
+		return out, false
+	}
 	seen := 0
 	for _, d := range procs {
 		pid, err := strconv.Atoi(d.Name())
@@ -174,12 +260,15 @@ func (s Scanner) Owners(inodes []uint64) map[uint64]Owner {
 		}
 		fds, err := os.ReadDir(s.path("proc", d.Name(), "fd"))
 		if err != nil {
+			if errors.Is(err, os.ErrPermission) {
+				whole = false
+			}
 			continue
 		}
 		var o *Owner
 		for _, fd := range fds {
 			if seen++; seen > maxFDs {
-				return out
+				return out, false
 			}
 			l, err := os.Readlink(s.path("proc", d.Name(), "fd", fd.Name()))
 			if err != nil || !strings.HasPrefix(l, "socket:[") {
@@ -197,20 +286,36 @@ func (s Scanner) Owners(inodes []uint64) map[uint64]Owner {
 				o = &x
 			}
 			out[ino] = *o
+			left--
 		}
-		if len(out) == len(want) {
+		if left == 0 {
 			break
 		}
 	}
-	return out
+	return out, whole
+}
+
+// started is when a process started, in clock ticks since boot (0: it is gone).
+func (s Scanner) started(pid int) uint64 {
+	b, err := os.ReadFile(s.path("proc", strconv.Itoa(pid), "stat"))
+	if err != nil {
+		return 0
+	}
+	l := string(b)
+	f := strings.Fields(l[strings.LastIndexByte(l, ')')+1:]) // the name may hold spaces and parentheses
+	if len(f) < 20 {
+		return 0
+	}
+	n, _ := strconv.ParseUint(f[19], 10, 64)
+	return n
 }
 
 func (s Scanner) owner(pid int) Owner {
 	id := strconv.Itoa(pid)
-	o := Owner{PID: pid}
+	o := Owner{PID: pid, Start: s.started(pid)}
 	if exe, err := os.Readlink(s.path("proc", id, "exe")); err == nil {
-		exe = strings.TrimSuffix(exe, " (deleted)") // a program upgraded while it runs
-		o.Program = filepath.Base(exe)
+		exe, o.Deleted = strings.CutSuffix(exe, " (deleted)") // a program upgraded while it runs, or worse
+		o.Exe, o.Program = exe, filepath.Base(exe)
 	}
 	if o.Program == "" || o.Program == "." || o.Program == "/" {
 		b, _ := os.ReadFile(s.path("proc", id, "comm"))
@@ -218,9 +323,76 @@ func (s Scanner) owner(pid int) Owner {
 	}
 	o.Program = clean(o.Program)
 	if b, err := os.ReadFile(s.path("proc", id, "cgroup")); err == nil {
-		o.Unit = unitOf(string(b))
+		o.Unit, o.Box = unitOf(string(b)), boxOf(string(b))
 	}
 	return o
+}
+
+var (
+	boxIDRE  = regexp.MustCompile(`(?:^|[/\-:])([0-9a-f]{64})(?:\.scope)?(?:/|$)`)
+	boxLXCRE = regexp.MustCompile(`/lxc(?:\.payload)?[./]([A-Za-z0-9_.-]{1,64})`)
+)
+
+// boxOf takes the container from a /proc/<pid>/cgroup: the start of the id Docker, Podman, containerd
+// and Kubernetes name its group by, or an LXC container's name. A name others chose is never taken for it.
+func boxOf(cg string) string {
+	for _, line := range strings.Split(cg, "\n") {
+		parts := strings.SplitN(line, ":", 3)
+		if len(parts) != 3 {
+			continue
+		}
+		if m := boxIDRE.FindAllStringSubmatch(parts[2], -1); len(m) > 0 {
+			return m[len(m)-1][1][:12]
+		}
+		if m := boxLXCRE.FindStringSubmatch(parts[2]); m != nil {
+			return clean(m[1])
+		}
+	}
+	return ""
+}
+
+// Inside finds the program that listens at an address inside another network namespace of this host - a
+// container's, behind a port the host publishes.
+func (s Scanner) Inside(proto string, to netip.AddrPort) (Owner, bool) {
+	own, _ := os.Readlink(s.path("proc", "1", "ns", "net"))
+	procs, _ := os.ReadDir(s.path("proc"))
+	seen := map[string]bool{own: true, "": true}
+	for _, d := range procs {
+		if _, err := strconv.Atoi(d.Name()); err != nil {
+			continue
+		}
+		ns, _ := os.Readlink(s.path("proc", d.Name(), "ns", "net"))
+		if seen[ns] || len(seen) > 200 {
+			continue
+		}
+		seen[ns] = true
+		if !s.holds(d.Name(), to.Addr()) {
+			continue
+		}
+		socks, _ := s.procSockets(s.path("proc", d.Name(), "net"))
+		var inodes []uint64
+		for _, k := range socks {
+			if k.Proto == proto && k.Port == int(to.Port()) && (k.Addr.IsUnspecified() || k.Addr == to.Addr()) {
+				inodes = append(inodes, k.Inode)
+			}
+		}
+		for _, o := range s.Owners(inodes) {
+			return o, true
+		}
+		return Owner{}, false
+	}
+	return Owner{}, false
+}
+
+// holds says whether a process's network has an address.
+func (s Scanner) holds(pid string, a netip.Addr) bool {
+	if a.Is6() {
+		b, _ := os.ReadFile(s.path("proc", pid, "net", "if_inet6"))
+		x := a.As16()
+		return strings.Contains(string(b), hex.EncodeToString(x[:]))
+	}
+	b, _ := os.ReadFile(s.path("proc", pid, "net", "fib_trie"))
+	return strings.Contains(string(b), "-- "+a.String()+"\n")
 }
 
 // unitOf takes the unit from a /proc/<pid>/cgroup: the last path element that is a systemd unit

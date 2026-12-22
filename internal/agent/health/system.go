@@ -162,9 +162,44 @@ func usable(field string) bool {
 
 // ---------------------------------------------------------------- SSH keys
 
-// keyFiles are the authorized_keys files of root and of every account that can sign in.
-func (sc *scan) keyFiles() map[string]string {
-	out := map[string]string{}
+// usualKeyPlaces are where SSH looks for keys unless its settings say otherwise.
+var usualKeyPlaces = []string{".ssh/authorized_keys", ".ssh/authorized_keys2"}
+
+// keyPlaces are the other places SSH's settings name (AuthorizedKeysFile), those seen before included.
+func (sc *scan) keyPlaces() []string {
+	out := slices.Clone(sc.prev.KeyPlaces)
+	for _, f := range strings.Fields(sc.sshd.Get("authorizedkeysfile")) {
+		if f != "none" && !slices.Contains(usualKeyPlaces, f) && !slices.Contains(out, f) && len(out) < 8 && len(f) < 200 {
+			out = append(out, f)
+		}
+	}
+	return out
+}
+
+// keyPlace is the file a place names for an account: %h its home, %u its name, %U its number.
+func keyPlace(place, name string, a account) string {
+	p := strings.NewReplacer("%%", "%", "%h", a.Home, "%u", name, "%U", strconv.Itoa(a.UID)).Replace(place)
+	if !filepath.IsAbs(p) {
+		p = filepath.Join(a.Home, p)
+	}
+	return filepath.Clean(p)
+}
+
+// keyFiles are the authorized_keys files of root and of every account that can sign in; fresh are
+// those in a place the baseline did not cover yet (their keys are learned, not told).
+func (sc *scan) keyFiles() (out map[string]string, fresh map[string]bool) {
+	out, fresh = map[string]string{}, map[string]bool{}
+	sc.next.KeyPlaces = sc.keyPlaces()
+	for name, a := range sc.next.Users {
+		if a.Home == "" || (!a.canLogIn() && a.UID != 0) {
+			continue
+		}
+		for _, place := range sc.next.KeyPlaces {
+			p := keyPlace(place, name, a)
+			out[p] = name
+			fresh[p] = !slices.Contains(sc.prev.KeyPlaces, place)
+		}
+	}
 	for name, a := range sc.next.Users {
 		if a.Home == "" || a.Home == "/" || (!a.canLogIn() && a.UID != 0) {
 			continue
@@ -176,7 +211,7 @@ func (sc *scan) keyFiles() map[string]string {
 	for _, f := range []string{"authorized_keys", "authorized_keys2"} {
 		out[filepath.Join("/root/.ssh", f)] = "root"
 	}
-	return out
+	return out, fresh
 }
 
 // sshKey reads one authorized_keys line: its fingerprint (as ssh-keygen -l shows it), type and
@@ -204,7 +239,7 @@ func sshKey(line string) (fp, typ, comment string, ok bool) {
 // checkKeys: an SSH key added to an account (high), or removed (info).
 func (sc *scan) checkKeys() {
 	sc.next.Keys = map[string][]string{}
-	files := sc.keyFiles()
+	files, fresh := sc.keyFiles()
 	paths := make([]string, 0, len(files))
 	for p := range files {
 		paths = append(paths, p)
@@ -237,7 +272,7 @@ func (sc *scan) checkKeys() {
 				continue
 			}
 			fps = append(fps, fp)
-			if !slices.Contains(old, fp) {
+			if !slices.Contains(old, fp) && (sc.m.Mine == nil || !sc.m.Mine("ssh_keys:"+user, fp)) {
 				added = append(added, key{fp, strings.TrimSpace(typ + " " + fp + " " + comment)})
 			}
 			if len(fps) == 500 {
@@ -246,7 +281,7 @@ func (sc *scan) checkKeys() {
 		}
 		sort.Strings(fps)
 		sc.next.Keys[p] = fps
-		if sc.first {
+		if sc.first || fresh[p] {
 			continue
 		}
 		var removed int
@@ -263,10 +298,13 @@ func (sc *scan) checkKeys() {
 					Detail: "Added to " + p + ". Remove them unless they are yours."})
 				break
 			}
-			sc.event(proto.Finding{Key: "ssh_keys:" + user + ":" + k.fp, Kind: proto.FindSSHKeys, Severity: proto.SevHigh,
+			f := proto.Finding{Key: "ssh_keys:" + user + ":" + k.fp, Kind: proto.FindSSHKeys, Severity: proto.SevHigh,
 				Title:  "A new SSH key can sign in as " + user,
-				Detail: "Added to " + p + ": " + k.text + ". Remove it unless it is yours.",
-				Fix:    &proto.Fix{Kind: proto.FixRemoveKey, Path: p, Key: k.fp}})
+				Detail: "Added to " + p + ": " + k.text + ". Remove it unless it is yours."}
+			if strings.HasSuffix(p, "/.ssh/authorized_keys") || strings.HasSuffix(p, "/.ssh/authorized_keys2") {
+				f.Fix = &proto.Fix{Kind: proto.FixRemoveKey, Path: p, Key: k.fp}
+			}
+			sc.event(f)
 		}
 		if removed > 0 {
 			sc.event(proto.Finding{Key: "ssh_keys:" + user + ":removed", Kind: proto.FindSSHKeys, Severity: proto.SevInfo,
@@ -292,7 +330,8 @@ type watched struct {
 	title  string // "<title>: <path>"
 	lines  bool   // count the lines added and removed
 	lasted bool   // (ld.so.preload) a condition while the file is there
-	added  bool   // watched since 1.3.1: a baseline from before learns these files quietly
+	added  bool   // watched since 1.3.1 or later: a baseline from before learns these files quietly
+	own    bool   // the administrator's own files alone: links into the system's folders change with its updates
 }
 
 var watchedFiles = []watched{
@@ -312,6 +351,9 @@ var watchedFiles = []watched{
 	{glob: "/etc/rc.local", kind: proto.FindService, sev: proto.SevWarning, title: "The start-up script changed", lines: true},
 	// drop-ins change what an existing service runs, Meridian's included
 	{glob: "/etc/systemd/system/*.d/*.conf", kind: proto.FindService, sev: proto.SevWarning, title: "A service's settings changed", lines: true},
+	// the services themselves, where one that runs already may be made to run something else
+	{glob: "/etc/systemd/system/*.service", kind: proto.FindService, sev: proto.SevWarning, title: "A service's file changed", lines: true, added: true, own: true},
+	{glob: "/etc/systemd/system/*.timer", kind: proto.FindService, sev: proto.SevWarning, title: "A service's timer changed", lines: true, added: true, own: true},
 	{glob: "/etc/ssh/sshd_config", kind: proto.FindSSH, sev: proto.SevWarning, title: "The SSH server's settings changed", lines: true},
 	{glob: "/etc/ssh/sshd_config.d/*", kind: proto.FindSSH, sev: proto.SevWarning, title: "The SSH server's settings changed", lines: true},
 	{glob: "/etc/ld.so.preload", kind: proto.FindPreload, sev: proto.SevCritical, lasted: true},
@@ -331,10 +373,19 @@ var watchedFiles = []watched{
 
 const maxWatched = 2000
 
+// unitFresh is how long a service whose own file changed counts as changed, in seconds.
+const unitFresh = 14 * 86400
+
 // checkFiles hashes the watched files: one that is new or changed since the last scan is an event;
 // /etc/ld.so.preload with anything in it is a critical condition of its own.
 func (sc *scan) checkFiles() {
 	sc.next.Files = map[string]fileSum{}
+	sc.next.Units = map[string]int64{}
+	for u, at := range sc.prev.Units {
+		if sc.at.Unix()-at < unitFresh {
+			sc.next.Units[u] = at
+		}
+	}
 	for _, w := range watchedFiles {
 		sc.next.Globs = append(sc.next.Globs, w.glob)
 		// patterns a baseline from an older agent did not cover: their files are learned quietly
@@ -351,6 +402,11 @@ func (sc *scan) checkFiles() {
 			if err != nil || !fi.Mode().IsRegular() {
 				continue
 			}
+			if w.own {
+				if li, err := os.Lstat(full); err != nil || li.Mode()&os.ModeSymlink != 0 || ownFileRE.MatchString(filepath.Base(p)) {
+					continue
+				}
+			}
 			old, had := sc.prev.Files[p]
 			sum, content := sumSmall(full, fi, w.lines)
 			if sum.SHA == "" {
@@ -361,12 +417,19 @@ func (sc *scan) checkFiles() {
 				sc.preload(shown, content, had && old.SHA != sum.SHA, quarantineFix(p, shown, sum.SHA))
 				continue
 			}
-			if sc.first || learn || (had && old.SHA == sum.SHA) {
+			if sc.first || learn || (had && old.SHA == sum.SHA) || sc.m.Mine != nil && sc.m.Mine(p, sum.SHA) {
 				continue
 			}
 			what := "A new file."
 			if had {
 				what = linesChanged(old.Lines, sum.Lines)
+			}
+			if w.kind == proto.FindService && len(sc.next.Units) < maxWatched {
+				unit := filepath.Base(p)
+				if d, ok := strings.CutSuffix(filepath.Base(filepath.Dir(p)), ".d"); ok {
+					unit = d // a drop-in: foo.service.d/x.conf
+				}
+				sc.next.Units[unit] = sc.at.Unix()
 			}
 			f := proto.Finding{Key: "file:" + shown, Kind: w.kind, Severity: w.sev, Title: w.title + ": " + shown,
 				Detail: what + " Look at the file on the server unless you changed it."}
@@ -464,6 +527,9 @@ func (sc *scan) enabledServices() map[string]string {
 // realm forward per id (systemd meridian-hy2@22.service, OpenRC meridian-hy2.22), and one mieru,
 // Snell or AnyTLS server per protocol and user (meridian-mita@11-2.service: protocol 11, user 2).
 var meridianUnitRE = regexp.MustCompile(`^meridian-(agent|xray|(hy2|realm)[@.][0-9]{1,12}|(mita|snell|anytls)[@.][0-9]{1,15}-[0-9]{1,15})(\.service)?$`)
+
+// ownFileRE are the service files Rosélune writes itself (the panel's, when it runs here, included).
+var ownFileRE = regexp.MustCompile(`^meridian(-(agent|xray|update|policy-hold|ping|setup)|-(hy2|realm|mita|snell|anytls)@)?\.(service|timer)$`)
 
 // ownUnit says whether an enabled service is one of Meridian's: its name, and a link to Meridian's own
 // unit (or OpenRC script) - a look-alike name pointing elsewhere is not.

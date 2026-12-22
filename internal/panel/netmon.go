@@ -138,12 +138,12 @@ type monStore struct {
 	// asked for lately, and those an alert rule that looks at connections covers
 	watched   map[int64]time.Time
 	ruleFlows map[int64]bool
-	speed     map[int64]time.Time // whose speeds someone looked at, and when (livespeed.go)
+	speed     map[int64]speedWatch // whose speeds someone looked at, and when (livespeed.go)
 }
 
 func newMonStore() *monStore {
 	return &monStore{servers: map[int64]*netServer{}, fired: map[string]int64{}, watched: map[int64]time.Time{},
-		ruleFlows: map[int64]bool{}, speed: map[int64]time.Time{}}
+		ruleFlows: map[int64]bool{}, speed: map[int64]speedWatch{}}
 }
 
 // netWatchFor is how long after its live view (connections, overview) was last asked for a server's
@@ -580,7 +580,7 @@ func (n *netNamer) place(a netip.Addr) *netPlace {
 	}
 	pl := &netPlace{}
 	if netmon.ScopeOf(a) == netmon.ScopePublic {
-		if g := n.p.geo.Lookup(a.String()); g != nil {
+		if g := n.p.geo.Where(a.String()); g != nil {
 			pl.country, pl.city, pl.asn, pl.org = g.Country, g.City, g.ASN, g.Org
 		}
 	}

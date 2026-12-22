@@ -24,7 +24,7 @@ import (
 // (protocols, WireGuard, forwards, relays), Let's Encrypt's check, the agents' link to the panel, or
 // the panel's own ports on the server it runs on.
 //
-//   - One shared list of addresses (Settings › Security) applies to every server that uses the
+//   - One shared list of addresses (Security › IP allowlist) applies to every server that uses the
 //     allowlist; each adds entries of its own and can keep ports open to everyone.
 //   - Each server lets in at most the supervisor's limit (5 by default, up to 30). When a machine
 //     registers an address in a full list, the entry seen longest ago makes way - as po0's firewall
@@ -74,6 +74,10 @@ type ServerAllow struct {
 	Entries []AllowEntry `json:"entries" doc:"Addresses this server lets in besides the shared list"`
 	TCP     []int        `json:"tcp" doc:"TCP ports open to everyone on this server besides Rosélune's own (a website, the panel on its own server)"`
 	UDP     []int        `json:"udp" doc:"UDP ports open to everyone besides Rosélune's own"`
+	// Shell: only the supervisor's other servers (and the panel) reach its own ports, whatever the list says
+	// (shell.go)
+	Shell      bool  `json:"shell,omitempty" doc:"The turtle shell: its own ports let in only your other servers and the panel; the allowlist waits meanwhile"`
+	ShellUntil int64 `json:"shell_until,omitempty" doc:"While the shell is on trial: when it ends by itself unless kept (Unix seconds; 0 = kept)"`
 }
 
 // limit is the most addresses a server lets in (the default when none was chosen).
@@ -116,16 +120,21 @@ func (p *Panel) saveAllowlist(l Allowlist) error {
 // over, for a server shared with this panel (its host is its owner's), or one whose agent is too old.
 func (p *Panel) allowFor(ctx context.Context, srv *Server) *proto.HostAllow {
 	sa := srv.Allowlist
-	if srv.Guest || !srv.caps().HostAllow || sa == nil || !sa.On || (sa.Until > 0 && now() >= sa.Until) {
+	if srv.Guest || !srv.caps().HostAllow || !sa.allowOn() {
 		return nil
 	}
+	shell := sa.shellOn()
 	l, err := p.loadAllowlist(ctx)
 	if err != nil {
 		return nil
 	}
 	out := &proto.HostAllow{Until: sa.Until}
+	most := proto.HostAllowMax
+	if !srv.caps().Tune { // agents before 1.7.5 use the first ones only
+		most = proto.HostAllowOld
+	}
 	add := func(s string) {
-		if !slices.Contains(out.Addrs, s) && len(out.Addrs) < proto.HostAllowMax {
+		if !slices.Contains(out.Addrs, s) && len(out.Addrs) < most {
 			out.Addrs = append(out.Addrs, s)
 		}
 	}
@@ -135,11 +144,18 @@ func (p *Panel) allowFor(ctx context.Context, srv *Server) *proto.HostAllow {
 			add(a.Unmap().String())
 		}
 	}
-	for _, e := range l.Entries {
-		add(e.Addr)
-	}
-	for _, e := range sa.Entries {
-		add(e.Addr)
+	if shell {
+		out.Until = sa.ShellUntil
+		for _, s := range p.shellAddrs(ctx, srv) {
+			add(s)
+		}
+	} else {
+		for _, e := range l.Entries {
+			add(e.Addr)
+		}
+		for _, e := range sa.Entries {
+			add(e.Addr)
+		}
 	}
 	out.TCP, out.UDP = slices.Clone(sa.TCP), slices.Clone(sa.UDP)
 	// the panel itself on this server: its ports stay open, so agents, users' links and the status
@@ -525,7 +541,7 @@ func (p *Panel) apiPutServerAllowlist(w http.ResponseWriter, r *http.Request, a 
 	if in.On {
 		all := append(slices.Clone(shared.Entries), entries...)
 		if len(all) == 0 {
-			return errStatus(http.StatusBadRequest, "add at least one address first - here or in the shared list (Settings › Security) - the one you are using now, for a start")
+			return errStatus(http.StatusBadRequest, "add at least one address first - here or in the shared list (Security › IP allowlist) - the one you are using now, for a start")
 		}
 		if err := p.keepsYouIn(r, all); err != nil {
 			return err
@@ -533,13 +549,17 @@ func (p *Panel) apiPutServerAllowlist(w http.ResponseWriter, r *http.Request, a 
 	}
 	var next *ServerAllow
 	raw := ""
-	if in.On || in.Users || len(entries) > 0 || len(tcp) > 0 || len(udp) > 0 {
-		next = &ServerAllow{On: in.On, Users: in.Users, Until: until, Entries: entries, TCP: tcp, UDP: udp}
+	shell, shellUntil := false, int64(0)
+	if s.Allowlist != nil { // the shell stays as it is
+		shell, shellUntil = s.Allowlist.Shell, s.Allowlist.ShellUntil
+	}
+	if in.On || in.Users || shell || len(entries) > 0 || len(tcp) > 0 || len(udp) > 0 {
+		next = &ServerAllow{On: in.On, Users: in.Users, Until: until, Entries: entries, TCP: tcp, UDP: udp, Shell: shell, ShellUntil: shellUntil}
 		b, _ := json.Marshal(next)
 		raw = string(b)
 	}
 	if n, max := len(shared.Entries)+len(entries), shared.limit(); in.On && n > max {
-		return errStatus(http.StatusBadRequest, fmt.Sprintf("%s would let in %d addresses with the shared list's %d - the limit is %d per server: remove some, or raise the limit in Settings › Security (up to %d)",
+		return errStatus(http.StatusBadRequest, fmt.Sprintf("%s would let in %d addresses with the shared list's %d - the limit is %d per server: remove some, or raise the limit in Security › IP allowlist (up to %d)",
 			s.Name, n, len(shared.Entries), max, allowMaxList))
 	}
 	if _, err := p.db.Exec1(`UPDATE servers SET allowlist = ? WHERE id = ?`, raw, s.ID); err != nil {
@@ -656,14 +676,14 @@ func registerEntry(list []AllowEntry, room int, name, addr, by string) (out []Al
 			}
 		}
 		if oldest < 0 {
-			return nil, AllowEntry{}, false, nil, errStatus(http.StatusConflict, fmt.Sprintf("the list is full and all %d entries are pinned - unpin one, or raise the limit in Settings › Security", len(out)))
+			return nil, AllowEntry{}, false, nil, errStatus(http.StatusConflict, fmt.Sprintf("the list is full and all %d entries are pinned - unpin one, or raise the limit in Security › IP allowlist", len(out)))
 		}
 		r := out[oldest]
 		removed = &r
 		out = slices.Delete(out, oldest, oldest+1)
 	}
 	if room <= 0 {
-		return nil, AllowEntry{}, false, nil, errStatus(http.StatusConflict, "the shared list already uses every address a server lets in - raise the limit in Settings › Security")
+		return nil, AllowEntry{}, false, nil, errStatus(http.StatusConflict, "the shared list already uses every address a server lets in - raise the limit in Security › IP allowlist")
 	}
 	e = AllowEntry{Name: name, Addr: addr, Note: "added by " + by, Updated: t, By: by}
 	return append(out, e), e, true, removed, nil

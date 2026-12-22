@@ -1,4 +1,4 @@
-// The Farewell Letter look has two faces, day and night. They follow the device unless the person
+// The Farewell Letter and Silent Night looks have two faces, day and night. They follow the device unless the person
 // picks one with the switch in the top-right corner (the panel, the status page and the users' page);
 // the choice is remembered in this browser (meridian.face), and picking the device's own face again
 // goes back to following it. boot.js sets the face before the first paint; this keeps it current.
@@ -23,16 +23,19 @@ function chosen(): Face | null {
 export const faceNow = (): Face => chosen() || deviceFace()
 
 // the colour browsers paint around the page
-export function paintFor(tone: string, fallback: string) {
-  return tone === 'farewell' ? (faceNow() === 'night' ? '#060a14' : '#f4f1ea') : fallback
+const PAINT: Record<string, Record<Face, string>> = {
+  farewell: { day: '#f4f1ea', night: '#060a14' },
+  silentnight: { day: '#a9cdf7', night: '#030f3a' }, // their skies
 }
+export const paintFor = (tone: string, fallback: string) => PAINT[tone]?.[faceNow()] || fallback
 
 function apply() {
   const f = faceNow()
   const root = document.documentElement
   if (root.dataset.face === f) return
   root.dataset.face = f
-  if (root.dataset.theme === 'farewell') document.querySelector('meta[name="theme-color"]')?.setAttribute('content', paintFor('farewell', ''))
+  const paint = paintFor(root.dataset.theme || '', '')
+  if (paint) document.querySelector('meta[name="theme-color"]')?.setAttribute('content', paint)
   window.dispatchEvent(new Event('meridian:face'))
   // what draws with the look's colours draws again
   window.dispatchEvent(new Event('meridian:tone'))

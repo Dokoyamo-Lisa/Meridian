@@ -3,7 +3,7 @@
 #
 # Gives the client namespace a second, public address (101.0.0.2 - a Chinese network in the
 # DB-IP database) and sends a request through one protocol every 2 seconds from that address,
-# printing each result. Meanwhile, in the panel, block CN in Access › Country rule for your servers:
+# printing each result. Meanwhile, in the panel, block CN in Security › Countries › Country rule for your servers:
 # requests must start failing within seconds (the open connection is cut too), and work again after
 # the rule is removed or 101.0.0.2 is added as an exception.
 #

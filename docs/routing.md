@@ -1,6 +1,6 @@
 # Routing: external nodes and traffic splitting
 
-The **Routing** page decides where your users' traffic leaves the internet, beyond "from the server
+**Protocols › Routing** decides where your users' traffic leaves the internet, beyond "from the server
 they connect to":
 
 - **External nodes** are proxies elsewhere - a provider's, a friend's - that your servers can use as
@@ -16,7 +16,7 @@ Everything here also works through the API (`/api/external-nodes`, `/api/routing
 
 ### What can be imported
 
-**Routing › External nodes › Import nodes** takes any of these:
+**Protocols › Routing › External nodes › Import nodes** takes any of these:
 
 | Kind | Notes |
 | --- | --- |
@@ -132,7 +132,7 @@ without nftables Xray looks names up before its rules, so there countries and ad
 names as well.)
 
 Site lists come with Xray on each server. A name its list does not have (a typo) makes Xray refuse
-the whole configuration: the server keeps running its previous one, and the Routing page shows which
+the whole configuration: the server keeps running its previous one, and Protocols › Routing shows which
 name it refused - correct the rule and it applies.
 
 Private addresses (the servers' own networks) are always blocked before any rule, so a rule cannot
@@ -174,7 +174,7 @@ checks of a fastest-first load balancer (below).
 
 ### What does not work as written
 
-The Routing page lists, per rule and server, what cannot be used as written and what happens
+Protocols › Routing lists, per rule and server, what cannot be used as written and what happens
 instead - an exit that is turned off or gone (that traffic is blocked), a load balancer with no
 member it can use (blocked, or the fallback of one that picks the fastest), a rule whose servers or
 protocols were all removed (it does nothing - choose where it applies), a rule that reaches no Xray

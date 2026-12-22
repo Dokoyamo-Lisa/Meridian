@@ -69,32 +69,35 @@ type nodeView struct {
 
 type serverView struct {
 	*Server
-	Status     string                      `json:"status"` // pending | online | offline
-	Sys        *proto.Sys                  `json:"sys,omitempty"`
-	Cores      map[string]proto.CoreStatus `json:"cores,omitempty"`
-	Rates      []ratePoint                 `json:"rates,omitempty"`
-	Nodes      []nodeView                  `json:"nodes"`
-	Forwards   []*Forward                  `json:"forwards"`
-	OnlineSubs int                         `json:"online_subs"`
-	OnlineIPs  int                         `json:"online_ips"`
-	BwUsed     int64                       `json:"bw_used"`
-	Caps       proto.Caps                  `json:"caps"`
-	Ports      []int                       `json:"ports,omitempty"`
-	DesiredRev string                      `json:"desired_rev,omitempty" doc:"The configuration the panel wants on the server: it is in place when applied_rev equals it"`
-	Limits     []string                    `json:"limits,omitempty" doc:"What does not work on this server, and how to change that"`
-	LocFrom    string                      `json:"loc_from,omitempty" doc:"The address whose DB-IP entry gives the location: the address when it was set by hand to an IP, otherwise the IP the agent reports (empty when the location was set by hand)"`
-	ACMEPort   int                         `json:"acme_port,omitempty" doc:"The TCP port Let's Encrypt's check arrives on - 80, or where the provider forwards port 80 - when a protocol gets its certificate from Let's Encrypt (its firewall must let it in); 0 when none does"`
-	RouteNotes []string                    `json:"route_notes,omitempty" doc:"Traffic rules and load balancers that cannot be used on this server as written, and what happens to that traffic instead (see /api/routing)"`
-	DNS        *dnsView                    `json:"dns,omitempty" doc:"A server whose IP address changes (ddns): what its name resolves to and whether that is the server"`
-	Shares     []proto.ShareStatus         `json:"shares,omitempty" doc:"(The server's own panel) the other panels it is shared with, as its agent reports them"`
-	Taken      [][2]int                    `json:"taken,omitempty" doc:"Port ranges the other panels' protocols and forwards use on this server (first, last): yours cannot use them"`
-	Choices    []addrChoice                `json:"addr_choices" doc:"The addresses a protocol can have to itself: each public address of the server, and each private one whose public address the agent found - with the address devices reach it at"`
-	Prepare    *proto.Prepare              `json:"prepare,omitempty" doc:"How the agent prepares the server - its cores from their official releases, and what the host offers - as it goes (agents 1.4 and later)"`
-	GuardNow   *proto.GuardStatus          `json:"guard_now,omitempty" doc:"What the security mode does now: addresses blocked from SSH, whether SSH takes keys only, miners stopped (while it is on)"`
-	SetupNow   *proto.SetupResult          `json:"setup_now,omitempty" doc:"How the supervisor's setup script went: its output and exit code (agents 1.4)"`
-	Access     serverAccess                `json:"access" doc:"Who may reach it, at a glance: the port policy (and whether it is applied, and what is wrong), the IP allowlist, users registering their addresses"`
-	Usage      []proto.ProcUsage           `json:"usage,omitempty" doc:"What the agent and each core take of the server now: processor (% of one core), memory, processes (agents 1.6.1; sampled every 30 seconds)"`
-	Outbox     *proto.OutboxStats          `json:"outbox,omitempty" doc:"The agent's report queue on disk since it started: writes, bytes, writes left out because nothing worth keeping changed, records in flight (agents 1.6.1)"`
+	Status      string                      `json:"status"` // pending | online | offline
+	Sys         *proto.Sys                  `json:"sys,omitempty"`
+	Cores       map[string]proto.CoreStatus `json:"cores,omitempty"`
+	Rates       []ratePoint                 `json:"rates,omitempty"`
+	Nodes       []nodeView                  `json:"nodes"`
+	Forwards    []*Forward                  `json:"forwards"`
+	OnlineSubs  int                         `json:"online_subs"`
+	OnlineIPs   int                         `json:"online_ips"`
+	BwUsed      int64                       `json:"bw_used"`
+	Caps        proto.Caps                  `json:"caps"`
+	Ports       []int                       `json:"ports,omitempty"`
+	DesiredRev  string                      `json:"desired_rev,omitempty" doc:"The configuration the panel wants on the server: it is in place when applied_rev equals it"`
+	Limits      []string                    `json:"limits,omitempty" doc:"What does not work on this server, and how to change that"`
+	LocFrom     string                      `json:"loc_from,omitempty" doc:"The address whose DB-IP entry gives the location: the address when it was set by hand to an IP, otherwise the IP the agent reports (empty when the location was set by hand)"`
+	ACMEPort    int                         `json:"acme_port,omitempty" doc:"The TCP port Let's Encrypt's check arrives on - 80, or where the provider forwards port 80 - when a protocol gets its certificate from Let's Encrypt (its firewall must let it in); 0 when none does"`
+	RouteNotes  []string                    `json:"route_notes,omitempty" doc:"Traffic rules and load balancers that cannot be used on this server as written, and what happens to that traffic instead (see /api/routing)"`
+	DNS         *dnsView                    `json:"dns,omitempty" doc:"A server whose IP address changes (ddns): what its name resolves to and whether that is the server"`
+	Shares      []proto.ShareStatus         `json:"shares,omitempty" doc:"(The server's own panel) the other panels it is shared with, as its agent reports them"`
+	Taken       [][2]int                    `json:"taken,omitempty" doc:"Port ranges the other panels' protocols and forwards use on this server (first, last): yours cannot use them"`
+	Choices     []addrChoice                `json:"addr_choices" doc:"The addresses a protocol can have to itself: each public address of the server, and each private one whose public address the agent found - with the address devices reach it at"`
+	Prepare     *proto.Prepare              `json:"prepare,omitempty" doc:"How the agent prepares the server - its cores from their official releases, and what the host offers - as it goes (agents 1.4 and later)"`
+	Protections []protection                `json:"protections" doc:"Each protection asked for (the security mode's parts and the port policy), and whether it was in force when the agent last looked at the server"`
+	HostNow     *proto.HostSetup            `json:"host_now,omitempty" doc:"How the server stands on what the one-click setup does: congestion control and queue, SSH's ports, whether it takes passwords, whether a key may sign in (agent 1.7.5)"`
+	SSHMove     *sshMove                    `json:"ssh_move,omitempty" doc:"SSH is on its way to another port (one-click setup): it answers on the old and the new one"`
+	GuardNow    *proto.GuardStatus          `json:"guard_now,omitempty" doc:"What the security mode does now: addresses blocked from SSH, whether SSH takes keys only, miners stopped (while it is on)"`
+	SetupNow    *proto.SetupResult          `json:"setup_now,omitempty" doc:"How the supervisor's setup script went: its output and exit code (agents 1.4)"`
+	Access      serverAccess                `json:"access" doc:"Who may reach it, at a glance: the port policy (and whether it is applied, and what is wrong), the IP allowlist, users registering their addresses"`
+	Usage       []proto.ProcUsage           `json:"usage,omitempty" doc:"What the agent and each core take of the server now: processor (% of one core), memory, processes (agents 1.6.1; sampled every 30 seconds)"`
+	Outbox      *proto.OutboxStats          `json:"outbox,omitempty" doc:"The agent's report queue on disk since it started: writes, bytes, writes left out because nothing worth keeping changed, records in flight (agents 1.6.1)"`
 
 	panelLinkView // how its agent reaches the panel (relay.go)
 }
@@ -149,7 +152,8 @@ func noNftables(s *Server) bool {
 const nftMissing = "nftables is not installed on this server (apk add nftables on Alpine, apt install nftables on Debian or Ubuntu)"
 
 func (p *Panel) serverView(ctx context.Context, s *Server, detail bool) (*serverView, error) {
-	v := &serverView{Server: s, BwUsed: s.BwUsed(), Nodes: []nodeView{}, Forwards: []*Forward{}, Choices: s.addrChoices(), Access: p.accessOf(s)}
+	v := &serverView{Server: s, BwUsed: s.BwUsed(), Nodes: []nodeView{}, Forwards: []*Forward{}, Choices: s.addrChoices(), Access: p.accessOf(s),
+		Protections: p.protections(s)}
 	_ = json.Unmarshal([]byte(s.Caps), &v.Caps)
 	if c := p.hub.get(s.ID); c != nil {
 		v.DesiredRev = c.state.Rev
@@ -181,6 +185,9 @@ func (p *Panel) serverView(ctx context.Context, s *Server, detail bool) (*server
 		}
 		v.Shares, v.Taken = ls.Live.Shares, ls.Live.Taken // sharing.go
 		v.Prepare, v.GuardNow, v.SetupNow = ls.Live.Prepare, ls.Live.Guard, ls.Live.Setup
+		if !s.Guest {
+			v.HostNow, v.SSHMove = ls.Live.Host, p.moveOf(s)
+		}
 		for _, u := range ls.Live.Online {
 			online[u.Node] += len(u.IPs)
 			subs[u.Sub] = true
@@ -514,12 +521,16 @@ func (p *Panel) apiCreateServer(w http.ResponseWriter, r *http.Request, a *Accou
 	// an IP set by hand is where the server is: DB-IP places it right away
 	country, city, lat, lon := p.lookupPlace(srv.addrIP())
 	t := now()
+	guard, watchOff := "", ""
+	if !in.Shared {
+		guard, watchOff = p.firstGuard(r)
+	}
 	var id int64
 	err = p.db.Write(r.Context(), func(tx *sql.Tx) error {
 		secret := seal.NewSecret()
 		res, err := tx.Exec(`INSERT INTO servers (account_id, name, secret, pass_secret, address, public_ports, ip_version, country,
-			city, lat, lon, created_at, ddns, ddns_cloudflare, guest) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, owner, name, secret, secret, addr,
-			srv.PublicPorts, ipv, country, city, lat, lon, t, ddns, ddnsCF, in.Shared)
+			city, lat, lon, created_at, ddns, ddns_cloudflare, guest, guard, watch_off) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, owner, name, secret, secret, addr,
+			srv.PublicPorts, ipv, country, city, lat, lon, t, ddns, ddnsCF, in.Shared, guard, watchOff)
 		if err != nil {
 			return err
 		}

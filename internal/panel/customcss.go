@@ -80,7 +80,7 @@ func (p *Panel) withCSS(which string, page *staticFile) *staticFile {
 
 // siteTones are the looks a page can open with, the default first (web/public/boot.js knows the
 // same); a site's look may also be "auto": Ice, or Paper on a device set to light.
-var siteTones = []string{"romance", "umbrella", "ice", "celadon", "ink", "paper", "mist", "postmodern", "time", "minecraft", "stranding", "farewell"}
+var siteTones = []string{"romance", "umbrella", "ice", "celadon", "ink", "paper", "mist", "postmodern", "time", "minecraft", "stranding", "farewell", "silentnight"}
 
 // siteLangs are the UI languages Rosélune ships with (web/public/boot.js knows the same); a site's
 // default_lang may also be "auto" to follow the visitor's browser language.

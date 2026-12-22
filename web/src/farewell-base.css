@@ -131,7 +131,7 @@
 /* the switch between day and night in the top-right corner (face.ts): a sun on paper by day, a moon
    among stars by night */
 .face-sw { display: none; }
-:root[data-theme="farewell"] .face-sw {
+:root:is([data-theme="farewell"], [data-theme="silentnight"]) .face-sw {
   position: relative;
   display: inline-block;
   flex: none;
@@ -146,9 +146,9 @@
   cursor: pointer;
   transition: background-color .45s ease, border-color .45s ease;
 }
-:root[data-theme="farewell"] .face-sw:hover { border-color: #173a78; }
-:root[data-theme="farewell"] .face-sw:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-:root[data-theme="farewell"] .face-sw::before {
+:root:is([data-theme="farewell"], [data-theme="silentnight"]) .face-sw:hover { border-color: #173a78; }
+:root:is([data-theme="farewell"], [data-theme="silentnight"]) .face-sw:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+:root:is([data-theme="farewell"], [data-theme="silentnight"]) .face-sw::before {
   content: "";
   position: absolute;
   inset: 0;
@@ -157,7 +157,7 @@
   opacity: 0;
   transition: opacity .45s ease;
 }
-:root[data-theme="farewell"] .face-sw-k {
+:root:is([data-theme="farewell"], [data-theme="silentnight"]) .face-sw-k {
   position: absolute;
   top: 2px;
   left: 2px;
@@ -171,23 +171,23 @@
   box-shadow: 0 1px 3px rgba(10, 24, 52, .35);
   transition: transform .5s cubic-bezier(.4, 1.35, .5, 1), background-color .45s ease, color .45s ease, box-shadow .45s ease;
 }
-:root[data-theme="farewell"] .face-sw svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
-:root[data-theme="farewell"] .face-sw .moon { display: none; fill: currentColor; stroke: none; }
-:root[data-theme="farewell"][data-face="night"] .face-sw { border-color: rgba(169, 200, 255, .3); background: #0b1426; }
-:root[data-theme="farewell"][data-face="night"] .face-sw:hover { border-color: rgba(169, 200, 255, .6); }
-:root[data-theme="farewell"][data-face="night"] .face-sw::before { opacity: 1; }
-:root[data-theme="farewell"][data-face="night"] .face-sw-k { transform: translateX(22px); background: #1d2c4c; color: #e3e9f5; box-shadow: 0 0 10px rgba(169, 200, 255, .45); }
-:root[data-theme="farewell"][data-face="night"] .face-sw .sun { display: none; }
-:root[data-theme="farewell"][data-face="night"] .face-sw .moon { display: inline; }
+:root:is([data-theme="farewell"], [data-theme="silentnight"]) .face-sw svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
+:root:is([data-theme="farewell"], [data-theme="silentnight"]) .face-sw .moon { display: none; fill: currentColor; stroke: none; }
+:root:is([data-theme="farewell"], [data-theme="silentnight"])[data-face="night"] .face-sw { border-color: rgba(169, 200, 255, .3); background: #0b1426; }
+:root:is([data-theme="farewell"], [data-theme="silentnight"])[data-face="night"] .face-sw:hover { border-color: rgba(169, 200, 255, .6); }
+:root:is([data-theme="farewell"], [data-theme="silentnight"])[data-face="night"] .face-sw::before { opacity: 1; }
+:root:is([data-theme="farewell"], [data-theme="silentnight"])[data-face="night"] .face-sw-k { transform: translateX(22px); background: #1d2c4c; color: #e3e9f5; box-shadow: 0 0 10px rgba(169, 200, 255, .45); }
+:root:is([data-theme="farewell"], [data-theme="silentnight"])[data-face="night"] .face-sw .sun { display: none; }
+:root:is([data-theme="farewell"], [data-theme="silentnight"])[data-face="night"] .face-sw .moon { display: inline; }
 /* the sign-in page has no bar: the switch stands in its corner */
-:root[data-theme="farewell"] .face-sw.face-corner { position: fixed; top: 18px; right: 20px; z-index: 5; }
+:root:is([data-theme="farewell"], [data-theme="silentnight"]) .face-sw.face-corner { position: fixed; top: 18px; right: 20px; z-index: 5; }
 /* turning the face: the new one spreads out from the switch (face.ts) */
 :root.face-turning::view-transition-old(root), :root.face-turning::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
 @media (prefers-reduced-motion: reduce) {
-  :root[data-theme="farewell"] :is(.face-sw, .face-sw::before, .face-sw-k) { transition: none; }
+  :root:is([data-theme="farewell"], [data-theme="silentnight"]) :is(.face-sw, .face-sw::before, .face-sw-k) { transition: none; }
 }
 @media (max-width: 600px) {
-  :root[data-theme="farewell"] .face-sw { width: 44px; height: 26px; margin: 0 2px; }
-  :root[data-theme="farewell"] .face-sw-k { width: 20px; height: 20px; }
-  :root[data-theme="farewell"][data-face="night"] .face-sw-k { transform: translateX(18px); }
+  :root:is([data-theme="farewell"], [data-theme="silentnight"]) .face-sw { width: 44px; height: 26px; margin: 0 2px; }
+  :root:is([data-theme="farewell"], [data-theme="silentnight"]) .face-sw-k { width: 20px; height: 20px; }
+  :root:is([data-theme="farewell"], [data-theme="silentnight"])[data-face="night"] .face-sw-k { transform: translateX(18px); }
 }

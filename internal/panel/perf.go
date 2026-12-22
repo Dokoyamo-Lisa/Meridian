@@ -46,9 +46,16 @@ func (p *Panel) sharedFor() time.Duration {
 }
 
 // sharedGET wraps a GET handler whose answer depends only on the account it covers and the query.
-func (p *Panel) sharedGET(h handlerFunc) handlerFunc {
+func (p *Panel) sharedGET(h handlerFunc) handlerFunc { return p.sharedWithin(p.sharedFor, h) }
+
+// sharedLive is sharedGET for the live speeds, which change several times a second.
+func (p *Panel) sharedLive(h handlerFunc) handlerFunc {
+	return p.sharedWithin(func() time.Duration { return min(p.sharedFor(), streamMS*time.Millisecond/2) }, h)
+}
+
+func (p *Panel) sharedWithin(within func() time.Duration, h handlerFunc) handlerFunc {
 	return func(w http.ResponseWriter, r *http.Request, a *Account) error {
-		ttl := p.sharedFor()
+		ttl := within()
 		if ttl <= 0 {
 			return h(w, r, a)
 		}
@@ -74,7 +81,7 @@ func (p *Panel) sharedGET(h handlerFunc) handlerFunc {
 			}
 			if cur := c.m[key]; cur != nil { // another viewer is computing it again
 				c.mu.Unlock()
-				return p.sharedGET(h)(w, r, a)
+				return p.sharedWithin(within, h)(w, r, a)
 			}
 		}
 		e = &sharedEntry{done: make(chan struct{})}

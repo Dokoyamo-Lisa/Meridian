@@ -659,7 +659,7 @@ func (p *Panel) botRisks(ctx context.Context, c notifyConfig) (string, [][]tgBut
 		}
 	}
 	if !c.Changes {
-		b.WriteString("\nDecide about them in the panel (Monitor › Health), or allow changes from Telegram there (Settings › Notifications).")
+		b.WriteString("\nDecide about them in the panel (Audit › Health), or allow changes from Telegram there (Settings › Notifications).")
 	}
 	return strings.TrimSpace(b.String()), keys
 }

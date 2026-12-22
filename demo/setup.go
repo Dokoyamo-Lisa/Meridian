@@ -225,7 +225,7 @@ func setup(ctx context.Context, a *api, panel, dataDir, publicURL string) (*stat
 		if err != nil {
 			return nil, err
 		}
-		if err := g.sync(ctx); err != nil {
+		if err := g.sync(ctx, ""); err != nil {
 			return nil, fmt.Errorf("%s: %w", s.m.Name, err)
 		}
 		agents = append(agents, g)

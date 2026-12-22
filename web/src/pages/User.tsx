@@ -4,7 +4,8 @@ import { t, tCount } from '../i18n.ts'
 import { Icon } from '../icons'
 import { navigate, setQuery, useLocation } from '../router'
 import { Ago, Code, CopyButton, Crumb, Empty, ErrorBox, Loading, Menu, Meter, Modal, PageHead, QR, Seg, StackChart, Tabs, ask, copyText, run, toast, toastError, topSeries, useAsync, usePoll, useResource } from '../ui'
-import { BlockIPModal, EventList, IPTable, Where } from './Monitor'
+import { BlockIPModal, IPTable, Where } from './Records'
+import { EventList } from './events'
 import { SitesView } from './Sites'
 import { NewUsers, UserForm, UserStatus } from './Users'
 import { ApplyPlan, countName } from './Plans'
@@ -456,7 +457,7 @@ export function UserPage(props: { id: number }) {
       {shown && <NewUsers users={[shown]} onClose={() => setShown(null)} />}
       {applying && (
         <ApplyPlan
-          user={sub}
+          users={[sub]}
           onClose={() => setApplying(false)}
           onSaved={() => {
             setApplying(false)

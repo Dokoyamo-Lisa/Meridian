@@ -6,10 +6,10 @@
 
 **Your own proxy and VPN service, run from one calm panel.**
 
-Add servers, give each person a link, and see everything that happens - for a team, a family or a small company.
+Add servers, give each person a link, and see everything that happens - for a family, friends or a club.
 
 [![Latest release](https://img.shields.io/github/v/release/Dokoyamo-Lisa/Meridian?style=flat-square&label=release&color=c13a66)](https://github.com/Dokoyamo-Lisa/Meridian/releases/latest)
-[![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-c13a66?style=flat-square)](LICENSE)
+[![License: PolyForm Noncommercial](https://img.shields.io/badge/license-PolyForm%20Noncommercial-c13a66?style=flat-square)](LICENSE)
 [![Go](https://img.shields.io/badge/Go-1.27-3e1d2b?style=flat-square)](go.mod)
 [![Linux: amd64, arm64](https://img.shields.io/badge/Linux-amd64%20%C2%B7%20arm64-3e1d2b?style=flat-square)](#quick-start)
 
@@ -77,7 +77,7 @@ Add servers, give each person a link, and see everything that happens - for a te
 ### Decide where traffic goes
 
 - **Traffic rules:** sites, countries, ports or BitTorrent go directly, through another server, through a provider's proxy, across a load balancer, or nowhere.
-- **DrawBridge:** join servers into lines - people connect to a nearby server and leave the internet from another, across as many servers as you like. Choose them on a chart, give each line backup routes in order, and the route map shows it all; right-click anything there to change it.
+- **DrawBridge:** join servers into lines - people connect to a nearby server and leave the internet from another, across as many servers as you like. Every line stands in one list with its backups: check whether each one answers, add a backup to all that have none, or draw a new one on the map.
 - **Blocked sites:** write *anthropic.com, google.com* on one protocol, or for one person on the protocols you tick - or add a whole kind at once: speed tests, torrent sites, gambling or adult sites. A **block page** (off by default) can show why when someone opens one in a browser: after the browser's certificate warning, since a server cannot show the site's own certificate.
 - **Country rules:** block countries on every server, and choose who may open the panel.
 
@@ -89,7 +89,9 @@ Add servers, give each person a link, and see everything that happens - for a te
   they were visited, not by connections - background checks and bare addresses left out.
 - **A network monitor** on every server (off until you turn it on): each connection with its program, service, country and network, live and over 30 days; alert rules, blocklists and favourites; packet-header recordings as PCAP files, and your own PCAP files read the same way.
 - **Network profiles:** BGP routes, ASN, usage, an IP score and a look at the /24 around each server, with the address itself masked and never sent to anyone.
-- **Break-in checks:** every few minutes each agent looks for crypto-miners, unknown ports, accounts and SSH keys, password guessing and changed system files. Each finding has a button that says what it does; nothing runs until you press it and confirm.
+- **Break-in checks:** every 15 minutes each agent looks for crypto-miners, unknown ports, ports another program took or more of the world can reach, accounts and SSH keys, password guessing and changed system files. Each finding has a button that says what it does; nothing runs until you press it and confirm.
+- **One-click setup** for one server or many: BBR + fq, fail2ban, SSH on a high port and by keys only; what is done already is skipped, and the old SSH port closes only once the new one works from outside.
+- **Turtle shell:** a server whose SSH and other own ports let in only your other servers, while its proxies stay open to your users.
 
 <details>
 <summary><b>Everything the health checks look for</b></summary>
@@ -97,7 +99,7 @@ Add servers, give each person a link, and see everything that happens - for a te
 
 Crypto-miners, programs run from temporary folders, ports nobody opened, new accounts and SSH keys, accounts without a password, SSH that lets passwords in, changed sign-in rules (PAM), start-up files, scheduled tasks and services, programs with administrator rights in temporary folders, SSH sign-ins and password guessing, traffic Rosélune does not account for, and Rosélune's own programs changed.
 
-You mark each finding as yours or seen, here or on every server. Where the server can act, a button says how: **stop it** (its program goes into quarantine), **remove this key**, **lock the account**, **turn the service off**, **move the file to quarantine**, **SSH: keys only**, **block the addresses**. Fixes run only from a signed-in browser after a confirmation, never from a token or an assistant. The server checks everything again first, and every step but stopping a process can be undone. A per-server **security mode** can do some of this by itself, and an **IP allowlist**, turned on server by server, closes SSH and a server's other own ports to everyone but you - your users' protocols and the panel's link stay open. A **port policy** goes further, po0's way: a server drops every new connection except to the ports you approve, each for the program serving it, from everyone, your users or your own entries - whose apps (Loon, Surge, Stash, Egern, Quantumult X, Shadowrocket, Clash Verge Rev) report your address by themselves ([tutorial](docs/port-policy-tutorial.md), [reference](docs/port-policy.md)). Users can also limit how many of their own devices may connect at once, from their own page. See [health checks](docs/health.md).
+You mark each finding as yours or seen, here or on every server. Where the server can act, a button says how: **stop it** (its program goes into quarantine), **remove this key**, **lock the account**, **turn the service off**, **move the file to quarantine**, **SSH: keys only**, **block the addresses**. Fixes run only from a signed-in browser after a confirmation, never from a token or an assistant. The server checks everything again first, and every step but stopping a process can be undone. **Security › Listening** shows what listens on every server, whom its firewall lets in and what really answers from outside. A per-server **security mode** can do some of this by itself, and says whether each protection is in force, and an **IP allowlist**, turned on server by server, closes SSH and a server's other own ports to everyone but you - your users' protocols and the panel's link stay open. A **port policy** goes further, po0's way: a server drops every new connection except to the ports you approve, each for the program serving it, from everyone, your users or your own entries - whose apps (Loon, Surge, Stash, Egern, Quantumult X, Shadowrocket, Clash Verge Rev) report your address by themselves ([tutorial](docs/port-policy-tutorial.md), [reference](docs/port-policy.md)). Users can also limit how many of their own devices may connect at once, from their own page. See [health checks](docs/health.md).
 
 </details>
 
@@ -112,7 +114,7 @@ You mark each finding as yours or seen, here or on every server. Where the serve
 
 ## Looks
 
-Romance is Rosélune's own: rose and blush, a serif that takes its time. **Farewell Letter** (诀别书) is everything in blue except love: by day a cyanotype on paper with the servers told in letters and stamps, by night a city of lit windows with roads of light to the servers on a map of the world you can move and open, server by server, as your device is set or as you switch it. Umbrella, Postmodernism, Time, Minecraft and Stranding are there too, with the quiet tones Ice, Celadon, Ink, Paper and Mist. You and each visitor choose; nothing to install.
+Romance is Rosélune's own: rose and blush, a serif that takes its time. **Farewell Letter** (诀别书) is everything in blue except love: by day a cyanotype on paper with the servers told in letters and stamps, by night a city of lit windows with roads of light to the servers on a map of the world you can move and open, server by server, as your device is set or as you switch it. **Silent Night** (平安夜) is a world under snow, in the morning or at the blue hour: every server is a present on a map of the whole world that Santa flies over on his round, the last 30 days are a string of lights across the sky, two people stand with a lantern on a frozen lake, and the panel is laid out anew around the map, with its pages in a dock at the foot of the window. Umbrella, Postmodernism, Time, Minecraft and Stranding are there too, with the quiet tones Ice, Celadon, Ink, Paper and Mist. You and each visitor choose; nothing to install.
 
 <table>
   <tr>
@@ -177,7 +179,7 @@ curl -fsSLO https://raw.githubusercontent.com/Dokoyamo-Lisa/Meridian/main/skills
 sudo bash install-panel.sh --domain panel.example.com
 ```
 
-It prints your first sign-in. Change the password, then add a passkey or two-factor sign-in (Settings › Security).
+It prints your first sign-in. Change the password, then add a passkey or two-factor sign-in (Security › Your sign-in).
 
 **2. Add a server.** Servers › Add server, then paste the command it shows on that server as root.
 
@@ -241,8 +243,8 @@ test/e2e/             end-to-end test kit for a local VM
 
 **Rosélune** was called Meridian until 1.3. Its programs, services and paths keep the old name (`meridian`, `meridian-agent`, `/var/lib/meridian`), and so does this repository, so nothing changes on your servers.
 
-**License.** Free software under the [GNU Affero General Public License v3.0](LICENSE): use, study, change and share it. If you run a changed version as a service, its users are entitled to its source.
+**License.** From 1.7.5 on, [PolyForm Noncommercial 1.0.0](LICENSE): free for private and other noncommercial use, the source open to read and change. **Commercial use, such as selling access, needs permission first**: see [Commercial use](COMMERCIAL.md) ([中文](COMMERCIAL.md#商业使用)). Versions up to 1.7.4 stay under the AGPL-3.0.
 
-**Credits.** IP geolocation by [DB-IP](https://db-ip.com) (CC BY 4.0). Map data from [Natural Earth](https://www.naturalearthdata.com) (public domain). Proxy cores: [Xray](https://github.com/XTLS/Xray-core), [Hysteria](https://github.com/apernet/hysteria), [sing-box](https://github.com/SagerNet/sing-box), [mieru](https://github.com/enfein/mieru), [realm](https://github.com/zhboner/realm), and the Linux kernel's WireGuard and nftables.
+**Credits.** IP geolocation by [DB-IP](https://db-ip.com) (CC BY 4.0). With a token of yours, Rosélune uses the IP2Location LITE database for [IP geolocation](https://www.ip2location.com) (CC BY-SA 4.0). Map data from [Natural Earth](https://www.naturalearthdata.com) (public domain). Proxy cores: [Xray](https://github.com/XTLS/Xray-core), [Hysteria](https://github.com/apernet/hysteria), [sing-box](https://github.com/SagerNet/sing-box), [mieru](https://github.com/enfein/mieru), [realm](https://github.com/zhboner/realm), and the Linux kernel's WireGuard and nftables.
 
 </sub>

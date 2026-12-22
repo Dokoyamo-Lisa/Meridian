@@ -5,7 +5,7 @@
 // account ...): it happens only when the supervisor presses its button and confirms, and can be undone.
 
 import { useState } from 'preact/hooks'
-import { Protection, Risk, Server, ServerHealth, get, post, ServerBrief } from '../api'
+import { Evidence, Protection, Risk, Server, ServerHealth, get, post, ServerBrief } from '../api'
 import { t, tCount } from '../i18n.ts'
 import { Icon } from '../icons'
 import { setQuery, useLocation } from '../router'
@@ -121,6 +121,52 @@ function stepWord(s: Protection['state']): string {
   }
 }
 
+/** What was seen of the process a risk is about: the first time, and the last when that was another one. */
+function Seen(props: { e: Evidence; last?: Evidence }) {
+  const [open, setOpen] = useState(false)
+  return (
+    <div class="ev">
+      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}>
+        <Icon name="chevron" size="sm" />
+        {t('What was seen')}
+      </button>
+      {open && <SeenOnce e={props.e} title={props.last ? t('The first time') : ''} />}
+      {open && props.last && <SeenOnce e={props.last} title={t('The last time, another process')} />}
+    </div>
+  )
+}
+
+const utc = (ts: number) => new Date(ts * 1000).toISOString().slice(0, 19).replace('T', ' ') + ' UTC'
+
+function SeenOnce(props: { e: Evidence; title: string }) {
+  const e = props.e
+  const from = (x: { unit?: string; container?: string }) => (x.container ? t('container {id}', { id: x.container }) : x.unit || '')
+  const rows: [string, string][] = [
+    [t('Seen'), utc(e.at)],
+    [t('Process'), `${e.pid}${e.started_at ? ` · ${t('started {when}', { when: utc(e.started_at) })}` : ''}`],
+    [t('Program'), (e.exe || t('unknown')) + (e.deleted ? ` · ${t('file deleted')}` : '')],
+    [t('Rights'), e.euid < 0 ? t('unknown') : e.euid === 0 ? 'root (0)' : String(e.euid)],
+    [t('Belongs to'), from(e) || (e.origin === 'session' ? t('somebody’s sign-in') : t('unknown'))],
+    [t('Started by'), e.parent ? [`${e.parent.exe || t('unknown')} (${e.parent.pid})`, from(e.parent)].filter(Boolean).join(' · ') : t('unknown')],
+    [t('Listened on'), e.listens?.join(t(', ')) || t('nothing')],
+  ]
+  if (e.signals?.length) rows.push([t('Against it'), e.signals.join('; ')])
+  if (e.partial) rows.push([t('Not seen'), e.partial])
+  return (
+    <>
+      {props.title && <h4>{props.title}</h4>}
+      <dl>
+        {rows.map(([k, v]) => (
+          <>
+            <dt>{k}</dt>
+            <dd>{v}</dd>
+          </>
+        ))}
+      </dl>
+    </>
+  )
+}
+
 export function RiskRow(props: { risk: Risk; showServer?: boolean; onChanged: () => void }) {
   const r = props.risk
   const [busy, setBusy] = useState(false)
@@ -234,6 +280,7 @@ export function RiskRow(props: { risk: Risk; showServer?: boolean; onChanged: ()
             {r.key}
           </span>
         </div>
+        {r.evidence && <Seen e={r.evidence} last={r.evidence_last} />}
         {st && (
           <div class={'step-line ' + (st.state === 'failed' ? 'crit-ink' : st.state === 'done' ? 'good-ink' : 'muted')} style="margin-top:4px;font-size:12px;overflow-wrap:anywhere">
             <Icon name="shield" size="sm" /> {sentence(st.what)}: {stepWord(st.state)}
@@ -295,82 +342,85 @@ function agentChecks(v: string) {
   return major >= 1
 }
 
-// HealthCard is the server page's line about its health check; it opens into the list of what was
-// found, open ones first - on its own when something serious is open.
+/** The server page speaks of its health check only while something high or critical is open; the rest is in Audit › Health. */
 export function HealthCard(props: { server: Server }) {
   const srv = props.server
   const h = useAsync(() => get<ServerHealth>(`/api/servers/${srv.id}/health`), [srv.id])
-  const [view, setView] = useState<'open' | 'all' | 'closed' | null>(null)
   usePoll(() => void h.reload(), SECONDARY, [srv.id])
-  if (srv.status === 'pending' || !h.data) return null
-  const d = h.data
-  const open = d.risks.filter((r) => r.status === 'open')
-  const worst = open.some(serious) ? 'crit' : open.some((r) => r.severity === 'warning') ? 'warn' : ''
-  const shown = view === 'closed' ? null : (view ?? (worst === 'crit' ? 'open' : null))
-  const list = shown === 'all' ? d.risks : open
-  let summary: preact.ComponentChildren
-  if (!d.baseline_at) {
-    summary = agentChecks(srv.agent_version)
-      ? t('The first check runs a few minutes after the agent starts: it records what is normal on the server, then reports what changes.')
-      : t('Health checks need agent 1.0 or later - upgrade the agent (More actions › Upgrade agent).')
-  } else if (open.length === 0) {
-    summary = (
-      <>
-        {t('nothing needs you')} · {t('checked')} <Ago ts={d.scanned_at} />
-      </>
-    )
-  } else {
-    summary = (
-      <>
-        {tCount(open.length, '{n} open risk', '{n} open risks')}: {open[0].title}
-        {open.length > 1 ? t(' and more') : ''} · {t('checked')} <Ago ts={d.scanned_at} />
-      </>
-    )
-  }
+  const list = (h.data?.risks || []).filter((r) => r.status === 'open' && serious(r))
+  if (srv.status === 'pending' || !list.length) return null
   return (
-    <div class={'callout ' + worst} id="health" style="flex-wrap:wrap;align-items:center">
+    <div class="callout crit" id="health" style="flex-wrap:wrap;align-items:center">
       <Icon name="shield" size="sm" />
-      <div class="grow" style="min-width:0;overflow-wrap:anywhere">
-        <b>{t('Health')}</b> · {summary}
+      <div class="grow" style="min-width:0">
+        <b>{tCount(list.length, '{n} serious health risk', '{n} serious health risks')}</b>
       </div>
-      {d.risks.length > 0 && (
-        <button type="button" class="btn sm" onClick={() => setView(shown ? 'closed' : open.length ? 'open' : 'all')}>
-          {shown ? t('Hide') : open.length ? t('Review') : t('Past findings')}
-        </button>
+      <a class="btn sm" href={`/audit?tab=health&server=${srv.id}`}>
+        {t("All of this server's risks")}
+      </a>
+      <div class="list" style="flex-basis:100%;min-width:0">
+        {list.map((r) => (
+          <RiskRow key={r.id} risk={r} onChanged={h.reload} />
+        ))}
+      </div>
+    </div>
+  )
+}
+
+/** When a server's health check last ran, or why it has not. */
+function LastCheck(props: { server: ServerBrief }) {
+  const h = useAsync(() => get<ServerHealth>(`/api/servers/${props.server.id}/health`), [props.server.id])
+  usePoll(() => void h.reload(), SECONDARY, [props.server.id])
+  if (!h.data) return null
+  const parts: Record<string, string> = {
+    programs: t('Programs'),
+    listeners: t('What listens'),
+    firewall: t('Host’s firewall'),
+    connections: t('Connections'),
+    'sign-ins': t('SSH sign-ins'),
+  }
+  const gaps = (h.data.coverage || []).filter((c) => c.problem)
+  return (
+    <>
+    <p class="faint" style="margin:0 0 10px;font-size:12px">
+      {h.data.baseline_at ? (
+        <>
+          {props.server.name} · {t('checked')} <Ago ts={h.data.scanned_at} />
+        </>
+      ) : agentChecks(props.server.agent_version) ? (
+        t('The first check runs a few minutes after the agent starts: it records what is normal on the server, then reports what changes.')
+      ) : (
+        t('Health checks need agent 1.0 or later - upgrade the agent (More actions › Upgrade agent).')
       )}
-      {shown && (
-        <div style="flex-basis:100%;min-width:0">
-          {d.risks.length > open.length && open.length > 0 && (
-            <div style="margin:4px 0 2px">
-              <Seg
-                value={shown}
-                onChange={setView}
-                label={t('Which')}
-                options={[
-                  ['open', t('Open ({n})', { n: open.length })],
-                  ['all', t('All ({n})', { n: d.risks.length })],
-                ]}
-              />
-            </div>
-          )}
-          <div class="list">
-            {list.map((r) => (
-              <RiskRow key={r.id} risk={r} onChanged={h.reload} />
+    </p>
+      {gaps.length > 0 && (
+        <div class="callout warn" style="margin-bottom:12px">
+          <Icon name="alert" size="sm" />
+          <div>
+            <b>{t('The last check did not see everything')}</b>
+            {gaps.map((c) => (
+              <div class="cell-sub">
+                {parts[c.part] || c.part}: {c.problem} ·{' '}
+                {c.at ? (
+                  <>
+                    {t('last seen whole')} <Ago ts={c.at} />
+                  </>
+                ) : (
+                  t('never seen whole')
+                )}
+              </div>
             ))}
           </div>
-          <p class="faint" style="margin:6px 0 0;font-size:11.5px">
-            <Decisions /> <a href={`/monitor?tab=health&server=${srv.id}`}>{t("All of this server's risks")}</a>
-          </p>
         </div>
       )}
-    </div>
+    </>
   )
 }
 
 type StatusFilter = 'open' | 'acknowledged' | 'expected' | 'all'
 
-// HealthTab lists what every server's health check found (the Monitor page), with the buttons to
-// decide about each.
+// HealthTab lists what every server's health check found (Audit › Health), with the buttons to decide
+// about each, or about everything listed at once.
 export function HealthTab(props: { servers: ServerBrief[] }) {
   const loc = useLocation()
   const server = Number(loc.query.get('server') || 0)
@@ -379,10 +429,36 @@ export function HealthTab(props: { servers: ServerBrief[] }) {
   const q = `/api/risks?status=${status}${sev ? `&severity=${sev}` : ''}${server ? `&server=${server}` : ''}`
   const list = useAsync(() => get<Risk[]>(q), [q])
   usePoll(() => void list.reload(), SECONDARY, [q])
+  const [busy, setBusy] = useState(false)
+  const picked = props.servers.find((s) => s.id === server)
+  const unread = (list.data || []).filter((r) => r.status === 'open')
+  const readAll = async () => {
+    const bad = unread.filter(serious).length
+    const ok = await ask({
+      title: tCount(unread.length, 'Mark {n} risk as read?', 'Mark {n} risks as read?'),
+      body: (
+        <>
+          {bad > 0 && (
+            <p style="margin-top:0">
+              <b class="crit-ink">{tCount(bad, '{n} of them is high or critical.', '{n} of them are high or critical.')}</b> {t('Look at it first: it may be a real break-in.')}
+            </p>
+          )}
+          <p class="muted" style="margin:0">{t('They move to Acknowledged. Each is flagged again if it happens again.')}</p>
+        </>
+      ),
+      confirm: t('Mark all as read'),
+      danger: bad > 0,
+    })
+    if (!ok) return
+    setBusy(true)
+    const done = await run(() => post('/api/risks/read', { ids: unread.map((r) => r.id) }), t('Marked as read'))
+    setBusy(false)
+    if (done) void list.reload()
+  }
   return (
     <>
       <details class="intro muted">
-        <summary>{t('Every few minutes each server\'s agent looks for signs of a break-in or abuse - what it looks for, and what the buttons do')}</summary>
+        <summary>{t('Every 15 minutes each server\'s agent looks for signs of a break-in or abuse - what it looks for, and what the buttons do')}</summary>
         <p>
           {t("Crypto-miners, programs run from temporary folders, new ports, accounts and SSH keys, changed administrator rights, scheduled tasks and services, kernel modules, SSH sign-ins, traffic Rosélune does not account for, Rosélune's own programs changed.")}{' '}
           <Decisions />
@@ -405,7 +481,7 @@ export function HealthTab(props: { servers: ServerBrief[] }) {
           onChange={setSev}
           label={t('Severity')}
           options={[
-            ['', t('Everything')],
+            ['', t('All')],
             ['warning', t('Warnings and worse')],
             ['high', t('High and critical')],
           ]}
@@ -418,7 +494,14 @@ export function HealthTab(props: { servers: ServerBrief[] }) {
             ))}
           </select>
         )}
+        {unread.length > 0 && (
+          <button type="button" class="btn sm" style="margin-left:auto" disabled={busy} onClick={() => void readAll()}>
+            <Icon name="check" size="sm" />
+            {t('Mark all as read')}
+          </button>
+        )}
       </div>
+      {picked && <LastCheck server={picked} />}
       {list.error && <ErrorBox error={list.error} retry={list.reload} />}
       {!list.data ? (
         list.error ? null : <Loading />

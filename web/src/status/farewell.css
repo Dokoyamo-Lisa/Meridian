@@ -97,7 +97,7 @@
   :root[data-theme="farewell"] .gate h1, :root[data-theme="farewell"][data-face="night"] .gate h1 { font-size: 48px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  :root[data-theme="farewell"] :is(#v-signin::before, #v-signin::after, #v-signin .petals) { animation: none; }
+  :root[data-theme="farewell"] #v-signin::before, :root[data-theme="farewell"] #v-signin::after, :root[data-theme="farewell"] #v-signin .petals { animation: none !important; }
 }
 
 /* ================================================================ the page */

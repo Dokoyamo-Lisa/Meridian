@@ -53,7 +53,7 @@ They stop with a clear message when something is wrong. They need `bash`, `curl`
 - Never restart `meridian-xray`, `meridian-hy2@*` or `meridian-agent` to "fix" something - a restart
   disconnects users. Read the logs and the panel's message instead.
 - Never turn off certificate checks anywhere, and never use services or mirrors other than the ones
-  named here (GitHub, Let's Encrypt, DB-IP, Cloudflare).
+  named here (GitHub, Let's Encrypt, DB-IP, IP2Location, Cloudflare).
 - Never guess values you were not given (domains, hosts, names, how many users). Ask.
 
 ## 0. What you need from the human
@@ -124,7 +124,7 @@ username and a password, then `Open https://panel.example.com`. Add `--database 
 human asks for SQLite. `sudo -u meridian meridian db status` shows which database the panel uses.
 
 - Copy the username and password **only into your reply to the human**, and tell them to sign in,
-  change the password (Settings › Security) and turn on two-factor sign-in. The installer shows them
+  change the password (Security › Your sign-in) and turn on two-factor sign-in. The installer shows them
   once; if they are lost, `sudo -u meridian meridian reset-password admin` makes a new one.
 - `error: ... points to ..., but this server's public address is ...` - the DNS is not ready: go back
   to step 1.
@@ -177,9 +177,9 @@ scripts/api.sh PUT /api/settings '{"site_title":"Acme Net","timezone":"Europe/Be
 | `site_title` | the panel's name on every page and in users' apps (up to 64 characters) |
 | `timezone` | IANA name, e.g. `Asia/Singapore`; days and monthly resets follow it |
 | `public_url` | only behind a reverse proxy: the address users and servers use, e.g. `https://panel.example.com` (with `--domain` it is set for you) |
-| `logo_mark` | the built-in logo while none is uploaded: `rose` (Rosélune's own, the default), `umbrella`, `confetti`, `pixel`, `bridge` or `letter` |
+| `logo_mark` | the built-in logo while none is uploaded: `rose` (Rosélune's own, the default), `umbrella`, `confetti`, `pixel`, `bridge`, `letter` or `lantern` |
 | `logo_animation` | `assemble`, `rise`, `pulse`, `spin` or `none` |
-| `default_tone` | the look pages open with: `romance` (the default), `umbrella`, `ice`, `celadon`, `ink`, `paper`, `mist`, `postmodern`, `time`, `minecraft`, `stranding`, `farewell`, or `auto` (Ice, Paper on devices set to light) |
+| `default_tone` | the look pages open with: `romance` (the default), `umbrella`, `ice`, `celadon`, `ink`, `paper`, `mist`, `postmodern`, `time`, `minecraft`, `stranding`, `farewell`, `silentnight`, or `auto` (Ice, Paper on devices set to light) |
 | `default_lang` | the language pages open with: `en` (the default), `zh-Hans` (Simplified Chinese), `zh-Hant` (Traditional Chinese), or `auto` (follow the browser); a visitor's saved choice takes priority |
 | `agent_port` | where new agents put their two local-only ports (default 50000, then 50001); change it **before** installing agents if something on the servers already uses them |
 | `status_page` | `off` (users sign in at /me), `home` (the status page is the front page), `page` (at /status) |
@@ -287,6 +287,11 @@ full-access token you may only register an address when the human asks - `POST /
 address* (a server's page) cuts off every user of that server who registered no address - only the
 human turns it on, after telling their users.
 
+The **turtle shell** closes the same ports to all but the human's other servers and the panel, and the **one-click
+setup** (BBR + fq, SSH guessing blocked, SSH on a high port, SSH by keys only; agent 1.7.5) may have moved SSH: when SSH to a
+server stops answering on its usual port, ask the human, or read `host_now.ssh_ports` and `access.shell` in `GET /api/servers`. Both are
+turned on and off by the human in a signed-in browser only.
+
 The **port policy** (agent 1.6.0, `docs/port-policy.md`) drops every new connection to a server except
 to the ports the human approved, from whom each takes. You may read it (`GET /api/servers/{id}/policy`:
 what listens, the approvals, the entries, whether the agent applied it) and tell the human which ports
@@ -341,7 +346,7 @@ scripts/check.sh      # every line must start with ok; FAIL / ATTN lines say wha
 Then tell the human, in one message:
 
 1. The panel's address, and that they must sign in, change the password and turn on two-factor
-   sign-in (Settings › Security).
+   sign-in (Security › Your sign-in).
 2. What you set up: servers (name, IP, protocols and ports), users (names, quotas), settings.
 3. Anything they still have to do (DNS, cloud firewalls you could not change).
 4. That your API token expires within a day (or that they can revoke it in Settings › API & MCP).

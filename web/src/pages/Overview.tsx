@@ -7,8 +7,9 @@ import { useEffect, useState } from 'preact/hooks'
 import { Alert, DayTraffic, PanelEvent, bits, bytes } from '../api'
 import { t, tCount } from '../i18n.ts'
 import { Icon } from '../icons'
+import { lazyPage } from '../lazy'
 import { navigate } from '../router'
-import { useLang, useLivePace } from '../session'
+import { useLang, useLivePace, useTone } from '../session'
 import { topServers } from '../topservers'
 import { AreaChart, BarChart, Defer, EVENTS, Empty, ErrorBox, PageHead, Seg, Skeleton, useResource, usePoll } from '../ui'
 import { EventList } from './events'
@@ -29,6 +30,8 @@ interface OverviewData {
   map: { id: number; name: string; status: string; rx: number; tx: number; online: number }[]
 }
 
+const SantaMap = lazyPage(() => import('./SantaMap'), 'SantaMap')
+
 // the servers the overview lists: enough to see what matters, however many there are
 const SERVERS_SHOWN = 8
 
@@ -44,7 +47,7 @@ export function AlertList(props: { alerts: Alert[] }) {
   return (
     <div class="list">
       {props.alerts.map((a) => {
-        const href = a.kind === 'health_risk' ? `/monitor?tab=health&server=${a.server_id}` : a.server_id ? `/servers/${a.server_id}` : a.user_id ? `/users/${a.user_id}` : ''
+        const href = a.kind === 'health_risk' ? `/audit?tab=health&server=${a.server_id}` : a.server_id ? `/servers/${a.server_id}` : a.user_id ? `/users/${a.user_id}` : ''
         return (
           <a class={'li' + (href ? ' click' : '')} href={href || undefined}>
             <span class={'dot ' + (a.level === 'crit' ? 'crit' : a.level === 'warn' ? 'warn' : '')} />
@@ -79,7 +82,7 @@ function Welcome() {
         <div class="step">
           <span class="pn">03</span>
           <b>{t('Watch it')}</b>
-          <p class="muted">{t('See every IP that connects, as which user, and where the traffic goes. Block countries or addresses on the Access page.')}</p>
+          <p class="muted">{t('See every IP that connects, as which user, and where the traffic goes. Block countries or addresses on the Security page.')}</p>
         </div>
       </div>
     </>
@@ -185,7 +188,7 @@ function Activity() {
       <div class="ph">
         <span class="pn">04</span>
         <h2 class="h">{t('Recent activity')}</h2>
-        <a class="pm" href="/monitor?tab=events">
+        <a class="pm" href="/audit?tab=events">
           {t('All events')}
         </a>
       </div>
@@ -196,6 +199,7 @@ function Activity() {
 
 export function Overview() {
   useLang()
+  const tone = useTone()
   const o = useResource<OverviewData>('/api/overview')
   usePoll(() => void o.reload(), useLivePace(10000))
 
@@ -210,80 +214,113 @@ export function Overview() {
   if (d.paused) people.push(t('{n} paused', { n: d.paused }))
   if (d.out_of_data) people.push(t('{n} out of data', { n: d.out_of_data }))
 
-  return (
-    <>
-      <PageHead
-        kind="page-hero"
-        over={<Today />}
-        title={t('Overview')}
-        sub={
-          <span class="row wrap" style="gap:6px 14px">
-            <span class="row" style="gap:7px">
-              <span class={'dot ' + (d.alerts.length === 0 ? 'good live' : crit ? 'crit' : 'warn')} />
-              <span class={d.alerts.length === 0 ? '' : crit ? 'crit-ink' : 'warn-ink'}>{state}</span>
-            </span>
-            <span>{people.join(' · ')}</span>
+  const head = (
+    <PageHead
+      kind="page-hero"
+      over={<Today />}
+      title={t('Overview')}
+      sub={
+        <span class="row wrap" style="gap:6px 14px">
+          <span class="row" style="gap:7px">
+            <span class={'dot ' + (d.alerts.length === 0 ? 'good live' : crit ? 'crit' : 'warn')} />
+            <span class={d.alerts.length === 0 ? '' : crit ? 'crit-ink' : 'warn-ink'}>{state}</span>
           </span>
-        }
-        actions={
-          <>
-            <a class="btn" href="/users?add=1">
-              <Icon name="plus" size="sm" />
-              {t('User')}
-            </a>
-            <a class="btn" href="/servers?add=1">
-              <Icon name="plus" size="sm" />
-              {t('Server')}
-            </a>
-          </>
-        }
-      />
-      <div class="kpis">
-        <a class="kpi" href="/servers">
-          <div class="v">
-            {d.servers.online}
-            <span class="unit">/ {d.servers.total}</span>
-          </div>
-          <div class="l">{t('Servers online')}</div>
-          <div class={'s' + (d.servers.total - d.servers.online - d.servers.pending > 0 ? ' crit-ink' : '')}>
-            {d.servers.pending
-              ? t('{n} waiting for agent', { n: d.servers.pending })
-              : d.servers.online === d.servers.total
-                ? t('All reachable')
-                : t('{n} offline', { n: d.servers.total - d.servers.online - d.servers.pending })}
-          </div>
-        </a>
-        <a class="kpi" href="/monitor?tab=users">
-          <div class="v">{d.online_ips}</div>
-          <div class="l">{t('IPs connected now')}</div>
-          <div class="s">{tCount(d.online_users, 'across {n} user', 'across {n} users')}</div>
-        </a>
-        <div class="kpi">
-          <div class="v">{bits(d.tx)}</div>
-          <div class="l">{t('Throughput now')}</div>
-          <div class="s">{t('in {rate}', { rate: bits(d.rx) })}</div>
+          <span>{people.join(' · ')}</span>
+        </span>
+      }
+      actions={
+        <>
+          <a class="btn" href="/users?add=1">
+            <Icon name="plus" size="sm" />
+            {t('User')}
+          </a>
+          <a class="btn" href="/servers?add=1">
+            <Icon name="plus" size="sm" />
+            {t('Server')}
+          </a>
+        </>
+      }
+    />
+  )
+  const figures = (
+    <div class="kpis">
+      <a class="kpi" href="/servers">
+        <div class="v">
+          {d.servers.online}
+          <span class="unit">/ {d.servers.total}</span>
         </div>
-        <div class="kpi">
-          <div class="v">{bytes(d.today.up + d.today.down)}</div>
-          <div class="l">{t('Today')}</div>
-          <div class="s">
-            ↓ {bytes(d.today.down)} · ↑ {bytes(d.today.up)}
-          </div>
+        <div class="l">{t('Servers online')}</div>
+        <div class={'s' + (d.servers.total - d.servers.online - d.servers.pending > 0 ? ' crit-ink' : '')}>
+          {d.servers.pending
+            ? t('{n} waiting for agent', { n: d.servers.pending })
+            : d.servers.online === d.servers.total
+              ? t('All reachable')
+              : t('{n} offline', { n: d.servers.total - d.servers.online - d.servers.pending })}
+        </div>
+      </a>
+      <a class="kpi" href="/monitor">
+        <div class="v">{d.online_ips}</div>
+        <div class="l">{t('IPs connected now')}</div>
+        <div class="s">{tCount(d.online_users, 'across {n} user', 'across {n} users')}</div>
+      </a>
+      <div class="kpi">
+        <div class="v">{bits(d.tx)}</div>
+        <div class="l">{t('Throughput now')}</div>
+        <div class="s">{t('in {rate}', { rate: bits(d.rx) })}</div>
+      </div>
+      <div class="kpi">
+        <div class="v">{bytes(d.today.up + d.today.down)}</div>
+        <div class="l">{t('Today')}</div>
+        <div class="s">
+          ↓ {bytes(d.today.down)} · ↑ {bytes(d.today.up)}
         </div>
       </div>
+    </div>
+  )
+  const attention = (
+    <section class="panel ov-need">
+      <div class="ph">
+        <span class="pn">02</span>
+        <h2 class="h">{t('Needs attention')}</h2>
+        <span class="pm">{d.alerts.length || ''}</span>
+      </div>
+      <div class="alerts-box">
+        <AlertList alerts={d.alerts} />
+      </div>
+    </section>
+  )
+
+  // Silent Night lays the page out its own way: the world with Santa on his round fills the window,
+  // and the rest follows in bands as wide as the page
+  if (tone === 'silentnight')
+    return (
+      <div class="ov">
+        <section class="ov-world">
+          <div class="sn-heaven" aria-hidden="true">
+            <i />
+            <i />
+          </div>
+          <div class="ov-top">
+            {head}
+            {figures}
+          </div>
+          <SantaMap />
+        </section>
+        {d.alerts.length > 0 && attention}
+        <ServerList d={d} />
+        <Traffic d={d} />
+        <Defer height={240}>{() => <Activity />}</Defer>
+      </div>
+    )
+
+  return (
+    <>
+      {head}
+      {figures}
 
       <div class="grid side">
         <Traffic d={d} />
-        <section class="panel">
-          <div class="ph">
-            <span class="pn">02</span>
-            <h2 class="h">{t('Needs attention')}</h2>
-            <span class="pm">{d.alerts.length || ''}</span>
-          </div>
-          <div class="alerts-box">
-            <AlertList alerts={d.alerts} />
-          </div>
-        </section>
+        {attention}
       </div>
 
       <div class="grid side">

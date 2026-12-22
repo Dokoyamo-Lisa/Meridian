@@ -81,7 +81,7 @@ Next: [Add users](add-users.md).
 | **Shadowsocks 2022** | An app that cannot use the others. |
 | **VLESS · WebSocket · CDN** | You want the server hidden behind a CDN. Needs a domain on the CDN. On Cloudflare the panel warns you (see the red box above): keep a second protocol that does not go through it. |
 | **VLESS · TLS · Vision** | You have a domain that points at this server (DNS only, not proxied): a real certificate from Let's Encrypt, and it looks like an ordinary HTTPS site. |
-| **mieru** | People with the mihomo apps (Clash Verge Rev, FlClash, Mihomo Party), Stash or Shadowrocket (2.2.81 and later) who need something that looks like nothing in particular. Each person gets their own port: open the whole range shown on the card, for **TCP** (or **UDP**, if you chose it). |
+| **mieru** | People who need something that looks like nothing in particular, and use Shadowrocket (from 2.2.81), Stash, Clash Verge Rev, FlClash or Mihomo Party. Each person gets their own port: open the whole range shown on the card, for **TCP** (or **UDP**, if you chose it). |
 | **Snell** | People with **Surge** (or Stash, a mihomo app, sing-box). Each person gets their own port: open the range shown on the card, for **TCP and UDP**. |
 
 Each one shows its own **Works** box before you save - the panel refuses any combination that would
@@ -89,7 +89,8 @@ not work. [Setup in detail](../../docs/getting-started.md) explains every option
 
 ## The same protocol on your other servers
 
-On the protocol's card, **⋯** › **Copy to other servers…**:
+A new one: open **Also on other servers** while you add it, and tick them. One you have: in the list,
+**⋯** › **Copy to other servers…** - or tick several protocols first and copy them all.
 
 1. Tick the servers.
 2. Press **Copy to N servers**.

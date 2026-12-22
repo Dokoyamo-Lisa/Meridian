@@ -124,8 +124,8 @@ judge whether use is acceptable, state facts and let the user decide.
 
 ## Signs of a break-in (health risks)
 
-Every agent (1.0 and later) checks its server every five minutes: crypto-miners, programs run from
-temporary folders, new ports, accounts and SSH keys, accounts without a password, SSH that lets
+Every agent (1.0 and later) checks its server every 15 minutes: crypto-miners, programs run from
+temporary folders, new ports, ports another program took or more of the world can reach (1.7.5), accounts and SSH keys, accounts without a password, SSH that lets
 passwords in, changed administrator rights and sign-in rules, start-up files, scheduled tasks and
 services, programs with administrator rights in temporary folders, kernel modules, SSH sign-ins and
 password guessing, traffic Rosélune does not account for, Rosélune's own programs changed. What it
@@ -173,7 +173,7 @@ step went (`pending`, `done`, `failed` with the server's reason, `undone`).
 4. If it looks like a break-in, say so plainly and give the steps from the documentation (docs/health.md,
    "If a server was broken into"): stop the process, remove the SSH keys, accounts, scheduled tasks and
    services it added, change passwords, turn SSH passwords off, and reinstall the server when unsure -
-   pointing at each risk's button where it has one (Monitor › Health, or the server's page).
+   pointing at each risk's button where it has one (Audit › Health, or the server's page).
 5. When it fails:
    - `decide_risk` is missing, or answers "This token is read-only" - the token cannot decide; the user
      needs a full-access token (Settings › API & MCP).

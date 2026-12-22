@@ -8,6 +8,17 @@ import (
 	"syscall"
 )
 
+// diskUse is how large the file system of path is, and how much of it programs can still fill.
+func diskUse(path string) (total, free uint64, err error) {
+	var st syscall.Statfs_t
+	if err := syscall.Statfs(path, &st); err != nil {
+		return 0, 0, err
+	}
+	// what is kept back for root counts as neither (as df does)
+	used := st.Blocks - st.Bfree
+	return (used + st.Bavail) * uint64(st.Bsize), st.Bavail * uint64(st.Bsize), nil
+}
+
 func changeTime(fi os.FileInfo) int64 {
 	if st, ok := fi.Sys().(*syscall.Stat_t); ok {
 		return st.Ctim.Sec*1e9 + st.Ctim.Nsec

@@ -75,11 +75,11 @@ The menu at the top has everything:
 |---|---|
 | **Overview** | How everything is doing right now: servers online, people connected, traffic. |
 | **Servers** | Your servers, their health and their history. |
-| **Protocols** | What people's apps connect to on each server. |
-| **Routing** | Which sites go out where (optional, for later). |
+| **Protocols** | What people's apps connect to on each server, and which sites go out where (**Routing**, optional). |
 | **Users** | The people you give access to, their limits and links. |
-| **Monitor** | Who connects from where, events, ping times. |
-| **Access** | Country rules and blocked addresses (optional). |
+| **Monitor** | Who is online now, ping times, the network. |
+| **Audit** | Everyone's limits side by side to change one or many, where people went, health checks, and who changed what. |
+| **Security** | What servers do by themselves, your sign-in, the IP allowlist and country rules. |
 | **Settings** | The panel itself: name and logo, notifications, backups, updates, security. |
 
 Next: [Add a server](add-a-server.md).

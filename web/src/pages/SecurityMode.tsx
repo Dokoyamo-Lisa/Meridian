@@ -1,35 +1,11 @@
-// A server's security mode: what its agent does by itself to keep the server safe once the
-// supervisor turns it on - blocking addresses that keep guessing SSH passwords (as fail2ban does),
-// SSH by keys only, and stopping crypto-miners the health check finds. Turning it on and off needs
-// this browser and a confirmation; it is never done by a token, an assistant or the bot.
+// A server's security mode: what its agent does by itself to keep the server safe, and what its health
+// check tells of (guarding.ts has every item). A new server starts with all of it. Changing it needs this browser and a confirmation; it is never done by a token, an assistant or the bot.
 import { useState } from 'preact/hooks'
-import { GuardSettings, Server, ago, put } from '../api'
+import { Server, ago, put } from '../api'
+import { Choice, Item, choiceBody, choiceOf, doing, lockedOn, standing, watchItems, watching } from '../guarding.ts'
 import { t, tCount } from '../i18n.ts'
 import { Icon } from '../icons'
-import { Check, ErrorBox, ask, errText, toast } from '../ui'
-
-// empty is the security mode with nothing turned on yet.
-const empty: GuardSettings = { ssh_ban: false, keys_only: false, stop_miners: false, trusted: [], at: 0, by: '' }
-
-function guardParts(): { key: 'ssh_ban' | 'keys_only' | 'stop_miners'; label: string; hint: string }[] {
-  return [
-    {
-      key: 'ssh_ban',
-      label: t('Block addresses that keep guessing SSH passwords'),
-      hint: t('Five failed sign-ins within ten minutes shut an address out of SSH for an hour - for a day when it comes back three times. Never a private address, one that signed in lately, this panel’s or the one you are using.'),
-    },
-    {
-      key: 'keys_only',
-      label: t('SSH by keys only'),
-      hint: t('Passwords stop signing in (sessions already open stay). The agent checks first that an account which may sign in has a key, so nobody is locked out, and says so when it cannot.'),
-    },
-    {
-      key: 'stop_miners',
-      label: t('Stop crypto-miners at once'),
-      hint: t('A known crypto-miner the health check finds is stopped the moment it is found, and its program moved into quarantine where programs do not belong - instead of waiting for your click.'),
-    },
-  ]
-}
+import { Ago, Check, ErrorBox, Part, ask, errText, toast } from '../ui'
 
 export function SecurityModePanel(props: { server: Server; onChanged: () => void }) {
   const s = props.server
@@ -37,26 +13,42 @@ export function SecurityModePanel(props: { server: Server; onChanged: () => void
   const now = s.guard_now
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
-  const [draft, setDraft] = useState<GuardSettings | null>(null)
-  const v = draft || g
-  const can = !!s.caps?.guard
-  const val = (k: 'ssh_ban' | 'keys_only' | 'stop_miners') => !!v?.[k]
-  const parts = guardParts()
-  const changed = parts.some((p) => val(p.key) !== !!g?.[p.key])
+  const [draft, setDraft] = useState<Choice | null>(null)
+  const [showWatches, setShowWatches] = useState(false)
+  const acts = doing()
+  const groups = watching()
+  const watches = watchItems()
+  const kept = choiceOf(g, s.watch_off, watches.map((w) => w.key))
+  const v = draft || kept
+  const can = !lockedOn(s, 'do:ssh_ban')
+  const changed = Object.keys(kept).some((k) => v[k] !== kept[k])
+  const tick = (key: string, on: boolean) => setDraft({ ...v, [key]: on })
+  const check = (it: Item) => (
+    <Check key={it.key} checked={v[it.key]} disabled={!!lockedOn(s, it.key)} onChange={(on) => tick(it.key, on)} label={it.label} hint={it.hint} />
+  )
 
   const save = async () => {
-    const body = { ssh_ban: val('ssh_ban'), keys_only: val('keys_only'), stop_miners: val('stop_miners'), confirm: true }
-    const on = body.ssh_ban || body.keys_only || body.stop_miners
+    const parts = acts.filter((a) => v[a.key])
+    const off = watches.filter((w) => !v[w.key])
+    const on = parts.length > 0
     const ok = await ask({
       title: on ? t('Let {name} guard itself?', { name: s.name }) : t('Turn the security mode off on {name}?', { name: s.name }),
       body: on ? (
         <>
           <p style="margin-top:0">{t('From now on its agent does this by itself, without asking:')}</p>
           <ul style="margin:0 0 10px;padding-left:18px">
-            {body.ssh_ban && <li>{t('Shuts addresses that keep guessing SSH passwords out of SSH for a while.')}</li>}
-            {body.keys_only && <li>{t('Makes SSH take keys only - passwords no longer sign in. It checks first that an account which may sign in has a key.')}</li>}
-            {body.stop_miners && <li>{t('Stops a crypto-miner the moment the health check finds one, and quarantines its program.')}</li>}
+            {parts.map((a) => (
+              <li>{a.label}</li>
+            ))}
           </ul>
+          {v['do:keys_only'] && !kept['do:keys_only'] && (
+            <p style="margin:0 0 10px">{t('With SSH by keys only, passwords stop signing in on a server once a key has signed in there. Make sure you have your key.')}</p>
+          )}
+          {off.length > 0 && (
+            <p style="margin:0 0 10px">
+              {t('The health check no longer tells of')}: {off.map((w) => w.label).join(t(', '))}
+            </p>
+          )}
           <p class="muted" style="margin-bottom:0">{t('Everything it does is in this server’s timeline. You can turn it off here at any time.')}</p>
         </>
       ) : (
@@ -71,7 +63,7 @@ export function SecurityModePanel(props: { server: Server; onChanged: () => void
     setBusy(true)
     setErr('')
     try {
-      await put(`/api/servers/${s.id}/guard`, body)
+      await put(`/api/servers/${s.id}/guard`, choiceBody(v))
       toast(on ? t('The security mode is on') : t('The security mode is off'))
       setDraft(null)
       props.onChanged()
@@ -90,7 +82,7 @@ export function SecurityModePanel(props: { server: Server; onChanged: () => void
         <span class="pm">{g ? <span class="badge good">{t('On')}</span> : <span class="badge">{t('Off')}</span>}</span>
       </div>
       <p class="muted" style="margin-top:0">
-        {t('What this server’s agent does by itself against what production servers meet every day: password guessing over SSH, and crypto-miners. Everything else still waits for your click.')}
+        {t('What this server’s agent does by itself. Everything else it finds waits for your click.')}
       </p>
       {!can && (
         <div class="callout warn">
@@ -98,37 +90,57 @@ export function SecurityModePanel(props: { server: Server; onChanged: () => void
           <div>{t('The security mode needs agent 1.4 or later on this server - upgrade its agent first (nobody is disconnected by that).')}</div>
         </div>
       )}
+      {can && lockedOn(s, 'do:harden') && <p class="faint" style="margin:0 0 8px">{t('Some of these need agent 1.7.5 or later on this server.')}</p>}
       {err && <ErrorBox error={err} />}
       <fieldset class="lockable" disabled={!can || busy}>
-        {parts.map((p) => (
-          <Check
-            key={p.key}
-            checked={val(p.key)}
-            onChange={(on) => setDraft((d) => ({ ...(d || g || empty), [p.key]: on }))}
-            label={p.label}
-            hint={p.hint}
-          />
-        ))}
+        {acts.map(check)}
+        <Part
+          title={t('What the health check tells you of')}
+          said={t('{n} of {all} watches', { n: watches.filter((w) => v[w.key]).length, all: watches.length })}
+          open={showWatches}
+          onToggle={() => setShowWatches(!showWatches)}
+        >
+          {groups.map((x) => (
+            <div class="gi-group">
+              <h3>{x.title}</h3>
+              <div class="gi-checks">{x.items.map(check)}</div>
+            </div>
+          ))}
+        </Part>
       </fieldset>
       {g && (
         <p class="faint" style="font-size:11.5px;margin:4px 0 0">
-          {t('Turned on by {by}', { by: g.by })} <span>{ago(g.at)}</span>
+          {g.by ? t('Turned on by {by}', { by: g.by }) : t('On since the server was added:')} <span>{ago(g.at)}</span>
           {g.trusted?.length ? ` · ${t('never blocked: {list}', { list: g.trusted.join(', ') })}` : ''}
         </p>
       )}
-      {now && (
+      {standing(s).length > 0 && (
+        <div class="sg">
+          {standing(s).map((x) => (
+            <div>
+              <span class={'dot ' + { on: 'good', off: 'crit', waiting: '', stale: 'warn', unknown: '' }[x.state]} />
+              <span>{x.label}</span>
+              <span class={x.state === 'off' ? 'crit-ink' : x.state === 'stale' ? 'warn-ink' : 'muted'}>
+                {x.word}
+                {x.at > 0 && (
+                  <>
+                    {' · '}
+                    <Ago ts={x.at} />
+                  </>
+                )}
+              </span>
+              {x.why && <small>{x.why}</small>}
+            </div>
+          ))}
+        </div>
+      )}
+      {now && (!!now.stopped || !!now.banned?.length) && (
         <dl class="kv" style="margin-top:12px">
-          {now.keys_only && (
-            <>
-              <dt>{t('SSH')}</dt>
-              <dd>{now.keys_only === 'on' ? t('takes keys only') : <span class="warn-ink">{now.keys_only}</span>}</dd>
-            </>
-          )}
           {!!now.stopped && (
             <>
               <dt>{t('Stopped')}</dt>
               <dd>
-                {tCount(now.stopped, '{n} crypto-miner since the agent started', '{n} crypto-miners since the agent started')}
+                {tCount(now.stopped, '{n} program since the agent started', '{n} programs since the agent started')}
               </dd>
             </>
           )}

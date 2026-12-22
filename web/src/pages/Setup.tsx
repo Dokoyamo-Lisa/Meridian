@@ -4,7 +4,7 @@ import { t, tCount } from '../i18n.ts'
 import { Icon } from '../icons'
 import { navigate } from '../router'
 import { Ago, Check, Code, ErrorBox, Loading, Modal, ask, errText, toast, useAsync } from '../ui'
-import { waitAction } from './Protocols'
+import { waitAction } from '../action'
 import { PrepSteps, prepTrouble, preparing } from './ServerPrep'
 import { NewUsers } from './Users'
 
@@ -187,7 +187,7 @@ export function ServerSetup(props: { server: Server; install: string; onDone: ()
                 <Icon name="plus" size="sm" />
                 {t('Add a user')}
               </a>
-              <a class="btn ghost" href="/access">
+              <a class="btn ghost" href="/security?tab=countries">
                 {t('Country rules')}
               </a>
             </div>

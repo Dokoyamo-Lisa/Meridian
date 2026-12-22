@@ -12,6 +12,9 @@ func (p *Panel) Handler() http.Handler {
 	mux := http.NewServeMux()
 	p.routes = nil
 	handle := func(pattern string, h http.HandlerFunc) {
+		if strings.HasPrefix(pattern, "GET /api/") {
+			h = zipped(h) // apigzip.go
+		}
 		mux.HandleFunc(pattern, h)
 		p.routes = append(p.routes, pattern)
 	}
@@ -49,7 +52,7 @@ func (p *Panel) Handler() http.Handler {
 	// computed once per moment and shared by every viewer (perf.go)
 	handle("GET /api/overview", p.authed(p.sharedGET(p.apiOverview)))
 	handle("GET /api/live", p.authed(p.sharedGET(p.apiLive)))
-	handle("GET /api/live/speed", p.authed(p.sharedGET(p.apiLiveSpeed)))
+	handle("GET /api/live/speed", p.authed(p.sharedLive(p.apiLiveSpeed)))
 	handle("GET /api/ips", p.authed(p.apiIPs))
 	handle("GET /api/dests", p.authed(p.apiDests))
 	handle("GET /api/dests/sites", p.authed(p.apiDestSites))
@@ -101,9 +104,15 @@ func (p *Panel) Handler() http.Handler {
 	handle("DELETE /api/routing/balancers/{id}", p.authed(p.apiDeleteBalancer))
 	handle("GET /api/risks", p.authed(p.apiRisks)) // health checks
 	handle("POST /api/risks/{id}/decide", p.authed(p.apiDecideRisk))
+	handle("POST /api/risks/read", p.sessionOnly(p.apiReadRisks)) // all at once: a person's click only
 	// protective steps: a person confirms each in the browser - never a token or an assistant (protect.go)
 	handle("POST /api/risks/{id}/protect", p.sessionOnly(p.apiProtect))
 	handle("PUT /api/servers/{id}/guard", p.sessionOnly(p.apiPutGuard)) // the security mode (servguard.go)
+	handle("GET /api/security/listening", p.authed(p.apiListening))     // what listens, and who can reach it (listening.go)
+	handle("GET /api/servers/{id}/listening", p.authed(p.apiServerListening))
+	handle("POST /api/servers/{id}/listening/check", p.authed(p.apiCheckListening))
+	handle("GET /api/security/new-servers", p.authed(p.apiNewGuard))
+	handle("PUT /api/security/new-servers", p.sessionOnly(p.apiPutNewGuard))
 	// the IP allowlist (allowlist.go): turned on per server, changed and off from a browser only; a token
 	// with full access may register an address (a cron job) - a full list drops its oldest one
 	handle("GET /api/allowlist", p.authed(p.apiGetAllowlist))
@@ -116,6 +125,10 @@ func (p *Panel) Handler() http.Handler {
 	handle("DELETE /api/servers/{id}/allowlist/entries/{name}", p.authed(p.apiDelServerAllowEntry))
 	handle("PUT /api/servers/{id}/allowlist", p.sessionOnly(p.apiPutServerAllowlist))
 	handle("POST /api/servers/{id}/allowlist/keep", p.sessionOnly(p.apiKeepServerAllowlist))
+	handle("POST /api/servers/{id}/tune", p.sessionOnly(p.apiTune)) // the one-click setup (tune.go)
+	handle("POST /api/servers/{id}/tune/port", p.sessionOnly(p.apiTunePort))
+	handle("PUT /api/servers/{id}/shell", p.sessionOnly(p.apiPutShell)) // the turtle shell (shell.go)
+	handle("POST /api/servers/{id}/shell/keep", p.sessionOnly(p.apiKeepShell))
 	// the port policy (policy.go): read with any token; every change from a browser only. Entries'
 	// credentials report to /allow/v1/report (in the Authorization header); the apps' files carry none
 	handle("GET /api/servers/{id}/policy", p.authed(p.apiGetServerPolicy))
@@ -168,6 +181,7 @@ func (p *Panel) Handler() http.Handler {
 	handle("PATCH /api/nodes/{id}", p.authed(p.apiUpdateNode))
 	handle("POST /api/nodes/{id}/regenerate", p.authed(p.apiRegenNodeKeys))
 	handle("POST /api/nodes/{id}/test-target", p.authed(p.apiTestTarget))
+	handle("POST /api/nodes/{id}/check-line", p.authed(p.apiCheckLine)) // every hop of its proxy pass (linecheck.go)
 	handle("DELETE /api/nodes/{id}", p.authed(p.apiDeleteNode))
 	handle("GET /api/nodes/{id}/users", p.authed(p.apiNodeUsers))
 	handle("PUT /api/nodes/{id}/users", p.authed(p.apiSetNodeUsers))
@@ -201,6 +215,7 @@ func (p *Panel) Handler() http.Handler {
 	handle("POST /api/users", p.authed(p.apiCreateSub))
 	handle("GET /api/users/{id}", p.authed(p.apiSub))
 	handle("PATCH /api/users/{id}", p.authed(p.apiUpdateSub))
+	handle("PATCH /api/users/limits", p.authed(p.apiBulkUsers)) // several users at once (usersbulk.go)
 	handle("DELETE /api/users/{id}", p.authed(p.apiDeleteSub))
 	handle("POST /api/users/{id}/{action}", p.authed(p.apiSubAction))
 	handle("POST /api/users/{id}/plan", p.authed(p.apiApplyPlan)) // preset plans (plans.go)
@@ -285,6 +300,8 @@ func (p *Panel) Handler() http.Handler {
 	handle("PUT /api/settings/css", p.authed(p.apiPutCustomCSS))
 	handle("GET /api/settings/turnstile", p.authed(p.apiTurnstile)) // sign-in protection (guard.go)
 	handle("PUT /api/settings/turnstile", p.sessionOnly(p.apiPutTurnstile))
+	handle("GET /api/settings/ip-database", p.authed(p.apiIPDatabase))
+	handle("PUT /api/settings/ip-database", p.sessionOnly(p.apiPutIPDatabase))
 	handle("GET /api/settings/cloudflare", p.authed(p.apiCloudflare))
 	handle("PUT /api/settings/cloudflare", p.sessionOnly(p.apiPutCloudflare))
 	handle("POST /api/settings/cloudflare/test", p.sessionOnly(p.apiTestCloudflare))
@@ -306,6 +323,7 @@ func (p *Panel) Handler() http.Handler {
 	handle("GET /agent/install.sh", p.handleInstallScript)
 	handle("GET /agent/v1/state", p.handleAgentState)
 	handle("POST /agent/v1/report", p.handleAgentReport)
+	handle("POST /agent/v1/live", p.handleAgentSpeed)      // the speeds now, while someone watches (livespeed.go)
 	handle("POST /agent/v1/capture", p.handleAgentCapture) // recordings, piece by piece (netmon_capture.go)
 	handle("GET /agent/v1/download/{file}", p.handleAgentDownload)
 	handle("GET /agent/v1/geo/{hash}", p.handleAgentGeo)

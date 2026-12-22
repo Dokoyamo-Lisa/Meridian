@@ -321,7 +321,7 @@ func verifyTurnstile(ctx context.Context, secret, token, ip, host string) error 
 	if !out.Success {
 		for _, c := range out.Codes {
 			if c == "invalid-input-secret" || c == "missing-input-secret" {
-				return errors.New("the secret key was refused by Turnstile - check it in Settings › Security")
+				return errors.New("the secret key was refused by Turnstile - check it in Security › Your sign-in")
 			}
 		}
 		return errors.New("the check that you are a person failed or expired - reload the page and try again")

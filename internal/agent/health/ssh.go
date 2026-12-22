@@ -9,6 +9,7 @@ import (
 	"net/netip"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"sort"
@@ -74,6 +75,24 @@ const (
 	maxLogins  = 20      // sign-ins one scan reports
 	burstMin   = 60      // failed sign-ins in 5 minutes that make a burst
 )
+
+// LogTail are the SSH server's lines at the end of the log file it writes (systems without the journal).
+func LogTail(root string) []string {
+	for _, f := range sshLogs {
+		fh, err := os.Open(filepath.Join(root, f))
+		if err != nil {
+			continue
+		}
+		defer fh.Close()
+		fi, err := fh.Stat()
+		if err != nil || !fi.Mode().IsRegular() {
+			continue
+		}
+		b, _ := io.ReadAll(io.NewSectionReader(fh, max(fi.Size()-maxLogRead, 0), maxLogRead))
+		return slices.DeleteFunc(strings.Split(string(b), "\n"), func(l string) bool { return !strings.Contains(l, "sshd") })
+	}
+	return nil
+}
 
 // Journal reads the SSH server's messages from the system journal: after cursor, or since since when
 // there is no cursor yet. journalctl gets fixed arguments and a cursor that was checked first; it
@@ -289,6 +308,10 @@ const (
 func (sc *scan) goodSSH(lines []string) {
 	cut := sc.at.Add(-goodDays * 24 * time.Hour).Unix()
 	next := map[string]int64{}
+	sc.next.KeyAt = sc.prev.KeyAt
+	if slices.ContainsFunc(lines, keyLine) {
+		sc.next.KeyAt = sc.at.Unix()
+	}
 	for a, t := range sc.prev.SSHGood {
 		if t >= cut {
 			next[a] = t
@@ -354,9 +377,11 @@ func (sc *scan) sshLines(ctx context.Context) []string {
 		}
 		if size-off > maxLogRead {
 			off = size - maxLogRead
+			sc.cover("sign-ins", "the SSH server wrote more than one scan reads: its older messages were left out")
 		}
 		fh, err := os.Open(full)
 		if err != nil {
+			sc.cover("sign-ins", "the SSH server's log could not be read")
 			return nil
 		}
 		defer fh.Close()
@@ -373,5 +398,6 @@ func (sc *scan) sshLines(ctx context.Context) []string {
 		}
 		return out
 	}
+	sc.cover("sign-ins", "the SSH server's messages were not found, in the system's journal or a log file")
 	return nil
 }

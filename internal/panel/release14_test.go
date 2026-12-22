@@ -54,6 +54,123 @@ func TestSecurityModeSetting(t *testing.T) {
 	}
 }
 
+// TestNewServersGuardThemselves: a server added to the panel starts with every part of the security mode
+// its agent can do but the one that stops programs, whoever added it; turned off, it stays off; a server shared with this panel is its
+// owner's.
+func TestNewServersGuardThemselves(t *testing.T) {
+	h := newHarness(t)
+	b := h.browser()
+	b.login("owner", "owner-password-1")
+	add := func(c *client, body map[string]any) int64 {
+		t.Helper()
+		return id(c.must("POST", "/api/servers", body, 201)["server"].(map[string]any)["id"])
+	}
+	sid := add(b, map[string]any{"name": "Tokyo", "address": "203.0.113.10"})
+	helloCaps(t, h, sid, "203.0.113.10", proto.Caps{Systemd: true, Nftables: true}) // an agent before 1.4
+	if g := stateOf(t, h, sid).Guard; g != nil {
+		t.Errorf("sent to an agent that cannot: %+v", g)
+	}
+	caps := proto.Caps{Systemd: true, Nftables: true, Protect: true, Guard: true}
+	helloCaps(t, h, sid, "203.0.113.10", caps)
+	if g := stateOf(t, h, sid).Guard; g == nil || !g.SSHBan || !g.KeysOnly || g.StopMiners || g.Harden || g.Updates {
+		t.Errorf("a new server with an older agent: %+v", g)
+	}
+	caps.GuardMore = true
+	helloCaps(t, h, sid, "203.0.113.10", caps)
+	if g := stateOf(t, h, sid).Guard; g == nil || !g.SSHBan || !g.KeysOnly || g.StopMiners || !g.Harden || !g.Updates {
+		t.Errorf("a new server: %+v", g)
+	}
+	b.must("PUT", fmt.Sprintf("/api/servers/%d/guard", sid), map[string]any{"confirm": true}, 200)
+	helloCaps(t, h, sid, "203.0.113.10", caps)
+	if g := stateOf(t, h, sid).Guard; g != nil {
+		t.Errorf("turned off, it came back: %+v", g)
+	}
+	full := b.must("POST", "/api/tokens", map[string]any{"name": "full", "scope": "full"}, 201)["token"].(string)
+	tok := add(h.bearer(full), map[string]any{"name": "Osaka", "address": "203.0.113.11"})
+	if s, _ := h.p.serverByID(context.Background(), tok); s.Guard == nil || !s.Guard.SSHBan || len(s.Guard.Trusted) != 0 {
+		t.Errorf("added with a token: %+v", s.Guard)
+	}
+	// what new servers start with is the supervisor's to choose - in a browser, with a confirmation
+	const def = "/api/security/new-servers"
+	if d := b.must("GET", def, nil, 200); d["ssh_ban"] != true || d["keys_only"] != true || d["stop_miners"] != false ||
+		d["harden"] != true || d["updates"] != true || len(d["watch_off"].([]any)) != 0 {
+		t.Errorf("the defaults: %v", d)
+	}
+	b.must("PUT", def, map[string]any{"keys_only": true}, 400)
+	if code, _, _ := h.bearer(full).do("PUT", def, map[string]any{"confirm": true}); code != 403 {
+		t.Errorf("an API token changed what new servers start with: %d", code)
+	}
+	b.must("PUT", def, map[string]any{"keys_only": true, "stop_miners": true, "confirm": true}, 200)
+	kyoto := add(b, map[string]any{"name": "Kyoto", "address": "203.0.113.12"})
+	if s, _ := h.p.serverByID(context.Background(), kyoto); s.Guard == nil || s.Guard.SSHBan || !s.Guard.KeysOnly || !s.Guard.StopMiners {
+		t.Errorf("as chosen: %+v", s.Guard)
+	}
+	b.must("PUT", def, map[string]any{"confirm": true}, 200)
+	nara := add(b, map[string]any{"name": "Nara", "address": "203.0.113.13"})
+	if s, _ := h.p.serverByID(context.Background(), nara); s.Guard != nil {
+		t.Errorf("nothing chosen: %+v", s.Guard)
+	}
+	if s, _ := h.p.serverByID(context.Background(), tok); s.Guard == nil || !s.Guard.SSHBan {
+		t.Errorf("a server already here changed: %+v", s.Guard)
+	}
+	guest := add(b, map[string]any{"name": "Shared", "shared": true})
+	if s, _ := h.p.serverByID(context.Background(), guest); s.Guard != nil {
+		t.Errorf("a shared server: %+v", s.Guard)
+	}
+}
+
+// TestExpectedMinersAreSpared: a miner finding marked expected - on its server or on all - travels in
+// the security mode's state, so the agent never stops it, and leaves it when it is opened again. A
+// program that keeps using the processor is a notified event of its own.
+func TestExpectedMinersAreSpared(t *testing.T) {
+	h := newHarness(t)
+	b := h.browser()
+	b.login("owner", "owner-password-1")
+	var sids []int64
+	for i, name := range []string{"Tokyo", "Osaka"} {
+		sid := id(b.must("POST", "/api/servers", map[string]any{"name": name, "address": fmt.Sprintf("203.0.113.%d", 10+i)}, 201)["server"].(map[string]any)["id"])
+		helloCaps(t, h, sid, fmt.Sprintf("203.0.113.%d", 10+i), proto.Caps{Systemd: true, Nftables: true, Protect: true, Guard: true})
+		b.must("PUT", fmt.Sprintf("/api/servers/%d/guard", sid), map[string]any{"stop_miners": true, "confirm": true}, 200)
+		sids = append(sids, sid)
+	}
+	healthReport(t, h, sids[0], &proto.Health{ID: "b", ScannedAt: now(), Active: []string{"miner:xmrig", "cpu:ffmpeg"}, Findings: []proto.Finding{
+		{Seq: 1, Key: "miner:xmrig", Kind: proto.FindMiner, Severity: proto.SevCritical, Title: "A crypto-miner is running: xmrig", At: now(), Lasting: true},
+		{Seq: 2, Key: "cpu:ffmpeg", Kind: proto.FindCPU, Severity: proto.SevWarning, Title: "ffmpeg is busy", At: now(), Lasting: true}}})
+	var rid int64
+	if err := h.p.db.QueryRow(`SELECT id FROM risks WHERE key = 'miner:xmrig'`).Scan(&rid); err != nil {
+		t.Fatal(err)
+	}
+	expected := func(want0, want1 int) {
+		t.Helper()
+		for i, want := range []int{want0, want1} {
+			if g := stateOf(t, h, sids[i]).Guard; g == nil || len(g.Expected) != want {
+				t.Errorf("server %d: %+v, want %d expected", i, g, want)
+			}
+		}
+	}
+	decide := func(decision, scope string) {
+		b.must("POST", fmt.Sprintf("/api/risks/%d/decide", rid), map[string]any{"decision": decision, "scope": scope}, 200)
+	}
+	expected(0, 0)
+	decide("expected", "server")
+	expected(1, 0)
+	decide("expected", "all")
+	expected(1, 1)
+	decide("open", "server")
+	expected(0, 0)
+	var kind, level string
+	if err := h.p.db.QueryRow(`SELECT kind, level FROM events WHERE message LIKE '%ffmpeg is busy'`).Scan(&kind, &level); err != nil || kind != "risk_cpu" || level != "warn" {
+		t.Errorf("the busy program's event: %q %q %v", kind, level, err)
+	}
+	found := false
+	for _, k := range notifyGroups["health"] {
+		found = found || k == "risk_cpu"
+	}
+	if !found {
+		t.Error("a busy program is not in the health notifications")
+	}
+}
+
 // TestAddressesOfTheirOwn: a protocol can have a public address of the server, or a private one whose
 // public address the agent found - its links then give that public address; a private one without a
 // known public address is refused (agents 1.4), and the server lists the choices.

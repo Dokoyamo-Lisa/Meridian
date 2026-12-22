@@ -58,6 +58,7 @@ function nouns(): Record<string, string> {
     sessions: t('sign-ins'),
     totp: t('two-step sign-in'),
     password: t('password'),
+    limits: t("several users' limits"),
   }
 }
 

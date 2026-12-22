@@ -16,10 +16,10 @@
 import { type Face, faceNow } from '../face.ts'
 import { t } from '../i18n.ts'
 import { dayLevel } from './avail'
-import { brand, logoSrc, markPieces } from '../mark'
-import { clear, h, s, setText } from './dom'
+import { clear, h, setText } from './dom'
 import { availText, bytes, dayLabel, dur, hm, md, now, placeOf, rate } from './fmt'
 import { type FwMap, type MapKeep, fwMap } from './fwmap'
+import { headerParts, playOpening } from './onepage'
 import type { Availability, StatusPayload, StatusServer } from './types'
 
 export interface FarewellFlags {
@@ -135,11 +135,9 @@ function mount() {
   if (!opened) opening()
   ;(document.querySelector('nav.mnav') || document.querySelector('header.top'))?.after(app)
   if (!app.isConnected) document.body.append(app)
-  mountBrand()
   clockTimer = window.setInterval(tick, 1000)
   tick()
-  window.addEventListener('scroll', spySoon, { passive: true })
-  spy()
+  head.mount()
 }
 
 function unmount() {
@@ -149,124 +147,22 @@ function unmount() {
   fmap = null
   app.remove()
   app = null
-  document.querySelector('.fw-brand')?.remove()
-  window.removeEventListener('scroll', spySoon)
-  document.querySelectorAll('.nav a[data-fw], .mnav a[data-fw]').forEach((a) => a.removeAttribute('data-fw'))
+  head.unmount()
 }
+
+// the header over the page (onepage.ts): the panel's name, and links to the page's parts
+const head = headerParts({
+  on: () => on() && !!app,
+  part: (v) => (v === 'servers' ? document.getElementById('fwServers') : v === 'events' ? document.getElementById('fwEvents') : null),
+  name: () => last?.p?.title || '',
+})
 
 // the opening, played once as the loading screen leaves: by day the print develops and the page is laid
 // down under it, line by line; by night the city's lights come on, then its sign (farewell.css)
 function opening() {
   opened = true
-  if (still() || !app) return
-  const play = () => {
-    if (!app) return
-    app.classList.remove('fw-wait')
-    app.classList.add('fw-open')
-    window.setTimeout(() => app?.classList.remove('fw-open'), 3400)
-  }
-  const boot = document.getElementById('boot')
-  if (!boot) return play()
-  // under the loading screen the page waits, unseen, for it to go
-  app.classList.add('fw-wait')
-  const gone = () => !boot.isConnected || boot.classList.contains('fading')
-  const mo = new MutationObserver(() => {
-    if (!gone()) return
-    mo.disconnect()
-    play()
-  })
-  mo.observe(boot, { attributes: true, attributeFilter: ['class'] })
-  mo.observe(document.body, { childList: true })
-  window.setTimeout(() => {
-    mo.disconnect()
-    if (app?.classList.contains('fw-wait')) play()
-  }, 15000)
+  playOpening(() => app, 'fw', 3400)
 }
-
-// ---------------------------------------------------------------- the header
-
-// the panel's mark and name at the left of the header, as the page's own title
-function mountBrand() {
-  const left = document.querySelector('header.top .top-l')
-  if (!left || left.querySelector('.fw-brand')) return
-  let mark: Element
-  if (brand.custom) mark = h('img.fw-brand-m', { src: logoSrc(), alt: '', 'aria-hidden': 'true', draggable: 'false' })
-  else {
-    mark = s('svg', { class: 'fw-brand-m umb-mark', viewBox: '0 0 24 24', 'aria-hidden': 'true', focusable: 'false' })
-    markPieces().forEach((w) => mark.append(s('path', { d: w.d, fill: w.fill })))
-  }
-  const a = h('a.fw-brand', { href: '#/' }, mark, h('span.fw-brand-t'))
-  a.addEventListener('click', (e) => {
-    if (!sameView()) return
-    e.preventDefault()
-    goTo('overview')
-  })
-  left.prepend(a)
-  nameBrand()
-}
-function nameBrand() {
-  const el = document.querySelector('.fw-brand-t')
-  if (!el) return
-  const name = last?.p?.title || document.title.split('·')[0].trim() || 'Rosélune'
-  setText(el as HTMLElement, name)
-  document.querySelector('.fw-brand')?.setAttribute('aria-label', name)
-}
-
-// the overview, the servers and the events are one page here: the header's links go to their part of
-// it, and the link of the part in view is marked as the reader scrolls
-const PARTS = ['overview', 'servers', 'events'] as const
-type Part = (typeof PARTS)[number]
-const sameView = () => (PARTS as readonly string[]).includes(document.body.dataset.view || '')
-const partEl = (v: Part) => (v === 'servers' ? document.getElementById('fwServers') : v === 'events' ? document.getElementById('fwEvents') : null)
-function headerH() {
-  const top = document.querySelector('header.top') as HTMLElement | null
-  const mnav = document.querySelector('nav.mnav') as HTMLElement | null
-  return (top?.offsetHeight || 0) + (mnav && getComputedStyle(mnav).display !== 'none' ? mnav.offsetHeight : 0)
-}
-function goTo(v: Part) {
-  const el = partEl(v)
-  const y = el && !el.hidden ? el.getBoundingClientRect().top + window.scrollY - headerH() - 8 : 0
-  window.scrollTo({ top: Math.max(0, y), behavior: still() ? 'auto' : 'smooth' })
-  // the address follows without the panel's router laying the page out again
-  history.replaceState(history.state, '', v === 'overview' ? '#/' : `#/${v}`)
-  mark(v)
-}
-function mark(v: Part) {
-  document.querySelectorAll<HTMLAnchorElement>('.nav a[data-view], .mnav a[data-view]').forEach((a) => {
-    if (!(PARTS as readonly string[]).includes(a.dataset.view || '')) return
-    a.dataset.fw = '1'
-    if (a.dataset.view === v) a.setAttribute('aria-current', 'page')
-    else a.removeAttribute('aria-current')
-  })
-}
-let spyRaf = 0
-function spySoon() {
-  if (!spyRaf) spyRaf = requestAnimationFrame(spy)
-}
-function spy() {
-  spyRaf = 0
-  if (!app || !sameView()) return
-  const line = headerH() + window.innerHeight * 0.3
-  let v: Part = 'overview'
-  for (const p of ['servers', 'events'] as const) {
-    const el = partEl(p)
-    if (el && !el.hidden && el.offsetParent && el.getBoundingClientRect().top < line) v = p
-  }
-  // the page's foot reached: the last part is the one in view
-  if (window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 4) {
-    const ev = partEl('events')
-    if (ev && !ev.hidden && ev.offsetParent) v = 'events'
-  }
-  mark(v)
-}
-document.addEventListener('click', (e) => {
-  if (!app || !on() || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey) return
-  const a = (e.target as Element | null)?.closest<HTMLAnchorElement>('.nav a[data-view], .mnav a[data-view]')
-  const v = a?.dataset.view as Part | undefined
-  if (!a || !v || !(PARTS as readonly string[]).includes(v) || !sameView()) return
-  e.preventDefault()
-  goTo(v)
-})
 
 function tick() {
   const d = document.getElementById('cDate')?.textContent?.trim() || dayLabel(now())
@@ -277,8 +173,8 @@ function tick() {
 function followView() {
   if (!app) return
   const v = document.body.dataset.view || 'overview'
-  if (v === 'servers' || v === 'events') requestAnimationFrame(() => goTo(v))
-  else spy()
+  if (v === 'servers' || v === 'events') requestAnimationFrame(() => head.goTo(v))
+  else head.spy()
 }
 
 function sync() {
@@ -317,7 +213,7 @@ export function refreshFarewellLang() {
 
 function update(p: StatusPayload | null, level: Level, flags: FarewellFlags) {
   if (!app) return
-  nameBrand()
+  head.name()
   app.classList.toggle('fw-private', !p)
   renderHero(p, level)
   if (!p) return

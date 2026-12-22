@@ -28,7 +28,7 @@ The installer prints the supervisor's first sign-in (user `admin` and a generate
 is one supervisor account: it runs the panel. The people who use the servers are **users** - they
 get links and their own page, never the panel. Sign in, then right away:
 
-1. **Settings › Security**: change the password, then add a passkey (Face ID, a fingerprint, Windows
+1. **Security › Your sign-in**: change the password, then add a passkey (Face ID, a fingerprint, Windows
    Hello or a security key - the panel needs its own name over HTTPS for passkeys) or turn on
    two-factor sign-in.
 2. **Settings › Panel**: check the public URL (servers use it to reach the panel) and the timezone
@@ -149,11 +149,11 @@ do instead. Below the form you see which apps can use the protocol as configured
   port hopping included - mieru over TCP, and AnyTLS (1.7 and later), its certificate check always on.
 - **VLESS Encryption** (VLESS): VLESS encrypts by itself with a post-quantum key exchange (ML-KEM-768
   with X25519; the panel makes the keys). It works without TLS - then choose the *random* look, which
-  looks like random data - and behind a CDN the CDN cannot read the traffic. The Xray-based apps, the
+  looks like random data - and behind a CDN the CDN cannot read the traffic. It works in the Xray-based apps, the
   Clash Meta apps, Stash, Shadowrocket (2.2.78 and later), Surge (iOS 6.0, Mac 6.12 and later) and
-  Loon (3.5.4 and later) can use it. sing-box 1.14 has no field for it, so Hiddify, NekoBox, Karing
-  and Quantumult X are left out; the protocol page
-  lists them. *How the server proves itself*: X25519 keeps links short; ML-KEM-768 is post-quantum
+  Loon (3.5.4 and later). sing-box 1.14 has no field for it, so Hiddify, NekoBox, Karing
+  and Quantumult X are left out, as the protocol page says.
+  *How the server proves itself*: with X25519 links stay short; ML-KEM-768 is post-quantum
   too but makes every link and QR code about 1.6 KB longer. Turning it on or off, or changing it,
   means its devices must refresh their subscription.
 - **Port hopping** (Hysteria2): apps change the UDP port they send to every half minute, within a
@@ -196,16 +196,15 @@ do instead. Below the form you see which apps can use the protocol as configured
   takes about 10-15 MB of memory. They need agent 1.3 and nftables, cannot pass through other
   servers or be a proxy pass exit, and have no configuration as code. Users with a speed limit do
   not get mieru over UDP (a speed limit stalls it); mieru over TCP and Snell keep to limits.
-  Links: mieru goes to the mihomo apps, Stash, Shadowrocket (2.2.81 and later, as mieru's simple
-  link), Loon and Quantumult X (mieru over TCP); Snell to Surge, Stash, Loon, the mihomo apps and sing-box (SFI, SFA, SFM, 1.14 and later: older
-  sing-box apps would refuse the whole profile, so theirs leaves it out) as version 4.
+  Links: mieru goes to the mihomo apps, Stash, Shadowrocket (from 2.2.81), Loon and Quantumult X (mieru over TCP); Snell to Surge, Stash, Loon, the mihomo apps and sing-box (SFI, SFA, SFM, 1.14 and later: older
+  ones refuse a profile that has it, so they get theirs without) as version 4.
 - **AnyTLS** works the same way - one small server per user, on their own port - with sing-box
   (from its GitHub releases, checksum checked; about 15-25 MB of memory per user) and TCP only. It
   always runs over TLS: a **self-signed** certificate (no domain needed) is pinned by the mihomo
   apps, sing-box, Surge (iOS 5.17, Mac 6.4.3 and later), Loon (Build 945 and later) and Quantumult X
   (1.7 and later); with
-  **Let's Encrypt**, your own or a **shared** certificate, Stash, the Hiddify apps (Hiddify, NekoBox,
-  Karing) and Shadowrocket (2.2.65 and later) can use it too. A
+  a domain's certificate (**Let's Encrypt**, your own or a **shared** one) it also works in Stash, Hiddify,
+  NekoBox, Karing and Shadowrocket (from 2.2.65). A
   renewed certificate is read again without a restart. It needs agent 1.3.1 and nftables.
 - Every user's own server (mieru, Snell, AnyTLS) runs as the account `meridian-solo`, which has no
   rights at all: the firewall refuses its new connections to the server itself and to private,
@@ -396,11 +395,14 @@ office).
 
 - **Overview**: servers, people online, throughput, today's traffic and everything that needs you.
 - **Monitor › Online now**: every connection - user, IP, place, network, server, protocol.
-- **Monitor › IP history**: which IPs used which users' links. A link used from many networks or
+- **Audit › Activity › Addresses**: which IPs used which users' links. A link used from many networks or
   countries at once is probably shared; open the user and look at their IP history.
-- **Monitor › Destinations**: where traffic goes (domains for Xray and Hysteria, exact bytes for
+- **Audit › Activity › Visited sites**: where traffic goes (domains for Xray and Hysteria, exact bytes for
   WireGuard with DNS logging on).
-- **Monitor › Health**: what the servers' health checks found - crypto-miners, ports nobody opened,
+- **Audit › Limits**: every user's devices, speed, data, end date, blocked sites and access side by side.
+  Click a value to change it; tick several users and it changes for all of them. **Servers** beside it
+  does the same for traffic allowance, renewal, country rule and status page.
+- **Audit › Health**: what the servers' health checks found - crypto-miners, ports nobody opened,
   new accounts and SSH keys, SSH sign-ins and more ([health checks](health.md)). Mark each as yours
   (expected) or seen (acknowledged); nothing is stopped on its own.
 - **Block** an abusive IP from any of these lists; **Pause** a user to stop them.
@@ -415,7 +417,7 @@ office).
 
 ## 8. Country rules (optional)
 
-**Access**:
+**Security › Countries**:
 
 - **Country rule for your servers** - block the listed countries, or allow only them, on every
   protocol and forward (SSH is never touched). Connections that are already open from a blocked
@@ -426,6 +428,11 @@ office).
   [Operations](operations.md#locked-out-by-the-site-country-rule).
 
 The country lists come from DB-IP's free database, downloaded by the panel once a month.
+
+Where users are (country, city and network beside their addresses) comes from DB-IP too. If it is often
+wrong for your users, try IP2Location LITE: make a free account at ip2location.com, copy the download
+token, and save it in **Settings › Panel › Monitoring**. It is a free database as well, so it may be better in
+one country and worse in another. DB-IP still answers for what it does not know, and for country rules.
 
 ## 9. Your name and logo (optional)
 
@@ -446,7 +453,7 @@ For whole themes, see [plugins](plugins.md).
 
 ## 10. Traffic rules and external nodes (optional)
 
-**Routing** sends some traffic elsewhere than the server users connect to:
+**Protocols › Routing** sends some traffic elsewhere than the server users connect to:
 
 1. **Import nodes** (optional): paste a provider's share links, its subscription's content or a Clash
    file, or give its subscription address. Nodes that would turn certificate checks off or travel

@@ -17,6 +17,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 )
@@ -126,6 +127,7 @@ func Define(s Spec) (bool, error) {
 
 // Undefine removes a service's or a template's definition (stop its instances first).
 func Undefine(name string) {
+	defer forget(name)
 	if Init() == "openrc" {
 		os.Remove(openrcPath(name))
 		return
@@ -136,6 +138,7 @@ func Undefine(name string) {
 
 // EnableNow starts a service (or instance) now and at every boot.
 func EnableNow(name string) error {
+	defer forget(name)
 	if Init() == "openrc" {
 		if err := linkInstance(name); err != nil {
 			return err
@@ -163,6 +166,7 @@ func EnableNow(name string) error {
 func refreshDeps() { _, _ = run("rc-update", "-u") }
 
 func Restart(name string) error {
+	defer forget(name)
 	if Init() == "openrc" {
 		_, err := run("rc-service", name, "restart")
 		return err
@@ -172,6 +176,7 @@ func Restart(name string) error {
 }
 
 func Stop(name string) error {
+	defer forget(name)
 	if Init() == "openrc" {
 		_, err := run("rc-service", name, "stop")
 		return err
@@ -182,6 +187,7 @@ func Stop(name string) error {
 
 // DisableNow stops a service and keeps it from starting at boot.
 func DisableNow(name string) error {
+	defer forget(name)
 	if Init() == "openrc" {
 		_, err := run("rc-service", name, "stop")
 		_, _ = run("rc-update", "del", name, "default")
@@ -194,6 +200,7 @@ func DisableNow(name string) error {
 // Remove stops a service or instance, keeps it from starting at boot and, for an instance, removes
 // it (the template stays).
 func Remove(name string) {
+	defer forget(name)
 	_ = DisableNow(name)
 	if Init() == "openrc" && strings.Contains(name, ".") {
 		os.Remove(openrcPath(name))
@@ -230,9 +237,68 @@ func Status(name string) (pid int, since int64) {
 	if err != nil {
 		return 0, 0
 	}
+	_, pid, since = parseShow(out)
+	return pid, since
+}
+
+// State is IsActive and Status for what is asked again and again (the reports): systemd is asked once,
+// then only the process is looked at - while it lives, the service runs - until stateFor has passed or
+// this package changes the service.
+func State(name string) (active bool, pid int, since int64) {
+	states.Lock()
+	s, ok := states.m[name]
+	states.Unlock()
+	if ok && time.Since(s.at) < stateFor && (s.active && s.pid > 0 && alive(s.pid) && startTicks(s.pid) == s.ticks ||
+		!s.active && time.Since(s.at) < downFor) {
+		return s.active, s.pid, s.since
+	}
+	s = seenState{at: time.Now()}
+	if Init() == "openrc" {
+		s.active = IsActive(name)
+		s.pid, s.since = Status(name)
+	} else {
+		out, _ := run("systemctl", "show", systemdName(name), "-p", "ActiveState", "-p", "MainPID", "-p", "ActiveEnterTimestamp")
+		s.active, s.pid, s.since = parseShow(out)
+	}
+	s.ticks = startTicks(s.pid)
+	states.Lock()
+	states.m[name] = s
+	states.Unlock()
+	return s.active, s.pid, s.since
+}
+
+const (
+	stateFor = 30 * time.Second // how long a living process answers for its service
+	downFor  = 3 * time.Second  // a service that is down is asked about again soon
+)
+
+type seenState struct {
+	active bool
+	pid    int
+	since  int64
+	ticks  int64 // when the process started: a number used again is another process
+	at     time.Time
+}
+
+var states = struct {
+	sync.Mutex
+	m map[string]seenState
+}{m: map[string]seenState{}}
+
+// forget makes State ask again: the service was started, stopped or changed.
+func forget(name string) {
+	states.Lock()
+	delete(states.m, name)
+	states.Unlock()
+}
+
+// parseShow reads the properties `systemctl show` prints.
+func parseShow(out string) (active bool, pid int, since int64) {
 	for _, l := range strings.Split(out, "\n") {
 		k, v, _ := strings.Cut(l, "=")
 		switch k {
+		case "ActiveState":
+			active = v == "active"
 		case "MainPID":
 			pid, _ = strconv.Atoi(v)
 		case "ActiveEnterTimestamp":
@@ -244,7 +310,7 @@ func Status(name string) (pid int, since int64) {
 			}
 		}
 	}
-	return pid, since
+	return active, pid, since
 }
 
 // ---------------------------------------------------------------- systemd
@@ -437,6 +503,18 @@ func alive(pid int) bool {
 
 // processStart is when a process started (Unix seconds), from /proc.
 func processStart(pid int) int64 {
+	ticks, boot := startTicks(pid), bootTime()
+	if ticks == 0 || boot == 0 {
+		return 0
+	}
+	return boot + ticks/100 // USER_HZ is 100 on Linux
+}
+
+// startTicks is when a process started, in clock ticks since boot (0: no such process).
+func startTicks(pid int) int64 {
+	if pid <= 0 {
+		return 0
+	}
 	b, err := os.ReadFile(fmt.Sprintf("/proc/%d/stat", pid))
 	if err != nil {
 		return 0
@@ -451,15 +529,8 @@ func processStart(pid int) int64 {
 	if len(f) < 20 {
 		return 0
 	}
-	ticks, err := strconv.ParseInt(f[19], 10, 64) // field 22: starttime, in clock ticks since boot
-	if err != nil {
-		return 0
-	}
-	boot := bootTime()
-	if boot == 0 {
-		return 0
-	}
-	return boot + ticks/100 // USER_HZ is 100 on Linux
+	ticks, _ := strconv.ParseInt(f[19], 10, 64) // field 22: starttime
+	return ticks
 }
 
 func bootTime() int64 {

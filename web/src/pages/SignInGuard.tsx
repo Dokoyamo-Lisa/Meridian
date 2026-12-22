@@ -6,7 +6,7 @@ import { loadSession } from '../session'
 import { startCheck } from '../turnstile'
 import { ErrorBox, Field, Loading, Toggle, ask, errText, toast, useAsync } from '../ui'
 
-// Settings › Security: Cloudflare Turnstile on the sign-in pages, and maintenance mode.
+// Security › Your sign-in: Cloudflare Turnstile on the sign-in pages, and maintenance mode.
 
 /** Turnstile: keys, and turning it on only after a check made here passed with them. */
 export function TurnstileSettings() {

@@ -42,7 +42,18 @@ type Panel struct {
 	// revSeen: the revision and mark each server's last compile recorded (audit_revs.go)
 	revSeen sync.Map
 	// shared: answers several viewers share for a moment (perf.go)
-	shared   sharedCache
+	shared sharedCache
+	scans  sync.Map // server id -> when its last health scan arrived (healthstale.go)
+	// silentTold: the servers whose silent health check was told of already
+	silentTold sync.Map
+	// what can be reached from outside (listening.go), by server: since when its ports are being tried, when
+	// the panel last tried them by itself, and what was to be tried then
+	reaching, reachAt, reachSig sync.Map
+	reachBusy                   sync.Mutex
+	// tuneMu orders the one-click setup (tune.go); moving: server id -> what trying its new SSH port found
+	tuneMu   sync.Mutex
+	tuneBusy atomic.Bool
+	moving   sync.Map
 	portalC  portalCache // users' own page, per user (perf.go)
 	sameMiss sync.Map    // server id -> its last report named parts the panel had no copy of (agentapi.go)
 	live     *liveStore
@@ -53,6 +64,8 @@ type Panel struct {
 
 	// allowMu orders changes to the IP allowlist (allowlist.go)
 	allowMu sync.Mutex
+	// shellSig is every linked server's addresses as the turtle shells last took them (shell.go; allowMu)
+	shellSig string
 	// policyMu orders changes to the port policy (policy.go)
 	policyMu sync.Mutex
 
@@ -110,7 +123,8 @@ func New(cfg Config, d *db.DB) (*Panel, error) {
 		return nil, err
 	}
 	p.geo = geo.Open(cfg.DataDir)
-	p.geo.OnLoad = p.touchAll // country rules held back for want of the database go out now
+	p.geo.UseAlt(p.savedIPSetup()) // where users are, from IP2Location when its token is saved (ipdatabase.go)
+	p.geo.OnLoad = p.touchAll      // country rules held back for want of the database go out now
 	p.plugins = newPluginHost(p, d, cfg.DataDir, cfg.NoPlugins)
 	return p, nil
 }
@@ -234,6 +248,9 @@ type liveServer struct {
 	At    int64
 	Live  proto.Live
 	Rates []ratePoint
+	// the speeds on their own channel, while someone watches (livespeed.go)
+	Now   proto.SpeedNow
+	NowAt time.Time
 }
 
 type ratePoint struct {
@@ -254,13 +271,29 @@ func (l *liveStore) put(id int64, lv proto.Live) {
 	}
 	ls.At = time.Now().Unix()
 	ls.Live = lv
-	// one point a second: reports faster than that update the second's point
-	if n := len(ls.Rates); n > 0 && ls.Rates[n-1].T == ls.At {
-		ls.Rates[n-1] = ratePoint{T: ls.At, RX: lv.Sys.RXRate, TX: lv.Sys.TXRate}
-	} else {
-		ls.Rates = append(ls.Rates, ratePoint{T: ls.At, RX: lv.Sys.RXRate, TX: lv.Sys.TXRate})
+	if time.Since(ls.NowAt) > speedFresh { // else the live channel draws the points
+		ls.point(ls.At, lv.Sys.RXRate, lv.Sys.TXRate)
 	}
-	cut := ls.At - 1800
+}
+
+// putSpeed keeps what came on the live speeds' own channel, for a server that has reported.
+func (l *liveStore) putSpeed(id int64, s proto.SpeedNow, t time.Time) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if ls := l.m[id]; ls != nil {
+		ls.Now, ls.NowAt = s, t
+		ls.point(t.Unix(), s.RX, s.TX)
+	}
+}
+
+// point adds the server's throughput at t: one point a second, the last one said in it.
+func (ls *liveServer) point(t, rx, tx int64) {
+	if n := len(ls.Rates); n > 0 && ls.Rates[n-1].T == t {
+		ls.Rates[n-1] = ratePoint{T: t, RX: rx, TX: tx}
+	} else {
+		ls.Rates = append(ls.Rates, ratePoint{T: t, RX: rx, TX: tx})
+	}
+	cut := t - 1800
 	i := 0
 	for i < len(ls.Rates) && ls.Rates[i].T < cut {
 		i++

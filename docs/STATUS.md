@@ -1,6 +1,82 @@
 # Meridian status
 
-Last updated 2026-12-17 (version 1.7.4).
+Last updated 2026-12-22 (version 1.7.5).
+
+## Tested for 1.7.5
+
+- **Subscription links written anew** (`TestRocketOffers`, `TestMieruLink`, `TestLoonAnyTLS`, `TestEncryptedVLESS`,
+  `TestShareLinksRoundTrip`): the output for 19,200 combinations compared with the code before; every combination the panel accepts is the
+  same. Not opened in Shadowrocket or Loon again.
+- **One-click setup** (`internal/agent/tune`: BBR, the key, the SSH port moved in two steps with and without drop-in files, by systemd's
+  socket, going back, staying put on every failure; `TestTune`, `TestTunePort`: skipping, a browser and a confirmation only, the old port
+  closed only after proof or by hand, ports in use, provider ports, older agents, servers not connected yet, the port policy following):
+  against made-up host files and commands, and on the local demo panel, whose servers only answer as an agent would. **Not run on a real
+  server**: no real sshd, systemd, ufw, firewalld or SELinux was touched.
+- **Turtle shell** (`TestShell`): who is let in, the trial, the way in, addresses that change, what a look from outside then says. The
+  rules are the IP allowlist's (1.5.5); no real server was put in a shell.
+- **Who is online** (`web/test/liveorder.test.ts`): on the local demo panel in Romance, Ice, Stranding and Farewell Letter (by night), at 1280
+  and 375. 3.4% of the browser's main thread. Reduced motion was checked in the code only, not on a device.
+- **Miners and busy programs** (`TestPoolPorts`, `TestMinersAtWork`, `TestBusyLimit`,
+  `TestGuardStopsMiners`, `TestExpectedMinersAreSpared`): visitors' connections and a pool's port
+  alone are no finding; the security mode hears only of known miners at work and spares expected
+  ones; over 30% of a core for ten minutes is told once and notified. Only against made-up `/proc`
+  files: not run on a real server, and no real process was stopped.
+- **New servers start protected** (`TestNewServersGuardThemselves`): on in the state once the agent can,
+  off stays off, not for a shared server; what new servers start with is as chosen, by a browser with
+  a confirmation only. Not run on a real server: neither the kernel's settings nor the installing of the updates' package.
+- **Ports: who holds them, how far they reach** (`listeners_test.go`: `TestListenerOwners`, `TestOwnPortTaken`,
+  `TestWiderReach`, `TestPublishedPorts`, `TestOldBaseline`, `TestIncomplete`): against made-up `/proc`, unit and rule files. A
+  port taken over, a restart, an upgrade, an old baseline without holders and an incomplete look. Not run on a real host with
+  containers.
+- **Programs without a file, and what was seen** (`TestDeletedPrograms`, `TestEvidence`, `TestEvidenceKept`): as above; the
+  panel keeps the first look and a later other process.
+- **Reused process numbers** (`TestReusedPID`): with real processes on Linux - a process that is not the one found is left alone.
+- **Protections in force** (`TestGuardJudge`, `TestGuardsNotInForce`, `TestProtectionStates`): in force, not, waiting, stale and unknown.
+- **Seen from outside** (`TestListening`, `TestPartlyVerified`, `TestReachProviderPorts`, `internal/reach`): against local listeners and a stand-in; on
+  the local demo panel (its servers have documentation addresses, so nothing real was tried).
+- **Security › Listening, evidence, states**: on the local demo panel at 1280 and 375, in English and Simplified Chinese, in
+  Romance and Silent Night; in Traditional Chinese the list of ports only.
+- **What the panel itself costs**: 0.46% of a core with the overview open and 0.38% without, with eight simulated servers on this
+  machine. The agents' savings from looking less often were not measured on a real server.
+- **The Security page**: on the local demo panel - ticked for one and for every server, the
+  confirmation, saved and read back; Silent Night at 1280 and 375, Romance at 1280, in English and
+  Simplified Chinese; the old addresses (`/access`, `/settings?tab=security`) lead to their new
+  place. Not looked at: Traditional Chinese, a shared server's row.
+- **Health in Audit** (`TestReadAllRisks`): on the local demo panel with made-up risks, in Silent
+  Night at 1280 and 375 in Simplified Chinese - the list, Mark all as read and its question, the
+  history, a server's page with and without a serious risk, the old address.
+- **Limits, and changing many at once** (`TestBulkUsers`): on the local demo panel in Simplified
+  Chinese at 1280 and 375 - three users given a device limit and a blocked site together, each
+  keeping the rest; the servers' four windows opened for two, not saved; every old Monitor address
+  leads to its new place. Not looked at: Traditional Chinese, hundreds of users, real servers.
+- **Live speeds on a channel of their own** (`TestSpeedChannel`, `TestLiveSpeedWatch`,
+  `TestKernelCounters`, `speedstream_test.go`): the agent's own cost on this machine, without Xray, nftables
+  rules or users: 0.40% of a core at two a second, 0.375% before at one a second. Not measured on a
+  real server, where the old way also started `nft` and asked Xray about every user.
+- **IP2Location LITE** (`TestAltDownload`, `TestAltRecords`, `TestIPDatabase`): against a stand-in for the
+  download. **Never run against the real service** - that needs somebody's account - so the names of the
+  files, the form of their records and their accuracy are not confirmed; a file the panel cannot read is
+  refused and DB-IP stays.
+- **Protocols as a list, Server lines, a user's and a server's form** (`TestCheckLine`): on the local demo panel
+  at 1360 and 390, in English and Simplified Chinese; three protocols given an exit and a backup together;
+  the user form and the list with 64 servers (stand-in data in the page). The check of a line was seen with made-up
+  answers only. Copying two protocols, removing them again, a site blocked on two at once and a user's note were
+  saved for real there. Traditional Chinese: only the list and its windows. Not looked at: real servers.
+- **Compressed API answers** (`TestAPIGzip`): 47 KB of servers became 8 KB in the browser.
+- **Silent Night**: a new look (`silentnight`) with its own panel and status page layouts, looked at
+  by hand on the local demo panel. The status page as it is now: at 1440 by night (the map, the string
+  of lights and a day's words, a server's details, the lines), in a desktop window by day, its last
+  scene, the couple on the lake, at 1440 and 375 by day and by night,
+  at 768 (the first window) and 375 by night, with every server offline, and its first window in
+  Simplified Chinese. The panel: the overview
+  at 375 and in a desktop window by day; Routing, Monitor, Audit, Access and a user's page at 1440 by
+  night; the other pages, both sign-in pages and the panel in Simplified Chinese before the last changes to the
+  map and the headings. Farewell Letter's map, which shares code with it, looks as before by day and
+  by night. Not looked at: Safari, real phones, Traditional Chinese.
+- **The lantern** (`TestBuiltinMarksMatchWeb`, `TestMarkIn`): its loading and its light opening the
+  page stopped at several moments, by day and by night, on the status page at 1440 and 375; the
+  sign-in page, the header, the tab's icon, the logo setting, and Farewell Letter's own loading
+  screen. The movement after signing in was looked at stopped, not signed through.
 
 ## Tested for 1.7.4
 

@@ -49,7 +49,7 @@ Report vulnerabilities privately - through the repository's private security adv
   and reported. A passkey counts as both factors, so it signs in without a TOTP code, and the
   guessing limits above never hold it back. Each account has a random 32-byte WebAuthn user handle,
   never its id; adding and removing passkeys needs a browser session and is notified.
-- Cloudflare Turnstile (optional, Settings › Security): every sign-in to the panel and to users'
+- Cloudflare Turnstile (optional, Security › Your sign-in): every sign-in to the panel and to users'
   pages must carry a token Cloudflare accepts for this site's hostname; the panel checks it with
   Cloudflare (HTTPS, no redirects followed) before it looks at the password. The secret is never
   returned. Turnstile is turned on only after Cloudflare accepted a token made on the settings page
@@ -67,7 +67,7 @@ Report vulnerabilities privately - through the repository's private security adv
   (`/etc/meridian-agent/no-console`).
 - Two-factor sign-in for the supervisor (TOTP, RFC 6238); each code is accepted once.
 - Sessions: random 256-bit tokens stored as SHA-256, 30 days sliding. Changing a password signs out
-  every other session; Settings › Security lists sessions and signs others out. The supervisor can
+  every other session; Security › Your sign-in lists sessions and signs others out. The supervisor can
   sign a user out everywhere, and setting a user's password ends their sessions.
 - Every state-changing request with a session cookie needs the `X-Meridian: 1` header, which other
   sites cannot send (CSRF). Responses carry a strict Content-Security-Policy, `X-Frame-Options: DENY`,
@@ -226,6 +226,18 @@ without the supervisor's informed yes, and that a plugin cannot stall the panel 
   (`1.1.1.1/cdn-cgi/trace`), over HTTPS only and with redirects to plain HTTP refused: the address
   ends up in users' links, so a forged answer must not be possible. Only a public address is
   accepted.
+- Health findings never contain command lines, environment variables, file contents or password hashes. What is kept of a
+  process is its number, start time, rights, program file, service or container, parent and listening addresses.
+- Before the agent stops a process it takes hold of it (pidfd) and checks its start time and program again, so a process number
+  the system has given to something else is never hit.
+- **Trying ports from outside** (Security › Listening): the panel opens one TCP connection to each listening port of your own servers, once
+  a day and when they change, sends nothing and closes it. Only the server's own public addresses are tried - a private address or
+  a name an agent reports never is - and another server tries only when you choose it.
+- **Moving SSH to another port** (one-click setup) cannot lock you out: the old port closes only once an SSH server answered on the new
+  one from outside, or you say that you signed in there. The panel's look opens one connection to the server's public address and reads
+  the first four bytes. Every settings file is put back when `sshd -t` or the new port fails. Only a public key is ever taken for
+  root; a private one is refused.
+- **Turtle shell**: the servers let in are trusted with trying each other's own ports. Servers shared with you are never among them.
 - Importing: a scan only reads configuration files and the process list and reports what it found;
   a service is stopped only by an explicit **Take over** (confirmed in the panel, `confirm=true` over
   MCP).
@@ -280,5 +292,13 @@ ignored.
 - TOTP secrets are stored unencrypted in the database, which is the trust anchor anyway.
 - The panel trusts its agents' reports for numbers about their own server; a compromised server can
   misreport its own traffic, but cannot touch other servers.
+- An IP2Location token (Settings › Panel › Monitoring, optional) is kept in the database, never shown,
+  logged or put in an event, and sent only to `www.ip2location.com` over HTTPS to download the database (the file itself comes
+  from its storage at Cloudflare, which does not get the token).
+  Users' addresses are looked up in the downloaded file and never sent anywhere. Country rules do not
+  use it.
+- An agent runs on the server it watches: an intruder with full rights there can change what it reports. What the panel sees from outside
+  does not depend on the agent, but covers TCP ports only. What is planned next is in
+  [the security roadmap](docs/security-roadmap.md).
 - Country lists are as accurate as DB-IP's free database; addresses move between countries, so
   country rules reduce abuse rather than guarantee where someone is.

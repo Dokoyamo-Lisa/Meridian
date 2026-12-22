@@ -98,6 +98,8 @@ export interface Meta {
   maintenance?: string
   /** Seconds between agent reports: pages showing live data refresh at this pace. */
   report_interval?: number
+  /** Users' places come from IP2Location LITE. */
+  ip2location?: boolean
 }
 
 export interface TurnstileView {
@@ -293,7 +295,7 @@ export interface AllowEntry {
   pinned?: boolean
 }
 
-/** The shared IP allowlist (Settings › Security). */
+/** The shared IP allowlist (Security › IP allowlist). */
 export interface Allowlist {
   entries: AllowEntry[]
   /** The most addresses a server lets in, shared and its own together: 5 to 30. */
@@ -404,6 +406,8 @@ export interface ServerAccess {
   /** What is wrong with it on the server now. */
   problem: string
   allowlist: 'off' | 'trial' | 'on'
+  /** The turtle shell: its own ports let in only the other servers and the panel. */
+  shell?: 'off' | 'trial' | 'on'
   users: boolean
 }
 
@@ -439,17 +443,120 @@ export interface ServerAllow {
   entries: AllowEntry[]
   tcp: number[]
   udp: number[]
+  shell?: boolean
+  /** While the shell is on trial: when it ends by itself. */
+  shell_until?: number
 }
 
-export interface GuardSettings {
+/** How a server stands on what the one-click setup does. */
+export interface HostSetup {
+  cc?: string
+  qdisc?: string
+  ssh: boolean
+  ssh_ports?: number[]
+  passwords?: boolean
+  key?: boolean
+  fail2ban?: boolean
+}
+
+/** The parts of the security mode: what a server does by itself. */
+export interface GuardParts {
   /** Block addresses that keep failing to sign in over SSH, for a while (as fail2ban does). */
   ssh_ban: boolean
-  /** SSH takes keys only, once an account that may sign in has a key. */
+  /** SSH takes keys only, once an account has a key and a key has signed in. */
   keys_only: boolean
   /** Stop a known crypto-miner the health check finds, at once. */
   stop_miners: boolean
+  /** Keep the kernel's settings on the safe side (agent 1.7.5, as the next one). */
+  harden: boolean
+  /** The system installs its security updates by itself. */
+  updates: boolean
+}
+
+export interface GuardSettings extends GuardParts {
   /** Addresses never blocked. */
   trusted: string[]
+  at: number
+  by: string
+}
+
+/** Whether a protection that was asked for is in force, as the agent last saw it on the server. */
+export interface ProtectionState {
+  part: 'ssh_ban' | 'keys_only' | 'stop_miners' | 'harden' | 'updates' | 'port_policy'
+  /** stale: the last look is too old; unknown: the agent does not say. */
+  state: 'on' | 'off' | 'waiting' | 'stale' | 'unknown'
+  /** stale: what the last look found. */
+  was?: string
+  why: string
+  /** When the agent last looked (0: never). */
+  at: number
+}
+
+/** What listens on every server, at a glance (GET /api/security/listening). */
+export interface ListeningSummary {
+  server_id: number
+  server: string
+  at: number
+  stale: boolean
+  supported: boolean
+  ports: number
+  open: number
+  manage_open: number[]
+  unverified: number
+  unknown: number
+  partial: string
+}
+
+/** A port as it was tried from outside. */
+export interface ReachSeen {
+  from: number
+  /** The server it was tried from (empty: the panel). */
+  from_name: string
+  addr: string
+  port: number
+  state: 'open' | 'refused' | 'silent' | 'unknown'
+  ms: number
+  at: number
+}
+
+export interface ListenPort {
+  proto: 'tcp' | 'udp'
+  port: number
+  bind: string
+  binds?: string[]
+  family: string
+  program?: string
+  unit?: string
+  uid: number
+  path?: string
+  container?: string
+  origin?: string
+  /** Published: the container's address it is passed on to. */
+  to?: string
+  /** What the host's own firewall rules let through. */
+  rules?: 'open' | 'some' | 'closed' | 'unknown'
+  from?: string[]
+  manage: boolean
+  reach: ReachSeen[]
+  outside: 'open' | 'limited' | 'closed' | 'partly' | 'unverified' | 'local' | 'udp'
+}
+
+export interface ListeningView {
+  supported: boolean
+  at: number
+  stale: boolean
+  partial: string
+  rules_at: number
+  ports: ListenPort[]
+  panel_here: boolean
+  nat: boolean
+  checked_at: number
+  checking: boolean
+}
+
+/** What new servers start with: the parts, and what their health check does not tell of. */
+export interface NewGuard extends GuardParts {
+  watch_off: string[]
   at: number
   by: string
 }
@@ -459,8 +566,11 @@ export interface GuardStatus {
   banned?: { ip: string; until: number; fails: number }[]
   /** 'on' while SSH takes keys only; otherwise why not. */
   keys_only?: string
-  /** Crypto-miners stopped since the agent started. */
+  /** Programs stopped since the agent started. */
   stopped?: number
+  /** 'on', or why not. */
+  harden?: string
+  updates?: string
 }
 
 /** How the agent prepares a server: the cores from their official releases, and what the host offers. */
@@ -592,8 +702,11 @@ export interface Server {
     upgrade_solo?: boolean
     /** Runs the security mode (1.4 and later). */
     guard?: boolean
+    guard_more?: boolean
     /** Keeps the server's own ports to the IP allowlist (agent 1.5.5). */
     host_allow?: boolean
+    /** Does the one-click setup (agent 1.7.5). */
+    tune?: boolean
     /** Lets only users' registered addresses reach its protocols (agent 1.5.5). */
     user_allow?: boolean
     /** Reports what listens and keeps the server to its port policy (agent 1.6.0). */
@@ -603,12 +716,19 @@ export interface Server {
   }
   /** The security mode, when the supervisor turned it on (null: off). */
   guard: GuardSettings | null
+  /** What the health check does not tell of (guarding.ts). */
+  watch_off?: string[]
   /** What this server adds to the IP allowlist (null: nothing). */
   allowlist: ServerAllow | null
   /** Who may reach it, at a glance. */
   access?: ServerAccess
   /** What the security mode does now (while it is on). */
   guard_now?: GuardStatus
+  host_now?: HostSetup
+  /** SSH is on its way to another port: it answers on both. */
+  ssh_move?: { port: number; old: number[]; state: 'checking' | 'closed' | 'yourself'; since: number }
+  /** Each protection asked for, and whether it was in force when the agent last looked. */
+  protections?: ProtectionState[]
   /** The addresses a protocol can have to itself, and where devices reach each. */
   addr_choices?: { addr: string; public: string }[]
   /** For each private address of the server, the public one its traffic leaves with. */
@@ -699,6 +819,17 @@ export interface DynamicDNS {
 }
 
 /** Dynamic DNS through Cloudflare (Settings). The token is never shown. */
+/** Where users' places come from (Settings › Monitoring). */
+export interface IPDatabaseView {
+  token_set: boolean
+  source: 'dbip' | 'ip2location'
+  city_code: string
+  asn_code: string
+  date?: string
+  loading?: boolean
+  error?: string
+}
+
 export interface CloudflareView {
   token_set: boolean
   servers: string[]
@@ -988,10 +1119,10 @@ export interface Settings {
   status_events: boolean
   /** The charts of a server's details visitors and users get (cpu, memory, disk, diskio, network, load, connections, temperature, ping). */
   status_charts: string[]
-  /** The built-in logo, shown while none is uploaded: rose (Rosélune's own), umbrella, confetti, pixel, bridge or letter. */
+  /** The built-in logo, shown while none is uploaded: rose (Rosélune's own), umbrella, confetti, pixel, bridge, letter or lantern. */
   logo_mark: string
   logo_animation: string
-  /** The look pages open with for people who have not picked one: romance (the default), umbrella, ice, celadon, ink, paper, mist, postmodern, time, minecraft, stranding, farewell - or auto (Ice, or Paper on light devices). */
+  /** The look pages open with for people who have not picked one: romance (the default), umbrella, ice, celadon, ink, paper, mist, postmodern, time, minecraft, stranding, farewell, silentnight - or auto (Ice, or Paper on light devices). */
   default_tone: string
   /** Default interface language: en, zh-Hans, zh-Hant, or auto. */
   default_lang?: string
@@ -1396,6 +1527,8 @@ export interface Risk {
   /** What was found, in a form that stays the same when it is found again (e.g. port:tcp:31337). */
   key: string
   kind: string
+  /** Which of the health check's watches found it (guarding.ts). */
+  watch?: string
   severity: 'info' | 'warning' | 'high' | 'critical'
   title: string
   detail: string
@@ -1413,8 +1546,29 @@ export interface Risk {
   expected_everywhere: boolean
   /** A protective step the server offers: done only when the supervisor confirms it. */
   fix?: RiskFix
+  /** What was seen of the process when it was first found, kept after it ended. */
+  evidence?: Evidence
+  /** ...and when it was last found, if that was another process. */
+  evidence_last?: Evidence
   /** The last protective step taken about it. */
   step?: Protection
+}
+
+export interface Evidence {
+  at: number
+  pid: number
+  start?: number
+  started_at?: number
+  euid: number
+  exe?: string
+  deleted?: boolean
+  origin?: '' | 'service' | 'container' | 'session'
+  unit?: string
+  container?: string
+  parent?: { pid: number; exe?: string; unit?: string; container?: string }
+  listens?: string[]
+  signals?: string[]
+  partial?: string
 }
 
 /** What a risk's protective step does: its button, and what the confirmation says. */
@@ -1454,6 +1608,8 @@ export interface ServerHealth {
   /** When the first scan recorded what is normal on the server; 0 = no scan yet. */
   baseline_at: number
   scanned_at: number
+  /** How much the last scan saw, part by part (agents 1.7.5 and later). */
+  coverage?: { part: string; at?: number; problem?: string }[]
   open: number
   worst: '' | Risk['severity']
   risks: Risk[]

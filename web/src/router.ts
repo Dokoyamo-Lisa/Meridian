@@ -34,6 +34,9 @@ export function useLocation(): Location {
   useEffect(() => {
     const l = () => setLoc(current())
     listeners.add(l)
+    // a page inside may have moved on (an old address) before this one listened
+    const at = current()
+    if (at.path !== loc.path || at.query.toString() !== loc.query.toString()) setLoc(at)
     return () => {
       listeners.delete(l)
     }

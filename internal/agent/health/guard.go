@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 	"syscall"
+	"time"
 
 	"meridian/internal/agent/protect"
 	"meridian/internal/agent/sshd"
@@ -18,16 +19,9 @@ import (
 // checkSSHSettings: what the SSH server lets in - passwords (whoever guesses one gets in, and bots
 // try all day) and accounts without a password. Both offer the fix that makes SSH take keys only;
 // whether it can be done safely is checked again when the supervisor asks for it.
-func (sc *scan) checkSSHSettings(ctx context.Context) {
-	read := sc.m.SSHD
-	if read == nil {
-		if sc.m.Root != "/" || sshd.Binary("/") == "" {
-			return // a test without it, or no SSH server here
-		}
-		read = sshd.Read
-	}
-	s, err := read(ctx)
-	if err != nil || len(s) == 0 {
+func (sc *scan) checkSSHSettings() {
+	s := sc.sshd
+	if s == nil {
 		return
 	}
 	fix := &proto.Fix{Kind: proto.FixKeysOnly}
@@ -50,6 +44,22 @@ func (sc *scan) checkSSHSettings(ctx context.Context) {
 			Detail: "PermitEmptyPasswords yes: an account that has no password needs nothing at all to get in. Let SSH take keys only.",
 			Fix:    fix})
 	}
+}
+
+// readSSHD reads the SSH server's settings, once per scan.
+func (sc *scan) readSSHD(ctx context.Context) {
+	read := sc.m.SSHD
+	if read == nil {
+		if sc.m.Root != "/" || sshd.Binary("/") == "" {
+			return // a test without it, or no SSH server here
+		}
+		read = sshd.Read
+	}
+	s, err := read(ctx)
+	if err != nil || len(s) == 0 {
+		return
+	}
+	sc.sshd = s
 }
 
 // tmpFolders are where a program with administrator rights has no business.
@@ -150,4 +160,51 @@ func lockFix(name string) *proto.Fix {
 		return nil
 	}
 	return &proto.Fix{Kind: proto.FixLockAccount, User: name}
+}
+
+// Looked says when the last scan ran, and what kept it from seeing every program ("" = nothing).
+func (m *Monitor) Looked() (time.Time, string) {
+	if m == nil {
+		return time.Time{}, ""
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.s.ScannedAt == 0 {
+		return time.Time{}, ""
+	}
+	why := ""
+	for _, c := range m.s.Coverage {
+		if c.Part == "programs" {
+			why = c.Problem
+		}
+	}
+	return time.Unix(m.s.ScannedAt, 0), why
+}
+
+var guardNames = map[string]string{"ssh_ban": "Blocking SSH password guessing", "keys_only": "SSH by keys only",
+	"stop_miners": "Stopping crypto-miners", "harden": "Safe kernel settings", "updates": "Daily security updates", "port_policy": "The port policy"}
+
+// checkGuards: a protection the supervisor turned on that is not in force for two scans.
+func (sc *scan) checkGuards() {
+	if sc.m.Guards == nil {
+		return
+	}
+	now := map[string]bool{}
+	for _, c := range sc.m.Guards() {
+		if c.State != "off" {
+			continue
+		}
+		now[c.Part] = true
+		_, told := sc.prev.Active["guard:"+c.Part]
+		if !told && !sc.m.unguarded[c.Part] {
+			continue
+		}
+		sev := proto.SevHigh
+		if c.Part == "harden" || c.Part == "updates" {
+			sev = proto.SevWarning // some systems (a container as a server, say) cannot do these
+		}
+		sc.last(proto.Finding{Key: "guard:" + c.Part, Kind: proto.FindGuard, Severity: sev,
+			Title: nz(guardNames[c.Part], c.Part) + " is turned on but not in force", Detail: "The agent looked at the server: " + c.Why + "."})
+	}
+	sc.m.unguarded = now
 }

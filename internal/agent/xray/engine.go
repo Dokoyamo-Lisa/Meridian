@@ -63,6 +63,7 @@ type Engine struct {
 	logDest bool
 	since   map[string]int64
 	lastPID int
+	taken   map[[2]int64][2]int64 // sub, node -> what Collect has taken since the agent started (Totals)
 	desired *proto.Xray
 	logOn   bool
 	waiting bool              // settings wait for a restart (see ApplyResult.Pending)
@@ -1357,8 +1358,7 @@ func (e *Engine) Collect(ctx context.Context, connLog, destLog bool) Collected {
 	// Xray keeps its counters for the next one
 	if !lockWithin(&e.mu, collectWait) {
 		if e.Installed() {
-			active := service.IsActive(Unit)
-			pid, since := service.Status(Unit)
+			active, pid, since := service.State(Unit)
 			out.Status = proto.CoreStatus{Running: active, PID: pid, Since: since, Version: e.Version()}
 			if !active {
 				out.Status.Error = "not running"
@@ -1371,8 +1371,7 @@ func (e *Engine) Collect(ctx context.Context, connLog, destLog bool) Collected {
 	if !e.Installed() {
 		return out
 	}
-	active := service.IsActive(Unit)
-	pid, since := service.Status(Unit)
+	active, pid, since := service.State(Unit)
 	out.Status = proto.CoreStatus{Running: active, PID: pid, Since: since, Version: e.Version()}
 	if e.lastPID != 0 && pid != 0 && pid != e.lastPID {
 		e.event("core_restarted", "warn", fmt.Sprintf("Xray process restarted (pid %d -> %d)", e.lastPID, pid))
@@ -1386,30 +1385,13 @@ func (e *Engine) Collect(ctx context.Context, connLog, destLog bool) Collected {
 	}
 
 	if st, err := e.api.QueryStats(ctx, "user>>>", true); err == nil {
-		agg := map[[2]int64]*proto.UserTraffic{}
-		for _, s := range st {
-			parts := strings.Split(s.Name, ">>>")
-			if len(parts) != 4 || parts[2] != "traffic" {
-				continue
-			}
-			sub, node, ok := e.identity(parts[1])
-			if !ok || s.Value == 0 {
-				continue
-			}
-			k := [2]int64{sub, node}
-			t := agg[k]
-			if t == nil {
-				t = &proto.UserTraffic{Sub: sub, Node: node}
-				agg[k] = t
-			}
-			if parts[3] == "uplink" {
-				t.Up += s.Value
-			} else {
-				t.Down += s.Value
-			}
+		if e.taken == nil {
+			e.taken = map[[2]int64][2]int64{}
 		}
-		for _, t := range agg {
-			out.Traffic = append(out.Traffic, *t)
+		for k, v := range e.perUser(st) {
+			out.Traffic = append(out.Traffic, proto.UserTraffic{Sub: k[0], Node: k[1], Up: v[0], Down: v[1]})
+			had := e.taken[k]
+			e.taken[k] = [2]int64{had[0] + v[0], had[1] + v[1]}
 		}
 	} else {
 		out.Status.Error = "stats unavailable: " + err.Error()
@@ -1490,6 +1472,54 @@ func (e *Engine) Collect(ctx context.Context, connLog, destLog bool) Collected {
 		e.agg = newAggregate()
 	}
 	return out
+}
+
+// perUser adds up Xray's counters per user and protocol (sub, node): up, down.
+func (e *Engine) perUser(st []Stat) map[[2]int64][2]int64 {
+	out := map[[2]int64][2]int64{}
+	for _, s := range st {
+		parts := strings.Split(s.Name, ">>>")
+		if len(parts) != 4 || parts[2] != "traffic" || s.Value == 0 {
+			continue
+		}
+		sub, node, ok := e.identity(parts[1])
+		if !ok {
+			continue
+		}
+		k := [2]int64{sub, node}
+		v := out[k]
+		if parts[3] == "uplink" {
+			v[0] += s.Value
+		} else {
+			v[1] += s.Value
+		}
+		out[k] = v
+	}
+	return out
+}
+
+// Totals is what each user's protocols (sub, node) have carried since the agent started: up, down.
+// It takes nothing: the counters stay for Collect, which alone empties them. ok is false while Xray
+// cannot be asked - it does not run, or something else holds the engine.
+func (e *Engine) Totals(ctx context.Context) (out map[[2]int64][2]int64, ok bool) {
+	if !lockWithin(&e.mu, 200*time.Millisecond) {
+		return nil, false
+	}
+	defer e.mu.Unlock()
+	e.init()
+	if !e.Installed() {
+		return nil, true
+	}
+	st, err := e.api.QueryStats(ctx, "user>>>", false)
+	if err != nil {
+		return nil, false
+	}
+	out = e.perUser(st)
+	for k, v := range e.taken {
+		now := out[k]
+		out[k] = [2]int64{now[0] + v[0], now[1] + v[1]}
+	}
+	return out, true
 }
 
 // blockPage turns the panel's two block-page outbounds (blackholes as sent) into redirects to the

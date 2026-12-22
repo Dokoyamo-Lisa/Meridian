@@ -70,12 +70,14 @@ docs:
 
 release: web agents
 	rm -rf dist/release && mkdir -p dist/release
+	GO=$(GO) sh deploy/third-party.sh > dist/release/THIRD-PARTY.txt
 	for arch in amd64 arm64; do \
 		dir=dist/release/meridian-$(VERSION)-linux-$$arch; \
 		mkdir -p $$dir/agent; \
 		CGO_ENABLED=0 GOOS=linux GOARCH=$$arch $(GO) build $(GOFLAGS) -ldflags "$(PANEL_LD)" -o $$dir/meridian ./cmd/meridian || exit 1; \
 		cp dist/meridian-agent-linux-amd64 dist/meridian-agent-linux-arm64 $$dir/agent/; \
-		cp deploy/install-panel.sh README.md SECURITY.md LICENSE $$dir/ || exit 1; \
+		cp deploy/install-panel.sh README.md SECURITY.md LICENSE COMMERCIAL.md dist/release/THIRD-PARTY.txt $$dir/ || exit 1; \
+		chmod -R u=rwX,go=rX $$dir || exit 1; \
 		COPYFILE_DISABLE=1 tar --no-xattrs -C dist/release -czf dist/release/meridian-$(VERSION)-linux-$$arch.tar.gz meridian-$(VERSION)-linux-$$arch || exit 1; \
 	done
 	# the same binary on its own, for a Linux desktop: the MCP stdio bridge (meridian mcp) and backups.

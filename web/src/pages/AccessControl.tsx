@@ -7,12 +7,26 @@
 // The parts are the panels they always were; this only puts them together, under plain names.
 import { useState } from 'preact/hooks'
 import { Server } from '../api'
+import { DO_KEYS, choiceOf } from '../guarding.ts'
 import { t } from '../i18n.ts'
 import { ServerAllowlistPanel, UsersMustRegister } from './Allowlist'
 import { ServerPolicyPanel } from './PortPolicy'
 import { SecurityModePanel } from './SecurityMode'
+import { ShellRow } from './Shell'
 
 type Part = 'ports' | 'proxies' | 'protect'
+
+/** Who can reach a server's own ports (SSH and the like), in a few words. */
+export function portsState(s: Server): string {
+  const pol = s.access?.policy || 'off'
+  const allow = s.access?.allowlist || (s.allowlist?.on ? 'on' : 'off')
+  if (s.access?.shell === 'trial') return t('Turtle shell on trial')
+  if (s.access?.shell === 'on') return t('Turtle shell')
+  if (pol === 'trial') return t('Port policy on trial')
+  if (pol === 'on') return t('Port policy on')
+  if (allow === 'trial') return t('IP allowlist on trial')
+  return allow === 'on' ? t('IP allowlist on') : t('Open to everyone')
+}
 
 export function AccessControl(props: { server: Server; n: string; onChanged: () => void }) {
   const s = props.server
@@ -20,12 +34,9 @@ export function AccessControl(props: { server: Server; n: string; onChanged: () 
   const policy = !!s.caps?.port_policy
   const g = s.guard
   // one word each for where things stand, so the three parts can be read without opening them
-  const pol = s.access?.policy || 'off'
-  const allow = s.access?.allowlist || (s.allowlist?.on ? 'on' : 'off')
-  const portsNow =
-    pol === 'trial' ? t('Port policy on trial') : pol === 'on' ? t('Port policy on') : allow === 'trial' ? t('IP allowlist on trial') : allow === 'on' ? t('IP allowlist on') : t('Open to everyone')
+  const portsNow = portsState(s)
   const proxiesNow = s.allowlist?.users ? t('Registered addresses only') : t('Anyone with a link')
-  const protectNow = g && (g.ssh_ban || g.keys_only || g.stop_miners) ? t('On') : t('Off')
+  const protectNow = g ? t('{n} of {all} protections', { n: DO_KEYS.filter((k) => choiceOf(g, [], [])[k]).length, all: DO_KEYS.length }) : t('Off')
   return (
     <section class="panel ac">
       <div class="ph">
@@ -47,6 +58,7 @@ export function AccessControl(props: { server: Server; n: string; onChanged: () 
         ))}
       </div>
       <div class="ac-body tab-pane" key={part}>
+        {part === 'ports' && <ShellRow server={s} onChanged={props.onChanged} />}
         {part === 'ports' &&
           (policy ? (
             <>

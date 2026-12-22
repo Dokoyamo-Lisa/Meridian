@@ -1,0 +1,140 @@
+/* ------------------------------------------------------------------ Silent Night (the panel)
+   Laid out anew: the front page is Santa's world, the pages stand in a dock at the window's foot, and
+   each page is one centred column over the village, on panes of clear ice. (Colours and the sign-in: silent-base.css.) */
+@import './silent-base.css';
+
+:root[data-theme="silentnight"] body { overflow-x: clip; background: var(--page); }
+:root[data-theme="silentnight"] body::before { content: ""; position: fixed; inset: 0; z-index: -1; background: linear-gradient(rgba(230, 240, 252, .55), var(--page) 62vh), var(--sn-village) 60% 0 / max(100vw, 138.7vh) auto no-repeat, #a9cdf7; pointer-events: none; }
+:root[data-theme="silentnight"][data-face="night"] body::before { background: linear-gradient(rgba(7, 18, 48, .5), var(--page) 62vh), var(--sn-village) 60% 0 / max(100vw, 138.7vh) auto no-repeat, #030f3a; }
+
+/* no bar and no side columns: the name and the tools stand on the picture and scroll away with it; the
+   pages are in a dock at the foot of the window */
+:root[data-theme="silentnight"] { --maxw: 1180px; --dock: 92px; }
+:root[data-theme="silentnight"] .top { position: absolute; left: 0; right: 0; height: 76px; padding: 0 max(var(--pad), calc(50vw - 616px + var(--pad))); background: none; }
+:root[data-theme="silentnight"] .top .brand { flex: 1; font: 400 20px/1 var(--font-d); letter-spacing: -.015em; text-transform: none; }
+:root[data-theme="silentnight"] .top .brand svg, :root[data-theme="silentnight"] .top .brand .logo-img { width: 25px; height: 25px; }
+:root[data-theme="silentnight"] .tools .icon-btn { width: 36px; height: 36px; border-color: var(--sn-glass-line); border-radius: 50%; background: var(--sn-glass); color: var(--ink); }
+:root[data-theme="silentnight"] .nav { position: fixed; left: 50%; bottom: max(16px, env(safe-area-inset-bottom)); display: flex; flex: none; align-items: stretch; gap: 2px; max-width: calc(100vw - 24px); padding: 7px; border: 1px solid var(--sn-glass-line); border-radius: 24px; background: color-mix(in srgb, var(--raised) 86%, transparent); box-shadow: 0 24px 50px -18px rgba(4, 16, 54, .6); transform: translateX(-50%); -webkit-backdrop-filter: blur(20px) saturate(1.3); backdrop-filter: blur(20px) saturate(1.3); }
+:root[data-theme="silentnight"] .nav-gap { display: none; }
+:root[data-theme="silentnight"] .nav a { display: grid; justify-items: center; align-content: center; gap: 5px; min-width: 76px; height: 56px; padding: 0 8px; border-radius: 17px; color: var(--ink-2); font-size: 12px; letter-spacing: 0; transition: background-color .25s, color .25s; }
+:root[data-theme="silentnight"] .nav a::after { display: none; }
+:root[data-theme="silentnight"] .nav a .ic { display: block; width: 20px; height: 20px; transition: transform .35s cubic-bezier(.3, 1.6, .5, 1); }
+:root[data-theme="silentnight"] .nav a:hover { background: var(--hover); color: var(--ink); }
+:root[data-theme="silentnight"] .nav a:hover .ic { transform: translateY(-2px); }
+:root[data-theme="silentnight"] .nav a[aria-current="page"] { background: linear-gradient(#ffd9a6, #ffc27a); color: #40260a; box-shadow: 0 0 26px -6px rgba(255, 190, 110, .85); }
+:root[data-theme="silentnight"] main { padding-top: 76px; padding-bottom: calc(var(--dock) + 60px); }
+:root[data-theme="silentnight"] .app-foot { margin-top: calc(-1 * var(--dock) - 34px); padding-bottom: calc(var(--dock) + 14px); }
+:root[data-theme="silentnight"] .gd-save { bottom: calc(var(--dock) + 6px); background: linear-gradient(var(--raised), var(--raised)), var(--page); }
+:root[data-theme="silentnight"] .savebar { bottom: var(--dock); background: none; pointer-events: none; }
+:root[data-theme="silentnight"] .savebar > * { pointer-events: auto; box-shadow: 0 14px 30px -14px rgba(4, 16, 54, .6); }
+:root[data-theme="silentnight"] .savebar .btn:not(.primary) { background: var(--raised); }
+:root[data-theme="silentnight"] .toasts { bottom: calc(var(--dock) + 12px); }
+:root[data-theme="silentnight"] :is(.console-chip, .console-dock) { bottom: calc(var(--dock) + 6px); }
+:root[data-theme="silentnight"] .lm-bar.on { top: 10px; }
+:root[data-theme="silentnight"] .proto-jump { top: 10px; margin-left: 0; margin-right: 0; padding: 8px 14px; border: 1px solid var(--sn-glass-line); border-radius: 16px; background: var(--raised); }
+
+/* a page's title stands in the middle of the sky, its buttons under it, then its sections as one pill */
+:root[data-theme="silentnight"] .page-head { flex-direction: column; align-items: center; gap: 18px; margin: 34px 0 34px; text-align: center; }
+:root[data-theme="silentnight"] .page-head > .grow { flex: none; max-width: 100%; }
+:root[data-theme="silentnight"] :is(.page-head h1, .page-h h1) { font: 400 54px/1.08 var(--font-d); letter-spacing: -.02em; overflow-wrap: anywhere; }
+:root[data-theme="silentnight"] .page-head .sub { font-size: 15px; color: var(--ink-2); }
+:root[data-theme="silentnight"] .page-head .sub .row { justify-content: center; }
+:root[data-theme="silentnight"] .page-head .actions { justify-content: center; margin: 0; }
+:root[data-theme="silentnight"] .page-head .actions .btn { height: 40px; padding: 0 18px; border-radius: 20px; }
+:root[data-theme="silentnight"] .page-head .actions .btn:not(.primary) { border-color: var(--sn-glass-line); background: var(--sn-glass); }
+:root[data-theme="silentnight"] .tabs { width: fit-content; max-width: 100%; margin: 0 auto 28px; padding: 5px; border: 1px solid var(--sn-glass-line); border-radius: 22px; background: var(--sn-glass); }
+:root[data-theme="silentnight"] .tabs button { padding: 8px 16px; border-radius: 17px; font-size: 14px; }
+:root[data-theme="silentnight"] .tabs button[aria-selected="true"] { background: var(--raised); box-shadow: 0 4px 12px -6px rgba(16, 48, 110, .5); }
+:root[data-theme="silentnight"] .tabs-ink { display: none; }
+:root[data-theme="silentnight"] :is(.ph .h, .ph h2, h2.h) { font: 400 19px/1.3 var(--font-d); letter-spacing: -.01em; }
+:root[data-theme="silentnight"] .ph .pn { display: none; }
+
+/* panes, one under another as wide as the page */
+:root[data-theme="silentnight"] .grid.side { grid-template-columns: minmax(0, 1fr); }
+:root[data-theme="silentnight"] :is(.card, .panel) { border: 1px solid var(--sn-glass-line); border-radius: 22px; background: var(--surface); box-shadow: 0 18px 40px -34px rgba(16, 48, 110, .5); }
+:root[data-theme="silentnight"] .panel { margin-bottom: 22px; padding: 22px 28px 24px; }
+:root[data-theme="silentnight"] :is(.ac-body, .ac-older, .panel, .modal) > .panel { margin-bottom: 0; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; }
+:root[data-theme="silentnight"] :is(.menu, .modal, .pop) { border-radius: 18px; background: var(--raised); box-shadow: var(--shadow-pop); }
+:root[data-theme="silentnight"] :is(.btn, .pill-btn, .input, input:not([type="checkbox"]):not([type="radio"]), select, textarea, .seg) { border-radius: 11px; }
+:root[data-theme="silentnight"] .btn.primary { border-color: var(--accent); background: var(--accent); color: var(--on-accent); }
+:root[data-theme="silentnight"] .btn.primary:hover:not(:disabled) { border-color: var(--accent-ink); background: var(--accent-ink); }
+:root[data-theme="silentnight"] .btn.danger { --accent: var(--crit); }
+
+/* the counts over a list: figures in a row, not boxes */
+:root[data-theme="silentnight"] .pm-strip { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 10px; margin: 0 0 28px; border: 0; background: none; }
+:root[data-theme="silentnight"] .pm-stat { flex: 0 1 auto; min-width: 118px; padding: 12px 20px; border: 1px solid var(--sn-glass-line); border-radius: 18px; background: var(--sn-glass); text-align: center; }
+:root[data-theme="silentnight"] .pm-stat.on { border-color: #ffc173; background: var(--raised); }
+
+/* tables: each row a strip of ice */
+:root[data-theme="silentnight"] .table-wrap { margin: 10px 0 0; padding: 0; }
+:root[data-theme="silentnight"] .table-wrap:not(:is(.panel, .card, .modal) *) > table.t { border-collapse: separate; border-spacing: 0 8px; }
+:root[data-theme="silentnight"] .table-wrap:not(:is(.panel, .card, .modal) *) > table.t > thead > tr > th { padding: 0 10px 0 0; border: 0; }
+:root[data-theme="silentnight"] .table-wrap:not(:is(.panel, .card, .modal) *) > table.t > thead > tr > th:first-child { padding-left: 20px; }
+:root[data-theme="silentnight"] .table-wrap:not(:is(.panel, .card, .modal) *) > table.t > tbody > tr > td { display: table-cell; padding-top: 14px; padding-bottom: 14px; border: 0; background: var(--surface); }
+:root[data-theme="silentnight"] .table-wrap:not(:is(.panel, .card, .modal) *) > table.t > tbody > tr > td:first-child { padding-left: 20px; border-radius: 17px 0 0 17px; }
+:root[data-theme="silentnight"] .table-wrap:not(:is(.panel, .card, .modal) *) > table.t > tbody > tr > td:last-child { padding-right: 20px; border-radius: 0 17px 17px 0; }
+:root[data-theme="silentnight"] .table-wrap:not(:is(.panel, .card, .modal) *) > table.t > tbody > tr > td:only-child { border-radius: 17px; }
+:root[data-theme="silentnight"] .table-wrap:not(:is(.panel, .card, .modal) *) > table.t > tbody > tr.click:hover { background: none; }
+:root[data-theme="silentnight"] .table-wrap:not(:is(.panel, .card, .modal) *) > table.t > tbody > tr.click:hover > td { background: var(--raised); }
+
+:root[data-theme="silentnight"] .table-wrap:not(:is(.panel, .card, .modal) *) > table.t > * > tr > .pick { width: 52px; padding-right: 14px; }
+
+/* ------------------------------------------------------------------ the front page: the world */
+:root[data-theme="silentnight"] .ov-world { position: relative; isolation: isolate; margin: -76px calc(50% - 50vw) 34px; padding: 84px 0 var(--dock); background: linear-gradient(var(--sn-sky), var(--sn-sea) 45%, var(--sn-sea) 72%, transparent); }
+:root[data-theme="silentnight"][data-face="night"] .ov-world { background: linear-gradient(var(--sn-sky), var(--sn-sea) 45%, var(--sn-sea) 72%, transparent); }
+:root[data-theme="silentnight"] .ov-top { position: relative; z-index: 2; display: flex; align-items: flex-end; justify-content: space-between; gap: 20px 60px; max-width: 1232px; margin: 0 auto; padding: 14px var(--pad) 0; }
+:root[data-theme="silentnight"] .ov-top .page-head { flex: none; align-items: flex-start; gap: 14px; margin: 0; text-align: left; }
+:root[data-theme="silentnight"] :is(.ov-top .page-head .sub .row, .ov-top .page-head .actions) { justify-content: flex-start; }
+:root[data-theme="silentnight"] .ov-top .over { display: block; margin-bottom: 4px; color: var(--ink-2); font-size: 14px; }
+:root[data-theme="silentnight"][data-face="day"] .ov-top { --warn: #6b4107; }
+:root[data-theme="silentnight"] .ov-top .kpis { display: flex; flex: 0 1 auto; gap: 0 38px; margin: 0; border: 0; }
+:root[data-theme="silentnight"] .ov-top .kpi { display: flex; flex-direction: column; padding: 0; border: 0; }
+:root[data-theme="silentnight"] .ov-top .kpi .l { order: -1; margin: 0; color: var(--ink-2); font-size: 13px; letter-spacing: 0; }
+:root[data-theme="silentnight"] .ov-top .kpi .v { color: var(--ink); font: 400 31px/1.25 var(--font-d); font-variant-numeric: tabular-nums; letter-spacing: -.015em; }
+:root[data-theme="silentnight"] .ov-top .kpi .v .unit { color: var(--ink-3); font-size: 17px; }
+:root[data-theme="silentnight"] .ov-top .kpi .s { margin: 0; color: var(--ink-3); font-size: 12.5px; }
+:root[data-theme="silentnight"] .ov-map { height: calc(100vh - 258px - var(--dock)); height: calc(100svh - 258px - var(--dock)); min-height: 330px; margin-top: -4px; }
+:root[data-theme="silentnight"] .ov-map .sn-map { height: 100%; }
+:root[data-theme="silentnight"] .ov-map .fw-detail { bottom: 14px; max-height: calc(100% - 90px); }
+/* then its bands: what needs a look as cards in a row, the servers as tiles */
+:root[data-theme="silentnight"] .ov-need { padding: 0; border: 0; background: none; box-shadow: none; }
+:root[data-theme="silentnight"] .ov-need .alerts-box { max-height: none; margin: 0; padding: 0; overflow: visible; }
+:root[data-theme="silentnight"] .ov-need .list { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px; }
+:root[data-theme="silentnight"] .ov-need .li { margin: 0; padding: 17px 20px; border: 1px solid var(--sn-glass-line); border-radius: 18px; background: var(--surface); font-size: 14px; }
+:root[data-theme="silentnight"] .ov > .panel .list:has(> a[href^="/servers/"]) { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 2px 26px; }
+:root[data-theme="silentnight"] .ov > .panel .list:has(> a[href^="/servers/"]) .li { flex-wrap: wrap; border-bottom-color: var(--line); }
+
+@media (max-width: 1080px) {
+  :root[data-theme="silentnight"] .ov-top { flex-direction: column; align-items: stretch; }
+  :root[data-theme="silentnight"] .ov-top .kpis { justify-content: space-between; }
+  :root[data-theme="silentnight"] .nav a { min-width: 64px; padding: 0 5px; }
+}
+@media (max-width: 700px) {
+  :root[data-theme="silentnight"] { --dock: 78px; }
+  :root[data-theme="silentnight"] .top { gap: 10px; }
+  :root[data-theme="silentnight"] .top .brand { min-width: 0; }
+  :root[data-theme="silentnight"] .top .brand span { display: none; }
+  /* the dock keeps the pages' signs; the one in view has its name */
+  :root[data-theme="silentnight"] .nav { gap: 0; padding: 5px; border-radius: 20px; -webkit-mask-image: none; mask-image: none; }
+  :root[data-theme="silentnight"] .nav a { display: flex; align-items: center; justify-content: center; gap: 6px; min-width: 0; width: 35px; height: 44px; padding: 0; border-radius: 15px; }
+  :root[data-theme="silentnight"] .nav a span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  :root[data-theme="silentnight"] :is(.page-head h1, .page-h h1) { font-size: 42px; }
+  :root[data-theme="silentnight"] .page-head { margin: 20px 0 26px; }
+  :root[data-theme="silentnight"] .panel { padding: 18px 16px; border-radius: 18px; }
+  :root[data-theme="silentnight"] .pm-stat { min-width: 0; flex: 1 1 28%; padding: 10px 8px; }
+  :root[data-theme="silentnight"] .pm-strip:has(> :nth-child(4):last-child) .pm-stat { flex-basis: 42%; }
+  :root[data-theme="silentnight"] .ov-top .kpis { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 20px; }
+  :root[data-theme="silentnight"] .ov-top .kpi .v { font-size: 27px; }
+  :root[data-theme="silentnight"] .ov-map { height: 66svh; }
+}
+@media (prefers-reduced-motion: reduce) { :root[data-theme="silentnight"] .nav a .ic { transition: none; } }
+
+/* the sign-in's corners */
+:root[data-theme="silentnight"] .face-sw.face-corner { position: fixed; top: 22px; right: 24px; z-index: 5; }
+:root[data-theme="silentnight"] .login-seg { display: none !important; }
+:root[data-theme="silentnight"] .login-lang { position: absolute; top: 18px; right: 92px; z-index: 2; display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 6px 0 12px; border: 1px solid var(--sn-glass-line); border-radius: 18px; background: var(--sn-glass); color: var(--ink); cursor: pointer; }
+:root[data-theme="silentnight"] .login-lang select { height: 34px; padding: 0 8px 0 0; border: 0; background: transparent; color: inherit; font-size: 13px; cursor: pointer; appearance: none; -webkit-appearance: none; }
+:root[data-theme="silentnight"] .login-lang select:focus-visible { outline: none; }
+:root[data-theme="silentnight"] .login-lang:focus-within { box-shadow: 0 0 0 2px var(--accent); }
+:root[data-theme="silentnight"] .login-lang option { color: #10264f; }
+:root[data-theme="silentnight"] button.chip { background: none; }

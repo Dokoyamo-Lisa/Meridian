@@ -57,11 +57,22 @@ var pageTones = map[string]pageTone{
 	// device is set); crimson is the pages' .look-farewell rules' own
 	"farewell": {"light", "#f4f1ea", "#faf8f3", "rgba(23,58,120,.14)", "rgba(23,58,120,.28)", "#1b2a4a", "#3c4a68", "#56627c", "#173a78", "#1f5c9e", "#8f5d0e",
 		serifDisplay, "italic", "400", "radial-gradient(70vw 30vw at 50% -8%,rgba(23,58,120,.08),transparent 70%)"},
+	// Silent Night: a village under snow - by day its pale morning, by night the blue hour (silentNight)
+	"silentnight": {"light", "#e6f0fc", "#f6faff", "rgba(30,72,140,.13)", "rgba(30,72,140,.26)", "#10264f", "#34507f", "#4f6890", "#1f5bb8", "#1b6d9e", "#8a5708",
+		sansDisplay, "normal", "200", "linear-gradient(#bcd8f8,#e6f0fc 60vh)"},
 }
 
 // farewellNight is the Farewell Letter look by night: the city's dark blue, lamplight blue for the ink.
 var farewellNight = pageTone{"dark", "#060a14", "#0c1322", "rgba(169,200,255,.13)", "rgba(169,200,255,.26)", "#e3e9f5", "#b9c6de", "#93a1bc", "#a9c8ff", "#8fc0ff", "#f0c27a",
 	serifDisplay, "italic", "400", "radial-gradient(70vw 34vw at 50% -10%,rgba(169,200,255,.08),transparent 70%)"}
+
+// silentNight is the Silent Night look by night (pageTones has its morning): the blue hour, with the
+// warm light of a window kept for what needs a look.
+var silentNight = pageTone{"dark", "#071230", "#0e1d47", "rgba(170,203,255,.14)", "rgba(170,203,255,.28)", "#edf4ff", "#c0d2f2", "#93abd6", "#9cc6ff", "#8fdcff", "#ffc987",
+	sansDisplay, "normal", "200", "radial-gradient(70vw 40vw at 50% -10%,rgba(90,140,255,.22),transparent 70%)"}
+
+// nightFaces are the looks with a face for each half of the day, by their night one.
+var nightFaces = map[string]pageTone{"farewell": farewellNight, "silentnight": silentNight}
 
 func (t pageTone) vars() string {
 	return fmt.Sprintf("color-scheme:%s;--page:%s;--surface:%s;--line:%s;--line2:%s;--ink:%s;--ink2:%s;--ink3:%s;--accent:%s;--good:%s;--warn:%s;"+
@@ -74,8 +85,8 @@ func lookCSS(tone string) template.CSS {
 	if tone == "auto" {
 		return template.CSS(":root{" + pageTones["ice"].vars() + "}@media (prefers-color-scheme:light){:root{" + pageTones["paper"].vars() + "}}")
 	}
-	if tone == "farewell" {
-		return template.CSS(":root{" + pageTones["farewell"].vars() + "}@media (prefers-color-scheme:dark){:root{" + farewellNight.vars() + "}}")
+	if night, ok := nightFaces[tone]; ok {
+		return template.CSS(":root{" + pageTones[tone].vars() + "}@media (prefers-color-scheme:dark){:root{" + night.vars() + "}}")
 	}
 	t, ok := pageTones[tone]
 	if !ok {
@@ -120,6 +131,7 @@ h2{font-size:12px;font-weight:600;letter-spacing:.08em;margin:0 0 14px;color:var
 .look-farewell h1{font-style:normal;font-weight:500;letter-spacing:.04em}.look-farewell h2{font:500 16px/1.3 var(--display);letter-spacing:.06em}
 .look-farewell section{border-top-color:transparent;background:linear-gradient(90deg,var(--line2),rgba(176,38,63,.4) 30%,transparent 70%) top/100% 1px no-repeat}
 .look-farewell .bar i{background:linear-gradient(90deg,var(--accent),#b0263f)}.look-farewell :is(.lang-pick,.lang-pick :is(a,button)){border-radius:2px}
+.look-silentnight .brand{font:300 17px/1 var(--display);letter-spacing:.02em;text-transform:none;color:var(--ink)}.look-silentnight .brand .mark{width:22px;height:22px}.look-silentnight h1{font-weight:200;letter-spacing:-.02em}
 .look-umbrella .brand{letter-spacing:.42em;font-weight:600}.look-umbrella h1{text-transform:uppercase;letter-spacing:.08em;font-weight:500;font-size:26px}
 .look-umbrella h2{text-transform:uppercase;letter-spacing:.16em;font-size:11px}
 .look-postmodern body{background-image:radial-gradient(rgba(23,21,26,.15) 1.2px,transparent 1.6px);background-size:22px 22px}

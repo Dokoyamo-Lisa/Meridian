@@ -1,6 +1,6 @@
 package panel
 
-// Health checks. Every agent scans its server every few minutes for signs that it was broken into or
+// Health checks. Every agent scans its server every 15 minutes for signs that it was broken into or
 // is abused (internal/agent/health) and reports what it finds. The panel keeps each finding as a
 // risk, recognised again by its key, and the operator decides about every one: expected (this is
 // mine - never flag it again, on this server or on all), acknowledged (seen - flag it again if it
@@ -32,33 +32,34 @@ func sevRank(s string) int { return slices.Index(severities, s) }
 
 var findKinds = []string{proto.FindMiner, proto.FindProcess, proto.FindCPU, proto.FindPort, proto.FindAccount, proto.FindSSHKeys,
 	proto.FindPreload, proto.FindCron, proto.FindService, proto.FindModule, proto.FindSSH, proto.FindTraffic, proto.FindLoad,
-	proto.FindBinary, proto.FindFile, proto.FindUpdate}
+	proto.FindBinary, proto.FindFile, proto.FindUpdate, proto.FindLogs, proto.FindDisk, proto.FindGuard}
 
 var riskStatuses = []string{"open", "acknowledged", "expected"}
 
 type riskView struct {
-	ID         int64  `json:"id"`
-	AccountID  int64  `json:"-"`
-	ServerID   int64  `json:"server_id"`
-	Server     string `json:"server" doc:"The server's name"`
-	Key        string `json:"key" doc:"What was found, in a form that stays the same when it is found again, e.g. port:tcp:31337 or ssh-login:root:203.0.113.5"`
-	Kind       string `json:"kind" doc:"miner, process, cpu, port, account, ssh_keys, preload, cron, service, module, ssh, traffic, load, binary, file or update"`
-	Severity   string `json:"severity" doc:"info | warning | high | critical"`
-	Title      string `json:"title"`
-	Detail     string `json:"detail" doc:"What exactly, and what to do"`
-	FirstSeen  int64  `json:"first_seen"`
-	LastSeen   int64  `json:"last_seen"`
-	Count      int    `json:"count" doc:"How many times it was found"`
-	Active     bool   `json:"active" doc:"It still holds - a process still runs, a port is still open; false for something that happened once"`
-	Status     string `json:"status" doc:"open, acknowledged (seen: flagged again if it happens again) or expected (never flagged again)"`
-	DecidedBy  string `json:"decided_by" doc:"Who decided the status, empty when nobody did"`
-	DecidedAt  int64  `json:"decided_at"`
-	Everywhere bool   `json:"expected_everywhere" doc:"This key is expected on every server"`
-	// what can be done about it (protect.go): offered by the agent, done only when the supervisor
-	// confirms it in the browser
-	Fix  *fixView        `json:"fix,omitempty" doc:"A protective step the server offers: done only when the supervisor confirms it in the panel"`
-	Step *protectionView `json:"step,omitempty" doc:"The last protective step taken about it, and how it went"`
-	fix  string          // the fix as stored (JSON)
+	ID           int64           `json:"id"`
+	AccountID    int64           `json:"-"`
+	ServerID     int64           `json:"server_id"`
+	Server       string          `json:"server" doc:"The server's name"`
+	Key          string          `json:"key" doc:"What was found, in a form that stays the same when it is found again, e.g. port:tcp:31337 or ssh-login:root:203.0.113.5"`
+	Kind         string          `json:"kind" doc:"miner, process, cpu, port, account, ssh_keys, preload, cron, service, module, ssh, traffic, load, binary, file, update, logs, disk or guard"`
+	Watch        string          `json:"watch" doc:"Which of the health check's watches found it (see watch_off on a server)"`
+	Severity     string          `json:"severity" doc:"info | warning | high | critical"`
+	Title        string          `json:"title"`
+	Detail       string          `json:"detail" doc:"What exactly, and what to do"`
+	FirstSeen    int64           `json:"first_seen"`
+	LastSeen     int64           `json:"last_seen"`
+	Count        int             `json:"count" doc:"How many times it was found"`
+	Active       bool            `json:"active" doc:"It still holds - a process still runs, a port is still open; false for something that happened once"`
+	Status       string          `json:"status" doc:"open, acknowledged (seen: flagged again if it happens again) or expected (never flagged again)"`
+	DecidedBy    string          `json:"decided_by" doc:"Who decided the status, empty when nobody did"`
+	DecidedAt    int64           `json:"decided_at"`
+	Everywhere   bool            `json:"expected_everywhere" doc:"This key is expected on every server"`
+	Evidence     *proto.Evidence `json:"evidence,omitempty" doc:"What was seen of the process when this was first found - kept after the process ended (agents 1.7.5 and later). Never a command line or an environment"`
+	EvidenceLast *proto.Evidence `json:"evidence_last,omitempty" doc:"The same from the last time it was found, when that was another process"`
+	Fix          *fixView        `json:"fix,omitempty" doc:"A protective step the server offers: done only when the supervisor confirms it in the panel"`
+	Step         *protectionView `json:"step,omitempty" doc:"The last protective step taken about it, and how it went"`
+	fix          string          // the fix as stored (JSON)
 }
 
 type riskDecision struct {
@@ -72,24 +73,28 @@ type riskDecided struct {
 }
 
 type serverHealth struct {
-	BaselineAt int64       `json:"baseline_at" doc:"When the first scan recorded what is normal on the server; 0 = no scan yet (agents before 1.0 do not scan)"`
-	ScannedAt  int64       `json:"scanned_at" doc:"The last scan that reached the panel"`
-	Open       int         `json:"open" doc:"Open risks"`
-	Worst      string      `json:"worst" doc:"The most serious open risk's severity; empty when none is open"`
-	Risks      []*riskView `json:"risks" doc:"Every risk found on the server, open ones first, most serious first"`
+	BaselineAt int64            `json:"baseline_at" doc:"When the first scan recorded what is normal on the server; 0 = no scan yet (agents before 1.0 do not scan)"`
+	ScannedAt  int64            `json:"scanned_at" doc:"The last scan that reached the panel"`
+	Open       int              `json:"open" doc:"Open risks"`
+	Worst      string           `json:"worst" doc:"The most serious open risk's severity; empty when none is open"`
+	Coverage   []proto.Coverage `json:"coverage" doc:"How much the last scan saw, part by part (programs, listeners, firewall, connections, sign-ins): when it last saw all of it, and what kept it from that; empty = the agent does not say (before 1.7.5)"`
+	Risks      []*riskView      `json:"risks" doc:"Every risk found on the server, open ones first, most serious first"`
 }
 
 const riskCols = `r.id, r.account_id, r.server_id, s.name, r.key, r.kind, r.severity, r.title, r.detail, r.first_seen, r.last_seen,
 r.count, r.active, r.status, r.decided_by, r.decided_at,
-EXISTS(SELECT 1 FROM risk_rules x WHERE x.account_id = r.account_id AND x.key = r.key), r.fix`
+EXISTS(SELECT 1 FROM risk_rules x WHERE x.account_id = r.account_id AND x.key = r.key), r.fix, r.evidence, r.evidence_last`
 
 const riskOrder = ` ORDER BY CASE r.status WHEN 'open' THEN 0 WHEN 'acknowledged' THEN 1 ELSE 2 END,
 CASE r.severity WHEN 'critical' THEN 0 WHEN 'high' THEN 1 WHEN 'warning' THEN 2 ELSE 3 END, r.last_seen DESC, r.id DESC`
 
 func scanRisk(row interface{ Scan(...any) error }) (*riskView, error) {
 	v := &riskView{}
+	var first, last string
 	err := row.Scan(&v.ID, &v.AccountID, &v.ServerID, &v.Server, &v.Key, &v.Kind, &v.Severity, &v.Title, &v.Detail, &v.FirstSeen,
-		&v.LastSeen, &v.Count, &v.Active, &v.Status, &v.DecidedBy, &v.DecidedAt, &v.Everywhere, &v.fix)
+		&v.LastSeen, &v.Count, &v.Active, &v.Status, &v.DecidedBy, &v.DecidedAt, &v.Everywhere, &v.fix, &first, &last)
+	v.Evidence, v.EvidenceLast = readEvidence(first), readEvidence(last)
+	v.Watch = proto.WatchOf(v.Kind, v.Key)
 	if f := storedFix(v.fix); f != nil {
 		v.Fix = describeFix(*f)
 	}
@@ -207,8 +212,10 @@ func (p *Panel) apiServerHealth(w http.ResponseWriter, r *http.Request, a *Accou
 		return err
 	}
 	var sh serverHealth
-	err = p.db.QueryRowContext(r.Context(), `SELECT baseline_at, scanned_at FROM server_health WHERE server_id = ?`, srv.ID).
-		Scan(&sh.BaselineAt, &sh.ScannedAt)
+	var cover string
+	err = p.db.QueryRowContext(r.Context(), `SELECT baseline_at, scanned_at, coverage FROM server_health WHERE server_id = ?`, srv.ID).
+		Scan(&sh.BaselineAt, &sh.ScannedAt, &cover)
+	sh.Coverage = readCoverage(cover)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return err
 	}
@@ -320,7 +327,57 @@ func (p *Panel) decideRisk(ctx context.Context, v *riskView, decision, scope, wh
 	_, err = p.db.Exec1(`INSERT INTO risk_events (server_id, risk_id, ts, kind, actor, detail) VALUES (?, ?, ?, 'decided', ?, ?)`,
 		v.ServerID, v.ID, t, who, what+" "+where) // the history (audit_health.go)
 	logErr("risk history", err)
+	if v.Kind == proto.FindMiner { // the security mode never stops an expected one (servguard.go)
+		p.touchAccount(v.AccountID)
+	}
 	return changed, nil
+}
+
+type risksRead struct {
+	IDs []int64 `json:"ids" doc:"The open risks that were on the screen (at most 1000): one found since is not among them and stays open"`
+}
+
+type risksReadDone struct {
+	Changed int `json:"changed" doc:"How many were acknowledged; ones no longer open are left as they are"`
+}
+
+// apiReadRisks acknowledges every risk the supervisor has in front of them at once ("Mark all as
+// read"): seen, and flagged again if it happens again.
+func (p *Panel) apiReadRisks(w http.ResponseWriter, r *http.Request, a *Account) error {
+	var in risksRead
+	if err := readJSON(r, &in); err != nil {
+		return err
+	}
+	if len(in.IDs) == 0 || len(in.IDs) > 1000 {
+		return errStatus(http.StatusBadRequest, "ids lists the risks to mark as read, from 1 to 1000")
+	}
+	ids, _ := json.Marshal(in.IDs)
+	t, who := now(), cleanName(p.actorName(r, a), 120)
+	n := 0
+	err := p.db.Write(r.Context(), func(tx *sql.Tx) error {
+		n = 0
+		const mine = ` status = 'open' AND account_id = ? AND id IN (SELECT value FROM json_each(?))`
+		// each one's history (audit_health.go), then the decision
+		if _, err := tx.Exec(`INSERT INTO risk_events (server_id, risk_id, ts, kind, actor, detail)
+			SELECT server_id, id, ?, 'decided', ?, 'acknowledged with all the others' FROM risks WHERE`+mine, t, who, a.ID, string(ids)); err != nil {
+			return err
+		}
+		res, err := tx.Exec(`UPDATE risks SET status = 'acknowledged', decided_by = ?, decided_at = ? WHERE`+mine, who, t, a.ID, string(ids))
+		if err != nil {
+			return err
+		}
+		c, _ := res.RowsAffected()
+		n = int(c)
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	if n > 0 {
+		p.event(a.ID, "info", "risk_decided", 0, 0, a.ID, fmt.Sprintf("%s marked %d health risk(s) as read", who, n), map[string]any{"decision": "acknowledged", "count": n})
+	}
+	writeJSON(w, http.StatusOK, risksReadDone{Changed: n})
+	return nil
 }
 
 // ---------------------------------------------------------------- reports
@@ -344,6 +401,9 @@ func cleanFinding(f *proto.Finding) bool {
 	if f.Fix != nil && !cleanFix(f.Fix) {
 		f.Fix = nil // something this panel would not send back to the agent
 	}
+	if f.Evidence != nil {
+		cleanEvidence(f.Evidence, now())
+	}
 	return f.Title != ""
 }
 
@@ -354,6 +414,7 @@ func (p *Panel) ingestHealth(ctx context.Context, srv *Server, h *proto.Health) 
 	if h == nil || len(h.ID) > 64 {
 		return
 	}
+	p.scans.Store(srv.ID, now())
 	dropped := 0
 	if len(h.Findings) > 500 {
 		dropped = len(h.Findings) - 500
@@ -364,9 +425,12 @@ func (p *Panel) ingestHealth(ctx context.Context, srv *Server, h *proto.Health) 
 	}
 	sort.Slice(h.Findings, func(i, j int) bool { return h.Findings[i].Seq < h.Findings[j].Seq })
 	t := now()
-	var build *proto.Finding
+	// what the panel itself finds: a changed agent, and management ports it can reach now
+	own := p.reachFindings(ctx, srv)
 	if f := p.agentBuildFinding(srv, h.Agent); f != nil {
-		build = f
+		own = append(own, *f)
+	}
+	for _, f := range own {
 		h.Active = append(h.Active, f.Key)
 	}
 	if h.Active == nil {
@@ -409,12 +473,12 @@ func (p *Panel) ingestHealth(ctx context.Context, srv *Server, h *proto.Health) 
 				return err
 			}
 		}
-		if build != nil {
+		for _, f := range own {
 			var on bool
-			_ = tx.QueryRow(`SELECT active FROM risks WHERE server_id = ? AND key = ?`, srv.ID, build.Key).Scan(&on)
+			_ = tx.QueryRow(`SELECT active FROM risks WHERE server_id = ? AND key = ?`, srv.ID, f.Key).Scan(&on)
 			if !on {
-				build.At = t
-				if err := p.applyFinding(tx, srv, *build); err != nil {
+				f.At = t
+				if err := p.applyFinding(tx, srv, f); err != nil {
 					return err
 				}
 			}
@@ -431,10 +495,10 @@ func (p *Panel) ingestHealth(ctx context.Context, srv *Server, h *proto.Health) 
 		if err := activeChanges(tx, srv.ID, before, scanned); err != nil { // held, stopped, resolved after a step
 			return err
 		}
-		_, err = tx.Exec(`INSERT INTO server_health (server_id, health_id, seq, baseline_at, scanned_at) VALUES (?, ?, ?, ?, ?)
+		_, err = tx.Exec(`INSERT INTO server_health (server_id, health_id, seq, baseline_at, scanned_at, coverage) VALUES (?, ?, ?, ?, ?, ?)
 			ON CONFLICT(server_id) DO UPDATE SET health_id = excluded.health_id, seq = excluded.seq,
-			baseline_at = excluded.baseline_at, scanned_at = excluded.scanned_at`,
-			srv.ID, h.ID, top, max(h.BaselineAt, 0), scanned)
+			baseline_at = excluded.baseline_at, scanned_at = excluded.scanned_at, coverage = excluded.coverage`,
+			srv.ID, h.ID, top, max(h.BaselineAt, 0), scanned, cleanCoverage(h.Coverage, t))
 		return err
 	})
 	logErr("health report", err)
@@ -447,10 +511,11 @@ func (p *Panel) applyFinding(tx *sql.Tx, srv *Server, f proto.Finding) error {
 	var rule sql.NullString
 	_ = tx.QueryRow(`SELECT decided_by FROM risk_rules WHERE account_id = ? AND key = ?`, srv.AccountID, f.Key).Scan(&rule)
 	var id, notified int64
+	var first, last string // the evidence kept so far
 	var status, sev, decidedBy string
 	var decidedAt int64
-	err := tx.QueryRow(`SELECT id, status, severity, notified_at, decided_by, decided_at FROM risks WHERE server_id = ? AND key = ?`,
-		srv.ID, f.Key).Scan(&id, &status, &sev, &notified, &decidedBy, &decidedAt)
+	err := tx.QueryRow(`SELECT id, status, severity, notified_at, decided_by, decided_at, evidence, evidence_last FROM risks WHERE server_id = ? AND key = ?`,
+		srv.ID, f.Key).Scan(&id, &status, &sev, &notified, &decidedBy, &decidedAt, &first, &last)
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
 		status, decidedBy, decidedAt = "open", "", 0
@@ -458,8 +523,8 @@ func (p *Panel) applyFinding(tx *sql.Tx, srv *Server, f proto.Finding) error {
 			status, decidedBy, decidedAt = "expected", rule.String, f.At
 		}
 		res, err := tx.Exec(`INSERT INTO risks (account_id, server_id, key, kind, severity, title, detail, first_seen, last_seen,
-			count, active, status, decided_by, decided_at, fix) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?)`,
-			srv.AccountID, srv.ID, f.Key, f.Kind, f.Severity, f.Title, f.Detail, f.At, f.At, f.Lasting, status, decidedBy, decidedAt, fixJSON(f.Fix))
+			count, active, status, decided_by, decided_at, fix, evidence) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?)`,
+			srv.AccountID, srv.ID, f.Key, f.Kind, f.Severity, f.Title, f.Detail, f.At, f.At, f.Lasting, status, decidedBy, decidedAt, fixJSON(f.Fix), evidenceJSON(f.Evidence))
 		if err != nil {
 			return err
 		}
@@ -482,9 +547,16 @@ func (p *Panel) applyFinding(tx *sql.Tx, srv *Server, f proto.Finding) error {
 	case status == "acknowledged":
 		status, decidedBy, decidedAt = "open", "", 0 // it happened again
 	}
+	switch { // the first evidence stays as it is; the last is another process's
+	case f.Evidence == nil:
+	case first == "":
+		first = evidenceJSON(f.Evidence)
+	case !sameProcess(readEvidence(first), f.Evidence):
+		last = evidenceJSON(f.Evidence)
+	}
 	if _, err := tx.Exec(`UPDATE risks SET kind = ?, severity = ?, title = ?, detail = ?, last_seen = MAX(last_seen, ?), count = count + 1,
-		status = ?, decided_by = ?, decided_at = ?, fix = ? WHERE id = ?`,
-		f.Kind, f.Severity, f.Title, f.Detail, f.At, status, decidedBy, decidedAt, fixJSON(f.Fix), id); err != nil {
+		status = ?, decided_by = ?, decided_at = ?, fix = ?, evidence = ?, evidence_last = ? WHERE id = ?`,
+		f.Kind, f.Severity, f.Title, f.Detail, f.At, status, decidedBy, decidedAt, fixJSON(f.Fix), first, last, id); err != nil {
 		return err
 	}
 	if err := findingEvent(tx, srv.ID, id, f, status); err != nil { // the history (audit_health.go)
@@ -496,8 +568,8 @@ func (p *Panel) applyFinding(tx *sql.Tx, srv *Server, f proto.Finding) error {
 	return nil
 }
 
-// riskEvent puts a risk in the timeline - and so, for high and critical ones, in the notifications
-// (the "health" group).
+// riskEvent puts a risk in the timeline - and so, for high and critical ones and for a program that
+// keeps using the processor, in the notifications (the "health" group).
 func (p *Panel) riskEvent(tx *sql.Tx, srv *Server, id int64, f proto.Finding) error {
 	level := "info"
 	switch f.Severity {
@@ -506,9 +578,13 @@ func (p *Panel) riskEvent(tx *sql.Tx, srv *Server, id int64, f proto.Finding) er
 	case proto.SevWarning:
 		level = "warn"
 	}
+	kind := "risk_" + f.Severity
+	if f.Kind == proto.FindCPU {
+		kind = "risk_cpu"
+	}
 	data, _ := json.Marshal(map[string]any{"risk": id, "severity": f.Severity, "key": f.Key})
 	if _, err := tx.Exec(`INSERT INTO events (ts, account_id, level, kind, server_id, message, data) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-		now(), srv.AccountID, level, "risk_"+f.Severity, srv.ID, srv.Name+": "+f.Title, string(data)); err != nil {
+		now(), srv.AccountID, level, kind, srv.ID, srv.Name+": "+f.Title, string(data)); err != nil {
 		return err
 	}
 	_, err := tx.Exec(`UPDATE risks SET notified_at = ? WHERE id = ?`, now(), id)

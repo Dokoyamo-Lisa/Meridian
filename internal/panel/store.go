@@ -113,6 +113,29 @@ func (p *Panel) subsOf(ctx context.Context, accountID int64) ([]*Sub, error) {
 	return out, rows.Err()
 }
 
+// subNames are an account's users' names (0: every account's).
+func (p *Panel) subNames(ctx context.Context, accountID int64) (map[int64]string, error) {
+	q, args := `SELECT id, name FROM subs`, []any{}
+	if accountID > 0 {
+		q, args = q+` WHERE account_id = ?`, append(args, accountID)
+	}
+	rows, err := p.db.QueryContext(ctx, q, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[int64]string{}
+	for rows.Next() {
+		var id int64
+		var name string
+		if err := rows.Scan(&id, &name); err != nil {
+			return nil, err
+		}
+		out[id] = name
+	}
+	return out, rows.Err()
+}
+
 func (p *Panel) subByID(ctx context.Context, id int64) (*Sub, error) {
 	return scanSub(p.db.QueryRowContext(ctx, `SELECT `+subCols+` FROM subs WHERE id = ?`, id))
 }

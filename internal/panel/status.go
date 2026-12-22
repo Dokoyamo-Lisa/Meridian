@@ -527,7 +527,7 @@ func (p *Panel) apiStatus(w http.ResponseWriter, r *http.Request) {
 type statusLive struct {
 	T       int64                    `json:"t"`
 	Servers map[string][]statusPoint `json:"servers" doc:"Per server id: [time, up, down] since the given time"`
-	LiveMS  int                      `json:"live_ms,omitempty" doc:"For the supervisor: how often new points come now, in milliseconds - the agents report every second while the dashboard is open (agent 1.7.0)"`
+	LiveMS  int                      `json:"live_ms,omitempty" doc:"For the supervisor: how often new points come now, in milliseconds - the agents send their speeds every second while the dashboard is open (agent 1.7.0)"`
 }
 
 type statusPoint [3]int64
@@ -552,7 +552,7 @@ func (p *Panel) apiStatusLive(w http.ResponseWriter, r *http.Request) {
 		if s.FirstSeenAt == 0 || s.StatusHidden {
 			continue
 		}
-		if sup && s.Online && s.caps().LiveSpeed {
+		if sup && s.Online && p.livePace(s, liveMS) > 0 {
 			watched = append(watched, s.ID)
 		}
 		ls := p.live.get(s.ID)
@@ -569,11 +569,11 @@ func (p *Panel) apiStatusLive(w http.ResponseWriter, r *http.Request) {
 			out.Servers[strconv.FormatInt(s.ID, 10)] = pts
 		}
 	}
-	// the supervisor's dashboard: its servers report every second while it is open (livespeed.go);
+	// the supervisor's dashboard: its servers send their speeds every second while it is open (livespeed.go);
 	// visitors of a public status page never change how often servers report
 	if sup {
-		p.mon.watchSpeed(watched, time.Now())
-		if len(watched) > 0 && p.liveFaster() {
+		p.mon.watchSpeed(watched, liveMS, time.Now())
+		if len(watched) > 0 {
 			out.LiveMS = liveMS
 		}
 	}

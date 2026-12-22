@@ -56,6 +56,7 @@ type serverAccess struct {
 	Applied   bool   `json:"applied" doc:"The server applied the port policy the panel sends"`
 	Problem   string `json:"problem" doc:"What is wrong with the port policy on the server now (empty: nothing)"`
 	Allowlist string `json:"allowlist" doc:"The IP allowlist: off, trial or on"`
+	Shell     string `json:"shell" doc:"The turtle shell - its own ports let in only your other servers and the panel: off, trial or on"`
 	Users     bool   `json:"users" doc:"Its protocols let in only the addresses users registered"`
 }
 
@@ -71,9 +72,9 @@ func stateWord(on bool, until int64) string {
 
 // accessOf summarizes a server's access from what is stored and what its agent last reported.
 func (p *Panel) accessOf(s *Server) serverAccess {
-	v := serverAccess{Policy: "off", Allowlist: "off"}
+	v := serverAccess{Policy: "off", Allowlist: "off", Shell: "off"}
 	if sa := s.Allowlist; sa != nil {
-		v.Allowlist, v.Users = stateWord(sa.On, sa.Until), sa.Users
+		v.Allowlist, v.Shell, v.Users = stateWord(sa.On, sa.Until), stateWord(sa.Shell, sa.ShellUntil), sa.Users
 	}
 	if sp := s.Policy; sp != nil {
 		v.Policy = stateWord(sp.On, sp.Until)

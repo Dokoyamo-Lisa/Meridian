@@ -337,6 +337,39 @@ type Collected struct {
 	Dests   []proto.DestSeen
 }
 
+// Totals is what each user (sub, node) sent and received by the interfaces' own counters. It takes
+// nothing from Collect.
+func (e *Engine) Totals() map[[2]int64][2]int64 {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if len(e.applied) == 0 {
+		return nil
+	}
+	client, err := wgctrl.New()
+	if err != nil {
+		return nil
+	}
+	defer client.Close()
+	out := map[[2]int64][2]int64{}
+	for name, w := range e.applied {
+		dev, err := client.Device(name)
+		if err != nil {
+			continue
+		}
+		subOf := map[string]int64{}
+		for _, p := range w.Peers {
+			subOf[p.PublicKey] = p.SubID
+		}
+		for _, p := range dev.Peers {
+			if sub, ok := subOf[p.PublicKey.String()]; ok {
+				v := out[[2]int64{sub, w.NodeID}]
+				out[[2]int64{sub, w.NodeID}] = [2]int64{v[0] + p.ReceiveBytes, v[1] + p.TransmitBytes}
+			}
+		}
+	}
+	return out
+}
+
 // Collect returns traffic and presence per device since the last call.
 func (e *Engine) Collect(connLog, destLog bool) Collected {
 	e.mu.Lock()

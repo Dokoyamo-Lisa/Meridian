@@ -2,8 +2,8 @@ import { useEffect, useMemo, useState } from 'preact/hooks'
 import { DestRow, SiteList, SiteRow, User, bytes, get, ServerBrief } from '../api'
 import { intlLocale, t, tCount } from '../i18n.ts'
 import { Icon } from '../icons'
-import { Ago, Empty, ErrorBox, Loading, More, Search, Seg, useAsync, usePaged } from '../ui'
-import { DestTable } from './Monitor'
+import { Ago, Empty, ErrorBox, Loading, More, Search, Seg, useAsync, usePaged, useResource } from '../ui'
+import { DestTable } from './Records'
 
 // Often visited sites: where users went, folded into the websites it belongs to (youtube.com, not
 // rr3---sn-x.googlevideo.com) and ranked by how often - on how many days, at how many hours - not by
@@ -23,7 +23,7 @@ function useDebounced(v: string, ms = 300) {
   return d
 }
 
-// SitesView: for every user (Monitor), or one (user: that user's page).
+// SitesView: for every user (Audit), or one (user: that user's page).
 export function SitesView(props: { subs?: User[]; servers: ServerBrief[]; user?: number }) {
   const [mode, setMode] = useState<Mode>('sites')
   const [days, setDays] = useState(7)
@@ -103,6 +103,12 @@ export function SitesView(props: { subs?: User[]; servers: ServerBrief[]; user?:
       )}
     </>
   )
+}
+
+// SitesTab: every user's (Audit).
+export function SitesTab(props: { servers: ServerBrief[] }) {
+  const users = useResource<User[]>('/api/users')
+  return <SitesView subs={users.data || []} servers={props.servers} />
 }
 
 function NoDests(props: { searching?: boolean }) {

@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Rosélune API",
-    "version": "1.7.4",
+    "version": "1.7.5",
     "description": "Everything the web panel does, as JSON over HTTP. Authenticate with an API token (Authorization: Bearer mrd_...) or the supervisor's browser session. Users who sign in to their own page reach only the User page operations. Errors are {\"error\": \"...\"} with a 4xx/5xx status."
   },
   "tags": [
@@ -59,7 +59,7 @@
       "name": "IP blocks"
     },
     {
-      "description": "Each agent scans its server every few minutes for signs of a break-in or abuse; you decide about every finding (expected, acknowledged, open). Nothing acts on them.",
+      "description": "Each agent scans its server every 15 minutes for signs of a break-in or abuse; you decide about every finding (expected, acknowledged, open). Nothing acts on them.",
       "name": "Health"
     },
     {
@@ -2602,7 +2602,7 @@
           "Servers"
         ],
         "summary": "Add a server",
-        "description": "Returns the install command to run on the server. protocols lists what to set up once the agent connects.",
+        "description": "Returns the install command to run on the server. protocols lists what to set up once the agent connects. The server starts with the parts of the security mode chosen for new servers (GET /api/security/new-servers; ssh_ban, keys_only, harden and updates unless changed).",
         "operationId": "postServers",
         "requestBody": {
           "content": {
@@ -3569,6 +3569,48 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Protocol"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        }
+      }
+    },
+    "/api/nodes/{id}/check-line": {
+      "post": {
+        "tags": [
+          "Protocols"
+        ],
+        "summary": "Check a protocol's line and its backups",
+        "description": "Every hop of its proxy pass, and of each backup, is tried from the server it starts at: the agent (1.0 or later) opens a TCP connection to the next protocol's port and times it. Nothing passes through. Each hop names the action to poll (GET /api/actions/{id}: ok, addr, ms, error), or why it is not checked. Protocols that speak UDP cannot be checked this way.",
+        "operationId": "postNodesIdCheckLine",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LineCheck"
                 }
               }
             },
@@ -4912,6 +4954,48 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/OkResult"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        }
+      }
+    },
+    "/api/users/limits": {
+      "patch": {
+        "tags": [
+          "Users"
+        ],
+        "summary": "Change the limits of several users at once",
+        "description": "What is given is set on every user named; what is left out stays as each has it. extend_days moves each user's own end date; sites adds to, removes from or replaces each user's blocked sites. A user who cannot be changed is listed in failed and the others are changed.",
+        "operationId": "patchUsersLimits",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UsersBulk"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UsersBulkDone"
                 }
               }
             },
@@ -7609,7 +7693,7 @@
           "Health"
         ],
         "summary": "Turn a server's security mode on, change it or turn it off",
-        "description": "What the server's agent then does by itself: ssh_ban blocks addresses that keep failing to sign in over SSH for a while (5 failures in 10 minutes: an hour; a day after 3 blocks in a day - never a private address, one that signed in over SSH lately, the panel's own or the one this was turned on from); keys_only makes SSH take keys only once an account that may sign in has a key; stop_miners stops a known crypto-miner the health check finds at once. All three false turns it off: the blocks go and SSH takes passwords again where its own settings allow them. What it does now is in guard_now on the server. Needs agent 1.4. Browser sessions only, with confirm: true.",
+        "description": "What the server's agent then does by itself: ssh_ban blocks addresses that keep failing to sign in over SSH for a while (5 failures in 10 minutes: an hour; a day after 3 blocks in a day - never a private address, one that signed in over SSH lately, the panel's own or the one this was turned on from); keys_only makes SSH take keys only once an account that may sign in has a key; stop_miners stops a known crypto-miner once the health check sees it at work (using the processor, or connected to a mining pool), never one marked expected; harden keeps kernel settings safe and updates has the system install its security updates (both agent 1.7.5). All false turns it off: the blocks go and SSH takes passwords again where its own settings allow them. What it does now is in guard_now on the server, and whether each part is in force in protections. Needs agent 1.4. Browser sessions only, with confirm: true.",
         "operationId": "putServersIdGuard",
         "parameters": [
           {
@@ -7637,6 +7721,213 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/GuardOutput"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-scope": "session"
+      }
+    },
+    "/api/security/listening": {
+      "get": {
+        "tags": [
+          "Health"
+        ],
+        "summary": "What listens on every server, at a glance",
+        "description": "How many ports others could reach, how many were reached from outside, and which management ports are among them.",
+        "operationId": "getSecurityListening",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ListeningSummary"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        }
+      }
+    },
+    "/api/servers/{id}/listening": {
+      "get": {
+        "tags": [
+          "Health"
+        ],
+        "summary": "What listens on a server, and who can reach it",
+        "description": "Each port with its program, service or container, the addresses it listens on, what the host's own firewall lets through (rules), and what was seen when it was tried from outside (reach). The three are kept apart: a port nobody tried is unverified.",
+        "operationId": "getServersIdListening",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListeningView"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        }
+      }
+    },
+    "/api/servers/{id}/listening/check": {
+      "post": {
+        "tags": [
+          "Health"
+        ],
+        "summary": "Try a server's ports from outside",
+        "description": "One TCP connection to each port others could reach, closed at once - from the panel, or from another server (agent 1.7.5). UDP cannot be tried this way. The panel does this by itself once a day.",
+        "operationId": "postServersIdListeningCheck",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ListeningCheck"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListeningChecking"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        }
+      }
+    },
+    "/api/security/new-servers": {
+      "get": {
+        "tags": [
+          "Health"
+        ],
+        "summary": "What new servers start with",
+        "description": "Which parts of the security mode are on from the start on a server added to the panel, once its agent connects.",
+        "operationId": "getSecurityNewServers",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NewGuard"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Health"
+        ],
+        "summary": "Choose what new servers start with",
+        "description": "Servers already added are left as they are. Browser sessions only, with confirm: true.",
+        "operationId": "putSecurityNewServers",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewGuardInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NewGuard"
                 }
               }
             },
@@ -8267,6 +8558,238 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ServerAllowlistView"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-scope": "session"
+      }
+    },
+    "/api/servers/{id}/tune": {
+      "post": {
+        "tags": [
+          "Servers"
+        ],
+        "summary": "Set a server up in one go",
+        "description": "Does the steps asked for and skips what is so already: bbr turns on BBR with the fq queue for good; fail2ban blocks addresses that keep failing to sign in over SSH, and keys_only has SSH take keys only once a key has signed in (both are parts of the security mode, PUT /api/servers/{id}/guard); ssh_port moves SSH to a high port: it answers there and on the old port until the panel saw the new one work from outside, and only then is the old one closed - where the panel cannot see that, POST /api/servers/{id}/tune/port finishes the move or goes back; ssh_key lets a public key sign in as root. A step that fails leaves its part of the server as it was. How a server stands is in host_now, an SSH port on its way in ssh_move. On a server that has not connected yet everything waits for its agent. bbr, ssh_port and ssh_key need agent 1.7.5. Browser sessions only, with confirm: true.",
+        "operationId": "postServersIdTune",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TuneInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TuneOutput"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-scope": "session"
+      }
+    },
+    "/api/servers/{id}/tune/port": {
+      "post": {
+        "tags": [
+          "Servers"
+        ],
+        "summary": "Finish moving SSH to its new port, or go back",
+        "description": "While ssh_move on the server says that SSH answers on the old and the new port: finish: true closes the old one - sign in on the new one first; false goes back to the old one. Browser sessions only, with confirm: true.",
+        "operationId": "postServersIdTunePort",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TunePortInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActionRef"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-scope": "session"
+      }
+    },
+    "/api/servers/{id}/shell": {
+      "put": {
+        "tags": [
+          "Health"
+        ],
+        "summary": "Put a server in its turtle shell, or take it out",
+        "description": "In its shell, a server's own ports - SSH and whatever else runs there besides Rosélune - take new connections only from your other servers (those shared with you are not among them) and the panel; proxies (protocols, WireGuard, forwards, relays), Let's Encrypt's check and the ports kept open to everyone in its allowlist are never limited. The addresses follow your servers by themselves, and the server's IP allowlist waits meanwhile. on: true starts a 10-minute trial, which the agent ends by itself, even without the panel, unless POST /api/servers/{id}/shell/keep keeps it. At least one of your other servers has to be online and outside the shell: it is the way in, beside the panel's console. Needs agent 1.5.5. Browser sessions only, with confirm: true.",
+        "operationId": "putServersIdShell",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ShellInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShellView"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-scope": "session"
+      }
+    },
+    "/api/servers/{id}/shell/keep": {
+      "post": {
+        "tags": [
+          "Health"
+        ],
+        "summary": "Keep a server in its turtle shell after the trial",
+        "description": "Ends the 10-minute trial: the server stays in its shell until it is taken out. Do this after checking that you can sign in to it over another server. Browser sessions only, with confirm: true.",
+        "operationId": "postServersIdShellKeep",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AllowlistKeep"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShellView"
                 }
               }
             },
@@ -9183,6 +9706,54 @@
             "description": "Error"
           }
         }
+      }
+    },
+    "/api/risks/read": {
+      "post": {
+        "tags": [
+          "Health"
+        ],
+        "summary": "Mark risks as read, all at once",
+        "description": "Acknowledges the open risks listed: each is flagged again if it happens again. Browser sessions only.",
+        "operationId": "postRisksRead",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RisksRead"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RisksReadDone"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-scope": "session"
       }
     },
     "/api/servers/{id}/health": {
@@ -10185,6 +10756,84 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Turnstile"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-scope": "session"
+      }
+    },
+    "/api/settings/ip-database": {
+      "get": {
+        "tags": [
+          "Settings"
+        ],
+        "summary": "Where users' places come from: DB-IP, or IP2Location LITE when its token is saved",
+        "description": "The token is never shown.",
+        "operationId": "getSettingsIpDatabase",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IpDatabaseView"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Settings"
+        ],
+        "summary": "Save or remove the IP2Location download token",
+        "description": "With a token (free with an IP2Location account) the panel downloads IP2Location LITE and shows users' and connections' places from it, asking DB-IP for what it does not know. Country rules and servers' places stay with DB-IP. Never returned, logged or written into an event; set from the browser only.",
+        "operationId": "putSettingsIpDatabase",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IpDatabaseInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IpDatabaseView"
                 }
               }
             },
@@ -11489,6 +12138,10 @@
             "description": "Seconds between agent reports: pages showing live data refresh at this pace. Signed-in callers only",
             "type": "number"
           },
+          "ip2location": {
+            "description": "Users' places come from IP2Location LITE (PUT /api/settings/ip-database). Signed-in callers only",
+            "type": "boolean"
+          },
           "version": {
             "description": "Signed-in callers only",
             "type": "string"
@@ -12043,7 +12696,7 @@
             "type": "number"
           },
           "live_ms": {
-            "description": "With live=1: how often the speeds change now, in milliseconds - the agents report every second while someone watches (agent 1.7.0). Absent: at the report interval",
+            "description": "With live=1: how often the speeds change now, in milliseconds - while someone watches, agents send them on a channel of their own (500), older agents report every second (1000). Left out: at the usual pace",
             "type": "integer"
           }
         }
@@ -13460,7 +14113,14 @@
                 "$ref": "#/components/schemas/GuardSettings"
               }
             ],
-            "description": "The server's security mode, when the supervisor turned it on (null: off) - see PUT /api/servers/{id}/guard"
+            "description": "The server's security mode (null: off). A server added to the panel starts with what is chosen for new servers (GET /api/security/new-servers) - see PUT /api/servers/{id}/guard"
+          },
+          "watch_off": {
+            "description": "What the server's health check does not tell of (empty: it tells of everything): ssh_logins, ssh_guessing, ssh_settings, ssh_keys, accounts, miners, hidden, shells, cpu, system_programs, own_programs, startup, cron, services, modules, logs, ports, traffic, load, disk or updates",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
           },
           "setup_script": {
             "description": "A script the agent runs on the server after the cores are in place, to ready the environment (as root; 1.4). Set it with PUT /api/servers/{id}/setup",
@@ -13606,6 +14266,29 @@
             ],
             "description": "How the agent prepares the server - its cores from their official releases, and what the host offers - as it goes (agents 1.4 and later)"
           },
+          "protections": {
+            "description": "Each protection asked for (the security mode's parts and the port policy), and whether it was in force when the agent last looked at the server",
+            "items": {
+              "$ref": "#/components/schemas/Protection"
+            },
+            "type": "array"
+          },
+          "host_now": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AgentHostSetup"
+              }
+            ],
+            "description": "How the server stands on what the one-click setup does: congestion control and queue, SSH's ports, whether it takes passwords, whether a key may sign in (agent 1.7.5)"
+          },
+          "ssh_move": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SSHMove"
+              }
+            ],
+            "description": "SSH is on its way to another port (one-click setup): it answers on the old and the new one"
+          },
           "guard_now": {
             "allOf": [
               {
@@ -13694,7 +14377,15 @@
             "type": "boolean"
           },
           "stop_miners": {
-            "description": "Stop a known crypto-miner the health check finds, at once, its program into quarantine",
+            "description": "Stop a known crypto-miner once the health check sees it at work (using the processor, or connected to a mining pool), its program into quarantine; never one marked expected",
+            "type": "boolean"
+          },
+          "harden": {
+            "description": "Keep the kernel's settings on the safe side, live; what they were comes back when this is turned off (agent 1.7.5)",
+            "type": "boolean"
+          },
+          "updates": {
+            "description": "Have Debian's or Ubuntu's unattended-upgrades install security updates every day; the server is never restarted by it (agent 1.7.5)",
             "type": "boolean"
           },
           "trusted": {
@@ -13710,7 +14401,7 @@
             "type": "integer"
           },
           "by": {
-            "description": "Who did",
+            "description": "Who did; empty for what a new server starts with",
             "type": "string"
           }
         }
@@ -13751,6 +14442,15 @@
               "type": "integer"
             },
             "type": "array"
+          },
+          "shell": {
+            "description": "The turtle shell: its own ports let in only your other servers and the panel; the allowlist waits meanwhile",
+            "type": "boolean"
+          },
+          "shell_until": {
+            "description": "While the shell is on trial: when it ends by itself unless kept (Unix seconds; 0 = kept)",
+            "format": "int64",
+            "type": "integer"
           }
         }
       },
@@ -14257,6 +14957,9 @@
           "live_speed": {
             "type": "boolean"
           },
+          "live_stream": {
+            "type": "boolean"
+          },
           "restart_all": {
             "type": "boolean"
           },
@@ -14270,6 +14973,12 @@
             "type": "boolean"
           },
           "guard": {
+            "type": "boolean"
+          },
+          "guard_more": {
+            "type": "boolean"
+          },
+          "tune": {
             "type": "boolean"
           },
           "setup": {
@@ -14429,6 +15138,93 @@
           }
         }
       },
+      "Protection": {
+        "type": "object",
+        "properties": {
+          "part": {
+            "description": "ssh_ban, keys_only, stop_miners, harden, updates or port_policy",
+            "type": "string"
+          },
+          "state": {
+            "description": "on (in force when the agent last looked), off (asked for, not in force), waiting (not yet, for a good reason), stale (the last look is too old: the server is offline or its agent silent) or unknown (the agent does not say)",
+            "type": "string"
+          },
+          "was": {
+            "description": "stale: what the last look found",
+            "type": "string"
+          },
+          "why": {
+            "description": "Why it is not on",
+            "type": "string"
+          },
+          "at": {
+            "description": "When the agent last looked (0: never)",
+            "format": "int64",
+            "type": "integer"
+          }
+        }
+      },
+      "AgentHostSetup": {
+        "type": "object",
+        "properties": {
+          "cc": {
+            "type": "string"
+          },
+          "qdisc": {
+            "type": "string"
+          },
+          "ssh": {
+            "type": "boolean"
+          },
+          "ssh_ports": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "ssh_new": {
+            "type": "integer"
+          },
+          "ssh_since": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "passwords": {
+            "type": "boolean"
+          },
+          "key": {
+            "type": "boolean"
+          },
+          "fail2ban": {
+            "type": "boolean"
+          }
+        }
+      },
+      "SSHMove": {
+        "type": "object",
+        "properties": {
+          "port": {
+            "description": "The new port",
+            "type": "integer"
+          },
+          "old": {
+            "description": "The ports still open beside it",
+            "items": {
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "state": {
+            "description": "checking (the panel is trying the new port from outside), closed (it does not answer there: a firewall at the provider, most likely) or yourself (the panel cannot try it from outside: sign in on it, then finish)",
+            "type": "string"
+          },
+          "since": {
+            "description": "Since when",
+            "format": "int64",
+            "type": "integer"
+          }
+        }
+      },
       "AgentGuardStatus": {
         "type": "object",
         "properties": {
@@ -14443,6 +15239,18 @@
           },
           "stopped": {
             "type": "integer"
+          },
+          "harden": {
+            "type": "string"
+          },
+          "updates": {
+            "type": "string"
+          },
+          "checks": {
+            "items": {
+              "$ref": "#/components/schemas/AgentGuardCheck"
+            },
+            "type": "array"
           }
         }
       },
@@ -14457,6 +15265,24 @@
             "type": "integer"
           },
           "fails": {
+            "type": "integer"
+          }
+        }
+      },
+      "AgentGuardCheck": {
+        "type": "object",
+        "properties": {
+          "part": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          },
+          "why": {
+            "type": "string"
+          },
+          "at": {
+            "format": "int64",
             "type": "integer"
           }
         }
@@ -14504,6 +15330,10 @@
           },
           "allowlist": {
             "description": "The IP allowlist: off, trial or on",
+            "type": "string"
+          },
+          "shell": {
+            "description": "The turtle shell - its own ports let in only your other servers and the panel: off, trial or on",
             "type": "string"
           },
           "users": {
@@ -15499,6 +16329,67 @@
               }
             ],
             "description": "Transport, security and the protocol's own options; omitted fields keep their value (or the default on create). POST /api/protocols/check shows what a draft becomes"
+          }
+        }
+      },
+      "LineCheck": {
+        "type": "object",
+        "properties": {
+          "ways": {
+            "items": {
+              "$ref": "#/components/schemas/LineWay"
+            },
+            "type": "array"
+          }
+        }
+      },
+      "LineWay": {
+        "type": "object",
+        "properties": {
+          "rank": {
+            "description": "0 = the main way, 1 = the first backup, and so on, as in pass_backups",
+            "type": "integer"
+          },
+          "hops": {
+            "items": {
+              "$ref": "#/components/schemas/LineHop"
+            },
+            "type": "array"
+          },
+          "why": {
+            "description": "Why the way cannot be used as it is set (an exit turned off or removed)",
+            "type": "string"
+          }
+        }
+      },
+      "LineHop": {
+        "type": "object",
+        "properties": {
+          "node_id": {
+            "description": "The protocol this hop starts at",
+            "format": "int64",
+            "type": "integer"
+          },
+          "server_id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "from": {
+            "description": "The server the hop starts at",
+            "type": "string"
+          },
+          "to": {
+            "description": "The server (or external node) it goes to",
+            "type": "string"
+          },
+          "action": {
+            "description": "Poll GET /api/actions/{id}: its output has ok, addr, ms and error (0 = not checked, see why)",
+            "format": "int64",
+            "type": "integer"
+          },
+          "why": {
+            "description": "Why this hop is not checked",
+            "type": "string"
           }
         }
       },
@@ -17150,6 +18041,132 @@
           }
         }
       },
+      "UsersBulk": {
+        "type": "object",
+        "properties": {
+          "ids": {
+            "description": "The users to change (1-1000)",
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "quota": {
+            "description": "Bytes per cycle; 0 = unlimited",
+            "format": "int64",
+            "type": "integer"
+          },
+          "count_mode": {
+            "description": "What counts toward the quota: both, down, up or max",
+            "type": "string"
+          },
+          "reset_day": {
+            "description": "Day of the month usage resets (1-31); 0 = never (unless reset_every)",
+            "type": "integer"
+          },
+          "reset_every": {
+            "description": "Usage resets every this many days from each user's start (1-3650); 0 = on reset_day",
+            "type": "integer"
+          },
+          "expires_at": {
+            "description": "Unix seconds; 0 = never (alerts only)",
+            "format": "int64",
+            "type": "integer"
+          },
+          "extend_days": {
+            "description": "Instead of expires_at: move each user's own end date this many days later (1-3650), counted from today when it has passed. Users without an end date keep none",
+            "type": "integer"
+          },
+          "ip_limit": {
+            "description": "Devices (IPs) online at once; 0 = no limit",
+            "type": "integer"
+          },
+          "device_mode": {
+            "description": "alert (only an alert) or refuse (devices beyond ip_limit are turned away)",
+            "type": "string"
+          },
+          "speed_limit": {
+            "description": "Mbps for each user's devices together on each server; 0 = no limit",
+            "type": "integer"
+          },
+          "sites": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/BulkSites"
+              }
+            ],
+            "description": "Blocked sites to add, remove or replace"
+          },
+          "servers": {
+            "description": "Whole servers the users can use, in place of what they have. Empty servers and empty protocols = everything",
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "protocols": {
+            "description": "Single protocols (ids) they can use, besides whole servers",
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": "array"
+          }
+        }
+      },
+      "BulkSites": {
+        "type": "object",
+        "properties": {
+          "mode": {
+            "description": "add (to what each user has), remove (from it) or replace (it; with no sites: none are blocked any more)",
+            "type": "string"
+          },
+          "sites": {
+            "description": "Domains, each with its subdomains",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "everywhere": {
+            "description": "Block on every protocol that can. Otherwise a user who has a list keeps the protocols chosen for it, and one who has none gets every protocol that can",
+            "type": "boolean"
+          }
+        }
+      },
+      "UsersBulkDone": {
+        "type": "object",
+        "properties": {
+          "changed": {
+            "description": "How many users were changed",
+            "type": "integer"
+          },
+          "failed": {
+            "description": "Users left as they were, and why",
+            "items": {
+              "$ref": "#/components/schemas/UsersBulkFail"
+            },
+            "type": "array"
+          }
+        }
+      },
+      "UsersBulkFail": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "error": {
+            "type": "string"
+          }
+        }
+      },
       "PlanApply": {
         "type": "object",
         "properties": {
@@ -18605,7 +19622,7 @@
             "type": "object"
           },
           "live_ms": {
-            "description": "For the supervisor: how often new points come now, in milliseconds - the agents report every second while the dashboard is open (agent 1.7.0)",
+            "description": "For the supervisor: how often new points come now, in milliseconds - the agents send their speeds every second while the dashboard is open (agent 1.7.0)",
             "type": "integer"
           }
         }
@@ -19694,7 +20711,11 @@
             "type": "string"
           },
           "kind": {
-            "description": "miner, process, cpu, port, account, ssh_keys, preload, cron, service, module, ssh, traffic, load, binary, file or update",
+            "description": "miner, process, cpu, port, account, ssh_keys, preload, cron, service, module, ssh, traffic, load, binary, file, update, logs, disk or guard",
+            "type": "string"
+          },
+          "watch": {
+            "description": "Which of the health check's watches found it (see watch_off on a server)",
             "type": "string"
           },
           "severity": {
@@ -19740,6 +20761,22 @@
             "description": "This key is expected on every server",
             "type": "boolean"
           },
+          "evidence": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AgentEvidence"
+              }
+            ],
+            "description": "What was seen of the process when this was first found - kept after the process ended (agents 1.7.5 and later). Never a command line or an environment"
+          },
+          "evidence_last": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AgentEvidence"
+              }
+            ],
+            "description": "The same from the last time it was found, when that was another process"
+          },
           "fix": {
             "allOf": [
               {
@@ -19755,6 +20792,79 @@
               }
             ],
             "description": "The last protective step taken about it, and how it went"
+          }
+        }
+      },
+      "AgentEvidence": {
+        "type": "object",
+        "properties": {
+          "at": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "pid": {
+            "type": "integer"
+          },
+          "start": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "started_at": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "euid": {
+            "type": "integer"
+          },
+          "exe": {
+            "type": "string"
+          },
+          "deleted": {
+            "type": "boolean"
+          },
+          "origin": {
+            "type": "string"
+          },
+          "unit": {
+            "type": "string"
+          },
+          "container": {
+            "type": "string"
+          },
+          "parent": {
+            "$ref": "#/components/schemas/AgentEvidenceParent"
+          },
+          "listens": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "signals": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "partial": {
+            "type": "string"
+          }
+        }
+      },
+      "AgentEvidenceParent": {
+        "type": "object",
+        "properties": {
+          "pid": {
+            "type": "integer"
+          },
+          "exe": {
+            "type": "string"
+          },
+          "unit": {
+            "type": "string"
+          },
+          "container": {
+            "type": "string"
           }
         }
       },
@@ -19886,12 +20996,27 @@
             "type": "boolean"
           },
           "keys_only": {
-            "description": "SSH takes keys only (the agent first checks that an account that may sign in has a key)",
+            "description": "SSH takes keys only, once an account that may sign in has a key and a key was used to sign in lately (the agent checks both first)",
             "type": "boolean"
           },
           "stop_miners": {
-            "description": "Stop a known crypto-miner the health check finds, at once",
+            "description": "Stop a known crypto-miner once the health check sees it at work (using the processor, or connected to a mining pool); never one marked expected",
             "type": "boolean"
+          },
+          "harden": {
+            "description": "Keep the kernel's settings on the safe side, live; what they were comes back when this is turned off (agent 1.7.5)",
+            "type": "boolean"
+          },
+          "updates": {
+            "description": "Have Debian's or Ubuntu's unattended-upgrades install security updates every day (it is installed where it is missing); the server is never restarted by it (agent 1.7.5)",
+            "type": "boolean"
+          },
+          "watch_off": {
+            "description": "What the server's health check does not tell of (empty: everything is told); left out = as it is (agent 1.7.5)",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
           },
           "confirm": {
             "description": "Must be true: the supervisor saw what the security mode does",
@@ -19909,6 +21034,322 @@
               }
             ],
             "description": "The security mode now (null: off)"
+          },
+          "watch_off": {
+            "description": "What the health check does not tell of",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        }
+      },
+      "ListeningSummary": {
+        "type": "object",
+        "properties": {
+          "server_id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "server": {
+            "type": "string"
+          },
+          "at": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "stale": {
+            "type": "boolean"
+          },
+          "supported": {
+            "type": "boolean"
+          },
+          "ports": {
+            "description": "Ports that more than the server itself could reach by the address they listen on",
+            "type": "integer"
+          },
+          "open": {
+            "description": "...that were reached from outside",
+            "type": "integer"
+          },
+          "manage_open": {
+            "description": "The management ports among those",
+            "items": {
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "unverified": {
+            "description": "TCP ports nobody tried from outside lately",
+            "type": "integer"
+          },
+          "unknown": {
+            "description": "Ports whose program could not be found",
+            "type": "integer"
+          },
+          "partial": {
+            "description": "What the agent could not see, and why",
+            "type": "string"
+          }
+        }
+      },
+      "ListeningView": {
+        "type": "object",
+        "properties": {
+          "supported": {
+            "description": "The agent says who listens and what the host's firewall lets through (1.7.5 and later)",
+            "type": "boolean"
+          },
+          "at": {
+            "description": "When the agent last looked (0: never)",
+            "format": "int64",
+            "type": "integer"
+          },
+          "stale": {
+            "description": "That is old: the server is offline or has not reported lately",
+            "type": "boolean"
+          },
+          "partial": {
+            "description": "What the agent could not see, and why",
+            "type": "string"
+          },
+          "rules_at": {
+            "description": "When the host's firewall rules were last read (0: they could not be)",
+            "format": "int64",
+            "type": "integer"
+          },
+          "ports": {
+            "items": {
+              "$ref": "#/components/schemas/ListenPort"
+            },
+            "type": "array"
+          },
+          "panel_here": {
+            "description": "The panel runs on this server: from there it cannot see what outsiders see - try from another server",
+            "type": "boolean"
+          },
+          "nat": {
+            "description": "The server sits behind its provider's address translation: what answers at its public address may be another machine, unless the ports it forwards are written down",
+            "type": "boolean"
+          },
+          "checked_at": {
+            "description": "When its ports were last tried from outside (0: never)",
+            "format": "int64",
+            "type": "integer"
+          },
+          "checking": {
+            "description": "They are being tried now",
+            "type": "boolean"
+          }
+        }
+      },
+      "ListenPort": {
+        "type": "object",
+        "properties": {
+          "proto": {
+            "type": "string"
+          },
+          "port": {
+            "type": "integer"
+          },
+          "bind": {
+            "type": "string"
+          },
+          "family": {
+            "type": "string"
+          },
+          "service": {
+            "type": "string"
+          },
+          "program": {
+            "type": "string"
+          },
+          "unit": {
+            "type": "string"
+          },
+          "uid": {
+            "type": "integer"
+          },
+          "active": {
+            "type": "boolean"
+          },
+          "path": {
+            "type": "string"
+          },
+          "started": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "container": {
+            "type": "string"
+          },
+          "origin": {
+            "type": "string"
+          },
+          "binds": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "to": {
+            "type": "string"
+          },
+          "rules": {
+            "type": "string"
+          },
+          "from": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "manage": {
+            "description": "It runs the server or holds its data (SSH, databases, remote desktops ...)",
+            "type": "boolean"
+          },
+          "reach": {
+            "description": "What was seen from outside, TCP only",
+            "items": {
+              "$ref": "#/components/schemas/ReachSeen"
+            },
+            "type": "array"
+          },
+          "outside": {
+            "description": "The same at a glance: open, closed (at every address it listens on), partly (closed where it was tried, but an address could not be), unverified (nobody looked, or not lately), local (it listens on this server only), limited (it answered whom the turtle shell or the IP allowlist lets in; nobody else gets in) or udp (cannot be checked)",
+            "type": "string"
+          }
+        }
+      },
+      "ReachSeen": {
+        "type": "object",
+        "properties": {
+          "from": {
+            "description": "Where it was tried from: a server's id, 0 = the panel",
+            "format": "int64",
+            "type": "integer"
+          },
+          "from_name": {
+            "description": "That server's name (empty: the panel)",
+            "type": "string"
+          },
+          "addr": {
+            "description": "The server's address that was tried",
+            "type": "string"
+          },
+          "port": {
+            "description": "The port tried (another number where the provider forwards one)",
+            "type": "integer"
+          },
+          "state": {
+            "description": "open (it answered), refused, silent (no answer) or unknown (the check could not be made from there)",
+            "type": "string"
+          },
+          "ms": {
+            "description": "open: how long the connection took",
+            "format": "int64",
+            "type": "integer"
+          },
+          "at": {
+            "description": "When",
+            "format": "int64",
+            "type": "integer"
+          }
+        }
+      },
+      "ListeningCheck": {
+        "type": "object",
+        "properties": {
+          "from": {
+            "description": "Where to try from: another server's id, 0 = the panel",
+            "format": "int64",
+            "type": "integer"
+          }
+        }
+      },
+      "ListeningChecking": {
+        "type": "object",
+        "properties": {
+          "ports": {
+            "description": "How many TCP ports are being tried; the results are on the server's listening page within a minute",
+            "type": "integer"
+          }
+        }
+      },
+      "NewGuard": {
+        "type": "object",
+        "properties": {
+          "ssh_ban": {
+            "description": "Block addresses that keep failing to sign in over SSH, for a while (as fail2ban does)",
+            "type": "boolean"
+          },
+          "keys_only": {
+            "description": "SSH takes keys only, once an account that may sign in has a key and a key was used to sign in lately (the agent checks both first)",
+            "type": "boolean"
+          },
+          "stop_miners": {
+            "description": "Stop a known crypto-miner once the health check sees it at work (using the processor, or connected to a mining pool); never one marked expected",
+            "type": "boolean"
+          },
+          "harden": {
+            "description": "Keep the kernel's settings on the safe side, live; what they were comes back when this is turned off (agent 1.7.5)",
+            "type": "boolean"
+          },
+          "updates": {
+            "description": "Have Debian's or Ubuntu's unattended-upgrades install security updates every day (it is installed where it is missing); the server is never restarted by it (agent 1.7.5)",
+            "type": "boolean"
+          },
+          "watch_off": {
+            "description": "What new servers' health checks do not tell of (empty: they tell of everything)",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "at": {
+            "description": "When it was last changed (0: never)",
+            "format": "int64",
+            "type": "integer"
+          },
+          "by": {
+            "description": "Who did",
+            "type": "string"
+          }
+        }
+      },
+      "NewGuardInput": {
+        "type": "object",
+        "properties": {
+          "ssh_ban": {
+            "description": "Block addresses that keep failing to sign in over SSH, for a while (as fail2ban does)",
+            "type": "boolean"
+          },
+          "keys_only": {
+            "description": "SSH takes keys only, once an account that may sign in has a key and a key was used to sign in lately (the agent checks both first)",
+            "type": "boolean"
+          },
+          "stop_miners": {
+            "description": "Stop a known crypto-miner once the health check sees it at work (using the processor, or connected to a mining pool); never one marked expected",
+            "type": "boolean"
+          },
+          "harden": {
+            "description": "Keep the kernel's settings on the safe side, live; what they were comes back when this is turned off (agent 1.7.5)",
+            "type": "boolean"
+          },
+          "updates": {
+            "description": "Have Debian's or Ubuntu's unattended-upgrades install security updates every day (it is installed where it is missing); the server is never restarted by it (agent 1.7.5)",
+            "type": "boolean"
+          },
+          "watch_off": {
+            "description": "What new servers' health checks do not tell of; left out = as it is",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "confirm": {
+            "description": "Must be true: the supervisor saw what new servers will do by themselves",
+            "type": "boolean"
           }
         }
       },
@@ -20161,6 +21602,116 @@
           "confirm": {
             "description": "Must be true: the supervisor checked they can still reach their servers",
             "type": "boolean"
+          }
+        }
+      },
+      "TuneInput": {
+        "type": "object",
+        "properties": {
+          "bbr": {
+            "description": "Turn on BBR with the fq queue, now and after every restart",
+            "type": "boolean"
+          },
+          "fail2ban": {
+            "description": "Block addresses that keep failing to sign in over SSH (ssh_ban of the security mode)",
+            "type": "boolean"
+          },
+          "ssh_port": {
+            "description": "Move SSH to this port, 1024 to 65535 (0: leave it); the old port is closed only once the new one was seen to work from outside",
+            "type": "integer"
+          },
+          "keys_only": {
+            "description": "SSH takes keys only, once a key has signed in (keys_only of the security mode)",
+            "type": "boolean"
+          },
+          "ssh_key": {
+            "description": "Optional: an SSH public key that may sign in as root from now on",
+            "type": "string"
+          },
+          "confirm": {
+            "description": "Must be true: the supervisor saw what will be done",
+            "type": "boolean"
+          }
+        }
+      },
+      "TuneOutput": {
+        "type": "object",
+        "properties": {
+          "steps": {
+            "description": "What became of each step asked for, in order",
+            "items": {
+              "$ref": "#/components/schemas/TuneStep"
+            },
+            "type": "array"
+          },
+          "action": {
+            "description": "Poll GET /api/actions/{id} for the steps that are queued: its output has {steps: [{key, state, detail}]} (0: none)",
+            "format": "int64",
+            "type": "integer"
+          }
+        }
+      },
+      "TuneStep": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "description": "bbr, fail2ban, ssh_port, keys_only or ssh_key",
+            "type": "string"
+          },
+          "state": {
+            "description": "skipped (it was so already), done, waiting (what for is in detail), queued (its agent does it now, or as soon as it connects: poll the action) or failed",
+            "type": "string"
+          },
+          "detail": {
+            "description": "More about it",
+            "type": "string"
+          }
+        }
+      },
+      "TunePortInput": {
+        "type": "object",
+        "properties": {
+          "finish": {
+            "description": "true: close the old SSH ports - you signed in on the new one; false: go back to the old ones",
+            "type": "boolean"
+          },
+          "confirm": {
+            "description": "Must be true",
+            "type": "boolean"
+          }
+        }
+      },
+      "ShellInput": {
+        "type": "object",
+        "properties": {
+          "on": {
+            "description": "Put the server in its shell - a 10-minute trial first (POST /api/servers/{id}/shell/keep keeps it); false takes it out",
+            "type": "boolean"
+          },
+          "confirm": {
+            "description": "Must be true: the supervisor saw what changes",
+            "type": "boolean"
+          }
+        }
+      },
+      "ShellView": {
+        "type": "object",
+        "properties": {
+          "shell": {
+            "description": "The server is in its shell",
+            "type": "boolean"
+          },
+          "until": {
+            "description": "While on trial: when it leaves the shell by itself unless kept (Unix seconds; 0 = kept, or off)",
+            "format": "int64",
+            "type": "integer"
+          },
+          "ways": {
+            "description": "The servers outside a shell, which the supervisor can sign in over",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
           }
         }
       },
@@ -20734,6 +22285,28 @@
           }
         }
       },
+      "RisksRead": {
+        "type": "object",
+        "properties": {
+          "ids": {
+            "description": "The open risks that were on the screen (at most 1000): one found since is not among them and stays open",
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": "array"
+          }
+        }
+      },
+      "RisksReadDone": {
+        "type": "object",
+        "properties": {
+          "changed": {
+            "description": "How many were acknowledged; ones no longer open are left as they are",
+            "type": "integer"
+          }
+        }
+      },
       "ServerHealth": {
         "type": "object",
         "properties": {
@@ -20755,12 +22328,34 @@
             "description": "The most serious open risk's severity; empty when none is open",
             "type": "string"
           },
+          "coverage": {
+            "description": "How much the last scan saw, part by part (programs, listeners, firewall, connections, sign-ins): when it last saw all of it, and what kept it from that; empty = the agent does not say (before 1.7.5)",
+            "items": {
+              "$ref": "#/components/schemas/AgentCoverage"
+            },
+            "type": "array"
+          },
           "risks": {
             "description": "Every risk found on the server, open ones first, most serious first",
             "items": {
               "$ref": "#/components/schemas/Risk"
             },
             "type": "array"
+          }
+        }
+      },
+      "AgentCoverage": {
+        "type": "object",
+        "properties": {
+          "part": {
+            "type": "string"
+          },
+          "at": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "problem": {
+            "type": "string"
           }
         }
       },
@@ -20971,7 +22566,7 @@
             "type": "integer"
           },
           "default_tone": {
-            "description": "The look pages open with for people who have not picked one themselves (the palette button): romance (the default), umbrella, ice, celadon, ink, paper, mist, postmodern, time, minecraft, stranding, farewell (Farewell Letter: light or dark as the device is set) - or auto: Ice, or Paper on a device set to light",
+            "description": "The look pages open with for people who have not picked one themselves (the palette button): romance (the default), umbrella, ice, celadon, ink, paper, mist, postmodern, time, minecraft, stranding, farewell (Farewell Letter: light or dark as the device is set), silentnight (Silent Night: morning or night as the device is set) - or auto: Ice, or Paper on a device set to light",
             "type": "string"
           },
           "default_lang": {
@@ -20979,7 +22574,7 @@
             "type": "string"
           },
           "logo_mark": {
-            "description": "The built-in logo, shown while no logo is uploaded: rose (Rosélune's own, the default) | umbrella | confetti | pixel | bridge | letter",
+            "description": "The built-in logo, shown while no logo is uploaded: rose (Rosélune's own, the default) | umbrella | confetti | pixel | bridge | letter | lantern",
             "type": "string"
           },
           "logo_animation": {
@@ -21099,7 +22694,7 @@
             "type": "string"
           },
           "mark": {
-            "description": "The built-in logo, shown while none is uploaded: rose | umbrella | confetti | pixel | bridge | letter",
+            "description": "The built-in logo, shown while none is uploaded: rose | umbrella | confetti | pixel | bridge | letter | lantern",
             "type": "string"
           },
           "animation": {
@@ -21593,6 +23188,56 @@
           },
           "token": {
             "description": "A token from the widget, shown on the settings page with the site key, proving the keys work for this site",
+            "type": "string"
+          }
+        }
+      },
+      "IpDatabaseView": {
+        "type": "object",
+        "properties": {
+          "token_set": {
+            "description": "An IP2Location token is saved",
+            "type": "boolean"
+          },
+          "city_code": {
+            "description": "The code of the database of places (DB11 LITE, MMDB), as the account's Download page lists it",
+            "type": "string"
+          },
+          "asn_code": {
+            "description": "The code of the database of networks (ASN LITE, MMDB)",
+            "type": "string"
+          },
+          "source": {
+            "description": "Where users' places come from now: dbip | ip2location",
+            "type": "string"
+          },
+          "date": {
+            "description": "The release of IP2Location LITE in use (it comes out on the 1st and 15th of each month)",
+            "type": "string"
+          },
+          "loading": {
+            "description": "It is being downloaded now",
+            "type": "boolean"
+          },
+          "error": {
+            "description": "Why the last download failed, in plain words; DB-IP or the release before stays in use, and the panel tries again within 12 hours",
+            "type": "string"
+          }
+        }
+      },
+      "IpDatabaseInput": {
+        "type": "object",
+        "properties": {
+          "token": {
+            "description": "The download token from your IP2Location account; empty removes it, and places come from DB-IP again. Left out: the saved one stays",
+            "type": "string"
+          },
+          "city_code": {
+            "description": "The code of the database of places, if your account lists another one; empty = the usual one",
+            "type": "string"
+          },
+          "asn_code": {
+            "description": "The code of the database of networks, likewise",
             "type": "string"
           }
         }

@@ -44,6 +44,9 @@ type Engine struct {
 	Own func(path string) bool
 	// Trusted are addresses that signed in over SSH lately: never blocked
 	Trusted func() []string
+	// KeyWorked says whether a key was used to sign in over SSH lately: the security mode, which nobody
+	// watches as it acts, turns passwords off only then (nil: not asked)
+	KeyWorked func(ctx context.Context) bool
 	// Run runs a program with fixed arguments and says what it printed
 	Run func(ctx context.Context, name string, args ...string) (string, error)
 	// SSHD reads the SSH server's effective settings, Test checks its files, Reload makes it read them
@@ -111,11 +114,18 @@ func (e *Engine) run(ctx context.Context, name string, args ...string) (string, 
 	return s, nil
 }
 
-func (e *Engine) kill(pid int) error {
+// kill stops one process. Its number is held first (a pidfd) and still asked once more whether it is the
+// one meant: should that end now and another process take its number, the other is never stopped.
+func (e *Engine) kill(pid int, still func() bool) error {
 	if e.Kill != nil {
 		return e.Kill(pid, syscall.SIGKILL)
 	}
-	return syscall.Kill(pid, syscall.SIGKILL)
+	return killHeld(pid, still)
+}
+
+func (e *Engine) isProcess(pid int, start uint64, exe string) bool {
+	s, x, ok := e.procInfo(pid)
+	return ok && s == start && x == exe
 }
 
 func (e *Engine) init() string {
@@ -343,15 +353,16 @@ func (e *Engine) stopProcess(id int64, f proto.Fix) (*entry, string, error) {
 	}
 	movable := quarantinable(f.Path)
 	stopped := 0
-	if start, exe, ok := e.procInfo(f.PID); ok && start == f.Start && exe == f.Path && f.PID != os.Getpid() {
-		if err := e.kill(f.PID); err != nil && !errors.Is(err, syscall.ESRCH) {
+	if f.PID != os.Getpid() && e.isProcess(f.PID, f.Start, f.Path) {
+		if err := e.kill(f.PID, func() bool { return e.isProcess(f.PID, f.Start, f.Path) }); err != nil && !errors.Is(err, syscall.ESRCH) {
 			return nil, "", fmt.Errorf("stopping process %d: %v", f.PID, err)
 		}
 		stopped++
 	}
 	if movable { // its other processes: the same program file
 		for _, pid := range e.runningProgram(f.Path) {
-			if pid != f.PID && pid != os.Getpid() && e.kill(pid) == nil {
+			runs := func() bool { _, exe, ok := e.procInfo(pid); return ok && exe == f.Path }
+			if pid != f.PID && pid != os.Getpid() && e.kill(pid, runs) == nil {
 				stopped++
 			}
 		}
@@ -802,7 +813,8 @@ func (e *Engine) lockAccount(ctx context.Context, f proto.Fix) (*entry, string, 
 			if err != nil || pid <= 1 || pid == os.Getpid() {
 				continue
 			}
-			if uid, ok := e.procUID(pid); ok && uid == a.uid && e.kill(pid) == nil {
+			theirs := func() bool { uid, ok := e.procUID(pid); return ok && uid == a.uid }
+			if theirs() && e.kill(pid, theirs) == nil {
 				n++
 			}
 		}
@@ -947,6 +959,14 @@ func KeysOnlyReady(root string, s sshd.Settings) string {
 	if s.Get("pubkeyauthentication") == "no" {
 		return "SSH takes no keys either (PubkeyAuthentication no) - turn keys on first"
 	}
+	if HasKey(root, s) {
+		return ""
+	}
+	return "no account that may sign in over SSH has a key yet - add your key first, or you would be locked out"
+}
+
+// HasKey says whether an account that may sign in over SSH has a key.
+func HasKey(root string, s sshd.Settings) bool {
 	e := &Engine{Root: root}
 	for name, a := range e.accounts() {
 		if !canLogIn(a.shell) && a.uid != 0 {
@@ -961,12 +981,27 @@ func KeysOnlyReady(root string, s sshd.Settings) string {
 				continue
 			}
 			if b, err := os.ReadFile(e.path(p)); err == nil && len(b) < 1<<20 && sshd.Keys(string(b)) > 0 {
-				return ""
+				return true
 			}
 		}
 	}
-	return "no account that may sign in over SSH has a key yet - add your key first, or you would be locked out"
+	return false
 }
+
+// Home is an account's home folder ("" when there is no such account).
+func Home(root, name string) string {
+	return (&Engine{Root: root}).accounts()[name].home
+}
+
+// Hold keeps this package from changing SSH's settings until the function it returns is called: the
+// one-click setup changes them then (agent/tune).
+func (e *Engine) Hold() func() {
+	e.mu.Lock()
+	return e.mu.Unlock
+}
+
+// ReloadSSH has the SSH server read its settings again; sessions already open stay.
+func (e *Engine) ReloadSSH(ctx context.Context) error { return e.reloadSSH(ctx) }
 
 // keysOnly makes SSH take keys only: no passwords, no keyboard-interactive, no empty passwords -
 // written to a settings file of its own, checked with sshd -t and sshd -T, then read by the SSH
@@ -1046,6 +1081,11 @@ func (e *Engine) GuardKeysOnly(ctx context.Context, on bool) string {
 	}
 	if there {
 		return "on"
+	}
+	if e.KeyWorked != nil {
+		if s, err := e.sshdSettings(ctx); err == nil && (s.Passwords() || s.Get("permitemptypasswords") == "yes") && !e.KeyWorked(ctx) {
+			return "sign in over SSH once with your key: passwords are turned off only after a key has worked, so that nobody is locked out"
+		}
 	}
 	_, _, err = e.keysOnlyIn(ctx, sshd.GuardFile, "# Rosélune's security mode: SSH takes keys only - turn it off in the panel (server › Security mode)\n")
 	if err != nil && !strings.Contains(err.Error(), "takes keys only already") {

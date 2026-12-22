@@ -106,10 +106,10 @@ func RemoveRates() {
 }
 
 func rateTableExists() bool {
-	return exec.Command("nft", "list", "table", "inet", RateTable).Run() == nil
+	return tableNamed(RateTable)
 }
 
-// readRates is how the counting table is read (tests replace it).
+// readRates is how the counting table is read where the kernel cannot be asked (tests replace it).
 var readRates = func() ([]byte, error) {
 	return exec.Command("nft", "-j", "list", "table", "inet", RateTable).Output()
 }
@@ -123,11 +123,7 @@ func TakeIPBytes() map[string][2]int64 {
 	if r.ports == "" {
 		return nil
 	}
-	out, err := readRates()
-	if err != nil {
-		return nil
-	}
-	cur, ok := parseRates(out)
+	cur, ok := rateCounters()
 	if !ok {
 		return nil
 	}
@@ -152,6 +148,45 @@ func TakeIPBytes() map[string][2]int64 {
 	}
 	r.last = cur
 	return got
+}
+
+// rateCounters reads the counting table: from the kernel, else from nft's listing.
+func rateCounters() (map[string][2]uint64, bool) {
+	if cur, err := kernelRates(); err == nil {
+		return cur, true
+	}
+	out, err := readRates()
+	if err != nil {
+		return nil, false
+	}
+	return parseRates(out)
+}
+
+// IPTotals is what each client address has sent and received by the counters now (they start over
+// for an address quiet for two minutes). It takes nothing from TakeIPBytes.
+func IPTotals() map[string][2]int64 {
+	r := rateState
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.ports == "" {
+		return nil
+	}
+	cur, ok := rateCounters()
+	if !ok {
+		return nil
+	}
+	out := map[string][2]int64{}
+	for key, v := range cur {
+		dir, ip, _ := strings.Cut(key, "|")
+		b := out[ip]
+		if dir == "u" {
+			b[0] = int64(v[0])
+		} else {
+			b[1] = int64(v[0])
+		}
+		out[ip] = b
+	}
+	return out
 }
 
 // parseRates reads the counting table's sets: "u|ip" / "d|ip" -> bytes, packets.

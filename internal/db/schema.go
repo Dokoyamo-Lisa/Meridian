@@ -1149,6 +1149,34 @@ CREATE INDEX dest_log_sub_day_site ON dest_log(sub_id, day, site);
 	`
 ALTER TABLE policy_entries ADD COLUMN fixed TEXT NOT NULL DEFAULT '[]';
 `,
+	// 1.7.5: what a server's health check does not tell of (internal/panel/servguard.go): the names of
+	// proto.Watches, comma-separated; empty = it tells of everything.
+	`
+ALTER TABLE servers ADD COLUMN watch_off TEXT NOT NULL DEFAULT '';
+`,
+	// 1.7.5: what was seen of the process a risk is about, when it was first found and when it was last
+	// found with another process (proto.Evidence as JSON; risks from before have none); how much each part
+	// of a server's health check last saw (proto.Coverage); and which ports could be reached from outside
+	// (internal/panel/listening.go) - from_id is the server that tried, 0 the panel; shut
+	// counts the looks in a row that found the port closed, and base says what it is compared with: open, or
+	// closed once two looks in a row found it so.
+	`
+ALTER TABLE risks ADD COLUMN evidence TEXT NOT NULL DEFAULT '';
+ALTER TABLE risks ADD COLUMN evidence_last TEXT NOT NULL DEFAULT '';
+ALTER TABLE server_health ADD COLUMN coverage TEXT NOT NULL DEFAULT '';
+CREATE TABLE port_reach (
+  server_id INTEGER NOT NULL REFERENCES servers(id) ON DELETE CASCADE,
+  addr      TEXT    NOT NULL,
+  port      INTEGER NOT NULL,
+  from_id   INTEGER NOT NULL DEFAULT 0,
+  state     TEXT    NOT NULL,
+  base      TEXT    NOT NULL DEFAULT '',
+  shut      INTEGER NOT NULL DEFAULT 0,
+  ms        INTEGER NOT NULL DEFAULT 0,
+  at        INTEGER NOT NULL,
+  PRIMARY KEY (server_id, addr, port, from_id)
+) WITHOUT ROWID;
+`,
 }
 
 // NextID is an SQL expression for the id of a new row of nodes or subs: above every id the table

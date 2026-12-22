@@ -17,7 +17,7 @@ export function RouteNotes(props: { notes?: string[] }) {
           ))}
         </ul>
       </div>
-      <button class="btn sm" onClick={() => navigate('/routing')}>
+      <button class="btn sm" onClick={() => navigate('/protocols?tab=routing')}>
         {t('Open Routing')}
       </button>
     </div>

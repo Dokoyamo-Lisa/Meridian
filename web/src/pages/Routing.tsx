@@ -2,9 +2,9 @@ import { useState } from 'preact/hooks'
 import { Balancer, ExtImport, ExtNode, ExtSource, ExtUse, Route, RouteMatch, Routing as RoutingData, Server, ago, del, get, patch, post, put } from '../api'
 import { t, tCount } from '../i18n.ts'
 import { Icon } from '../icons'
-import { Check, Empty, ErrorBox, Field, Loading, Modal, PageHead, Search, Seg, Toggle, ask, errText, run, toast, useAsync } from '../ui'
+import { Check, Empty, ErrorBox, Field, Loading, Modal, Search, Seg, Toggle, ask, errText, run, toast, useAsync, useResource } from '../ui'
 import { SourceCard, SourceEditor } from './Sources'
-import { waitAction } from './Protocols'
+import { waitAction } from '../action'
 
 // Traffic splitting: rules that send matching traffic directly, through a proxy pass (a protocol on
 // another server, or an external node), to a load balancer, or nowhere - plus the load balancers and
@@ -75,7 +75,7 @@ function scopeText(r: Route, servers: Server[]): string {
 
 export function Routing() {
   const data = useAsync(() => get<RoutingData>('/api/routing'))
-  const servers = useAsync(() => get<Server[]>('/api/servers'))
+  const servers = useResource<Server[]>('/api/servers')
   const exts = useAsync(() => get<ExtNode[]>('/api/external-nodes'))
   const srcs = useAsync(() => get<ExtSource[]>('/api/external-sources'))
   const [rule, setRule] = useState<Route | 'new' | null>(null)
@@ -208,7 +208,6 @@ export function Routing() {
 
   return (
     <>
-      <PageHead title={t('Routing')} sub={t('Traffic splitting, load balancers and external nodes')} />
       <section class="panel">
         <div class="ph">
           <span class="pn">01</span>

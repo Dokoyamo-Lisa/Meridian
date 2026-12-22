@@ -1,15 +1,16 @@
 import '../drawbridge.css' // the route map's styles and the chips and tiles that share them: with the pages that use them
-import { useEffect, useMemo, useState } from 'preact/hooks'
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { Plan, SpeedView, User, bits, bytes, size, date, get, patch, pct, post, ServerBrief, SERVERS_BRIEF } from '../api'
 import { cachedGet } from '../cache'
 import { t, tCount } from '../i18n.ts'
+import { endOfDay, startOfDay, toDateInput } from '../days.ts'
 import { Icon } from '../icons'
 import { useLivePace, userURL } from '../session'
 import { navigate, setQuery, useLocation } from '../router'
-import { Ago, Code, CopyButton, Empty, ErrorBox, Field, Meter, Modal, More, PageHead, Search, Skeleton, Tabs, Toggle, errText, toast, usePoll, useResource, useShown, SECONDARY } from '../ui'
+import { Ago, Code, CopyButton, Empty, ErrorBox, Field, Meter, Modal, More, PageHead, Part, Search, Skeleton, Tabs, Toggle, errText, toast, usePoll, useResource, useShown, SECONDARY } from '../ui'
 import { Limits, LimitFields, Plans, limitsBody, limitsOf, limitsSummary } from './Plans'
-import { ScopePicker, ScopeState, scopeBody, scopeState } from './ScopePicker'
-import { SiteBlockFields, SiteBlockState, siteBlockBody, siteBlockState } from './SiteBlock'
+import { ScopePicker, ScopeState, scopeBody, scopeState, scopeText } from './ScopePicker'
+import { SiteBlockFields, SiteBlockState, siteBlockBody, siteBlockState, siteBlockText } from './SiteBlock'
 
 export const flagText: Record<string, [string, string]> = {
   over_quota: ['Out of data', 'crit'],
@@ -155,10 +156,15 @@ function UserList() {
       <PageHead
         title={t('Users')}
         actions={
-          <button class="btn primary" onClick={() => setQuery('add', '1')}>
-            <Icon name="plus" size="sm" />
-            {t('New user')}
-          </button>
+          <>
+            <a class="btn" href="/audit">
+              {t('Change limits')}
+            </a>
+            <button class="btn primary" onClick={() => setQuery('add', '1')}>
+              <Icon name="plus" size="sm" />
+              {t('New user')}
+            </button>
+          </>
         }
       />
       <UsersTabs />
@@ -329,26 +335,7 @@ function UserRow(props: { s: User; speed?: { up: number; down: number } }) {
   )
 }
 
-// endOfDay turns a yyyy-mm-dd date input into the last second of that day, local time.
-export function endOfDay(d: string): number {
-  if (!d) return 0
-  const [y, m, day] = d.split('-').map(Number)
-  return Math.floor(new Date(y, m - 1, day, 23, 59, 59).getTime() / 1000)
-}
-
-// startOfDay turns a yyyy-mm-dd date input into the first second of that day, local time.
-export function startOfDay(d: string): number {
-  if (!d) return 0
-  const [y, m, day] = d.split('-').map(Number)
-  return Math.floor(new Date(y, m - 1, day, 0, 0, 0).getTime() / 1000)
-}
-
-export function toDateInput(ts: number): string {
-  if (!ts) return ''
-  const d = new Date(ts * 1000)
-  const p = (n: number) => String(n).padStart(2, '0')
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`
-}
+type UserPart = '' | 'limits' | 'period' | 'access' | 'sites' | 'signin' | 'note'
 
 // UserForm creates a user (or several) or edits one.
 export function UserForm(props: { user?: User; onClose: () => void; onSaved: (users: User[]) => void }) {
@@ -371,6 +358,12 @@ export function UserForm(props: { user?: User; onClose: () => void; onSaved: (us
   const [servers, setServers] = useState<ServerBrief[]>([])
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
+  // one part is open at a time, the others say what they hold; new users start with the limits
+  const [open, setOpen] = useState<UserPart>(v ? (v.scope?.none ? 'access' : '') : 'limits')
+  const top = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (err) top.current?.scrollIntoView({ block: 'nearest' })
+  }, [err])
   const many = !v && Number(count) > 1
 
   const setScope = (sc: ScopeState) => {
@@ -416,6 +409,12 @@ export function UserForm(props: { user?: User; onClose: () => void; onSaved: (us
     e.preventDefault()
     if (accessTouched && !scope.all && scope.servers.length === 0 && scope.protocols.length === 0) {
       setErr(t('Pick at least one server or protocol, or choose “Everything”.'))
+      setOpen('access')
+      return
+    }
+    if (signIn && password && password.length < 10) {
+      setErr(t('A password needs at least 10 characters.'))
+      setOpen('signin')
       return
     }
     setBusy(true)
@@ -439,6 +438,7 @@ export function UserForm(props: { user?: User; onClose: () => void; onSaved: (us
         const newSignIn = signIn && !v.can_sign_in && !username.trim()
         if (newSignIn && password) {
           setErr(t('Enter a username for that password - or leave both empty to have them made'))
+          setOpen('signin')
           return
         }
         if (!signIn) body.username = ''
@@ -479,7 +479,7 @@ export function UserForm(props: { user?: User; onClose: () => void; onSaved: (us
       }
     >
       <form id="user-form" onSubmit={save}>
-        {err && <ErrorBox error={err} />}
+        <div ref={top}>{err && <ErrorBox error={err} />}</div>
         <div class="inline-fields">
           <Field label={t('Name')} hint={many ? t('Creates {name}-01, {name}-02, …', { name: name || t('name') }) : t('A person, team or device.')}>
             <input class="input" value={name} maxLength={64} onInput={(e) => setName(e.currentTarget.value)} required />
@@ -491,28 +491,6 @@ export function UserForm(props: { user?: User; onClose: () => void; onSaved: (us
           )}
         </div>
 
-        <div class="subsection">
-          <Toggle on={signIn} onChange={setSignIn} label={t('Can sign in to see their usage')} />
-          <span class="muted">{t('They sign in on this site with a username and password and see their link, devices and usage per server.')}</span>
-        </div>
-        {signIn && (
-          <div class="inline-fields">
-            <Field
-              label={t('Username')}
-              hint={many ? t('Used as the start of each name, e.g. team-1, team-2.') : v?.can_sign_in ? t('Leave empty to keep the current one.') : t('Leave empty to make one from the name.')}
-            >
-              <input class="input mono" value={username} maxLength={32} placeholder={t('automatic')} autoComplete="off" spellcheck={false}
-                onInput={(e) => setUsername(e.currentTarget.value.toLowerCase().replace(/[^a-z0-9._-]/g, ''))} />
-            </Field>
-            {!many && (
-              <Field label={v ? t('New password') : t('Password')} hint={v ? (v.can_sign_in ? t('Leave empty to keep the current one.') : t('Set one so they can sign in.')) : t('Leave empty to have one generated - you see it once.')}>
-                <input class="input mono" type="text" value={password} minLength={10} maxLength={72} autoComplete="new-password" spellcheck={false}
-                  placeholder={v ? t('unchanged') : t('generate')} onInput={(e) => setPassword(e.currentTarget.value)} />
-              </Field>
-            )}
-          </div>
-        )}
-
         {!v && plans.length > 0 && (
           <Field label={t('Plan')} hint={planId ? limitsSummary(plans.find((x) => x.id === planId) || plans[0]) : t('Fills in the fields below - everything stays editable.')}>
             <select class="input" value={planId} onChange={(e) => pickPlan(Number(e.currentTarget.value))}>
@@ -523,32 +501,65 @@ export function UserForm(props: { user?: User; onClose: () => void; onSaved: (us
             </select>
           </Field>
         )}
-        <LimitFields v={limits} set={setLimits} startHint={t('the start date')} servers={servers} />
-        <div class="inline-fields">
-          <Field label={t('Starts')} hint={t("The first day of the user's period.")}>
-            <input class="input" type="date" value={starts} onInput={(e) => setStarts(e.currentTarget.value)} />
-          </Field>
-          <Field label={t('Valid until')} hint={t('Empty = no end date.')}>
-            <input class="input" type="date" value={expires} onInput={(e) => setExpires(e.currentTarget.value)} />
-          </Field>
-        </div>
-        {v && <SiteBlockFields servers={servers} value={siteBlock} onChange={setSiteBlock} name={v.name} />}
-        <div class="callout">
-          <Icon name="info" size="sm" />
-          <div>
-            {t('When a user uses up their quota, no server serves them until their data starts over - at the next reset, or at once when you raise the quota or reset their usage. They are back by themselves. The end date only raises an alert: pausing is always your click. A speed limit, and turning extra devices away, are enforced by the servers: those devices keep working, just slower or not at all beyond the limit.')}
+        <Part title={t('Limits')} said={limitsSummary(limitsBody(limits, v?.quota) as unknown as Parameters<typeof limitsSummary>[0])} open={open === 'limits'} onToggle={() => setOpen(open === 'limits' ? '' : 'limits')}>
+          <LimitFields v={limits} set={setLimits} startHint={t('the start date')} servers={servers} />
+          <p class="faint" style="margin-bottom:0">
+            {t('Out of data, a user is off every server until their data starts over, then back by themselves. Everything else only raises an alert, unless you choose otherwise here.')}
+          </p>
+        </Part>
+        <Part title={t('Period')} said={`${starts || t('now')} → ${expires || t('no end')}`} open={open === 'period'} onToggle={() => setOpen(open === 'period' ? '' : 'period')}>
+          <div class="inline-fields">
+            <Field label={t('Starts')} hint={t("The first day of the user's period.")}>
+              <input class="input" type="date" value={starts} onInput={(e) => setStarts(e.currentTarget.value)} />
+            </Field>
+            <Field label={t('Valid until')} hint={t('Empty = no end date.')}>
+              <input class="input" type="date" value={expires} onInput={(e) => setExpires(e.currentTarget.value)} />
+            </Field>
           </div>
-        </div>
-        {v?.scope?.none && !accessTouched && (
-          <div class="callout warn">
-            <Icon name="alert" size="sm" />
-            <div>{t('{name} has no access: everything they could use was removed. Pick servers or protocols below.', { name: v.name })}</div>
-          </div>
+        </Part>
+        <Part title={t('Access')} said={scopeText(scope)} open={open === 'access'} onToggle={() => setOpen(open === 'access' ? '' : 'access')}>
+          {v?.scope?.none && !accessTouched && (
+            <div class="callout warn">
+              <Icon name="alert" size="sm" />
+              <div>{t('{name} has no access: everything they could use was removed. Pick servers or protocols below.', { name: v.name })}</div>
+            </div>
+          )}
+          <ScopePicker servers={servers} value={scope} onChange={setScope} label={t('Can use')} />
+        </Part>
+        {v && (
+          <Part title={t('Blocked sites')} said={siteBlockText(siteBlock)} open={open === 'sites'} onToggle={() => setOpen(open === 'sites' ? '' : 'sites')}>
+            <SiteBlockFields servers={servers} value={siteBlock} onChange={setSiteBlock} name={v.name} />
+          </Part>
         )}
-        <ScopePicker servers={servers} value={scope} onChange={setScope} />
-        <Field label={t('Note')}>
-          <textarea class="input" value={note} maxLength={2000} onInput={(e) => setNote(e.currentTarget.value)} placeholder={t('Who it is for, contact, invoice…')} />
-        </Field>
+        <Part title={t('Sign-in')} said={!signIn ? t('Off') : username || v?.username || t('made from the name')} open={open === 'signin'} onToggle={() => setOpen(open === 'signin' ? '' : 'signin')}>
+          <div class="subsection">
+            <Toggle on={signIn} onChange={setSignIn} label={t('Can sign in to see their usage')} />
+            <span class="muted">{t('They sign in on this site with a username and password and see their link, devices and usage per server.')}</span>
+          </div>
+          {signIn && (
+            <div class="inline-fields">
+              <Field
+                label={t('Username')}
+                hint={many ? t('Used as the start of each name, e.g. team-1, team-2.') : v?.can_sign_in ? t('Leave empty to keep the current one.') : t('Leave empty to make one from the name.')}
+              >
+                <input class="input mono" value={username} maxLength={32} placeholder={t('automatic')} autoComplete="off" spellcheck={false}
+                  onInput={(e) => setUsername(e.currentTarget.value.toLowerCase().replace(/[^a-z0-9._-]/g, ''))} />
+              </Field>
+              {!many && (
+                <Field label={v ? t('New password') : t('Password')} hint={v ? (v.can_sign_in ? t('Leave empty to keep the current one.') : t('Set one so they can sign in.')) : t('Leave empty to have one generated - you see it once.')}>
+                  <input class="input mono" type="text" value={password} minLength={10} maxLength={72} autoComplete="new-password" spellcheck={false}
+                    placeholder={v ? t('unchanged') : t('generate')} onInput={(e) => setPassword(e.currentTarget.value)} />
+                </Field>
+              )}
+            </div>
+          )}
+
+        </Part>
+        <Part title={t('Note')} said={note.trim().split('\n')[0] || t('None')} open={open === 'note'} onToggle={() => setOpen(open === 'note' ? '' : 'note')}>
+          <Field label={t('Note')}>
+            <textarea class="input" rows={4} value={note} maxLength={2000} onInput={(e) => setNote(e.currentTarget.value)} placeholder={t('Who it is for, contact, invoice…')} />
+          </Field>
+        </Part>
       </form>
     </Modal>
   )

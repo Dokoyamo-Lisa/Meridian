@@ -18,8 +18,8 @@
 import { t, tCount } from '../i18n.ts'
 import { clear, h, s, setText } from './dom'
 import { availText, bytes, dur, isoLong, localTime, now, nowDate, placeOf, rate, regionName } from './fmt'
-import { type Cam, drawLand, loadCoast, loadLights } from './fwpost'
-import { course, MAP_H, MAP_W, onMap, type Pt, type Road, roadMap } from './fwroads'
+import { type Cam, drawLand, type drawSnow, loadCoast, loadLights } from './fwpost'
+import { course, type Frame, MAP_H as NIGHT_H, MAP_W as NIGHT_W, onMap, type Pt, type Road, roadMap } from './fwroads'
 import type { StatusPayload, StatusServer } from './types'
 
 // what the map was showing, to show again when the page is laid out anew (the face turned)
@@ -32,8 +32,19 @@ export interface MapKeep {
   list: number[] | null
 }
 
+// another look's map on this engine: its land, its roads, and its own words (silent.ts, santa.ts)
+export interface MapSkin {
+  frame: Frame // the part of the world it shows
+  land: typeof drawSnow
+  roads: typeof roadMap
+  sheet: true // the details lie along the bottom, not beside the map; and a server's mark stands on its
+  // very place, its words on the side where they are clear of everything else
+}
+
 export interface MapParts {
   day: boolean
+  skin?: MapSkin
+  more?: { label: string; go: (id: number) => void } // the details' button; by default the full history
   keep?: MapKeep | null
   still: () => boolean
   number: (sv: StatusServer) => number // its place in the page's list, from 1
@@ -45,6 +56,7 @@ export interface FwMap {
   el: HTMLElement
   // takes the page's data; says how many servers have no place on the map
   update(p: StatusPayload): number
+  open(id: number, from: HTMLElement): void
   keep(): MapKeep
   stop(): void
 }
@@ -98,7 +110,10 @@ const busy = (bps: number) => clamp(Math.log10(1 + bps / 1000) / 5, 0, 1)
 const ease = (f: number) => (f < 0.5 ? 4 * f * f * f : 1 - Math.pow(-2 * f + 2, 3) / 2)
 
 export function fwMap(parts: MapParts): FwMap {
-  const { day } = parts
+  const { day, skin } = parts
+  const MAP_W = skin?.frame.w || NIGHT_W
+  const MAP_H = skin?.frame.h || NIGHT_H
+  const more = parts.more || { label: t('Full history'), go: (id: number) => (location.hash = `#/s/${id}`) }
   // numbers as the night's boards write them: 03
   const no = (n: number) => (day ? String(n) : String(n).padStart(2, '0'))
 
@@ -142,7 +157,8 @@ export function fwMap(parts: MapParts): FwMap {
   const snap = document.createElement('canvas')
   const sctx = snap.getContext('2d')
   let snapCam: Cam | null = null
-  const roads = roadMap(el, lit, parts.still, day)
+  const roads = (skin?.roads || roadMap)(el, lit, parts.still, day)
+  const paintLand = skin?.land || drawLand
 
   // ---------------------------------------------------------------- what it shows
   let servers: StatusServer[] = []
@@ -221,6 +237,12 @@ export function fwMap(parts: MapParts): FwMap {
     // a narrow window keeps the world as tall as the map, centred where the cities are, and is moved
     // sideways to see the rest
     if (W < 620) return [1, sum(xs) / xs.length, sum(ys) / ys.length]
+    if (skin) {
+      // the marks and their words need the same room at any scale
+      const [ax, bx, ay, by] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)]
+      const zs = Math.min((W - 300) / Math.max(1, bx - ax), (H - 150) / Math.max(1, by - ay)) / k0
+      return [clamp(zs, zMin, 2.4), (ax + bx) / 2, (ay + by) / 2]
+    }
     const zf = Math.min(W / ((x1 - x0) * k0), H / ((y1 - y0) * k0))
     return [clamp(zf, Math.max(zMin, 1), 2.4), (x0 + x1) / 2, (y0 + y1) / 2]
   }
@@ -284,7 +306,7 @@ export function fwMap(parts: MapParts): FwMap {
         return
       }
     }
-    drawLand(lctx, W, H, dpr, c, day, c.K)
+    paintLand(lctx, W, H, dpr, c, day, c.K)
     // the copy for moving: the view and a margin round it, at one pixel a CSS pixel
     if (sctx) {
       const mx = W * MARGIN
@@ -295,7 +317,7 @@ export function fwMap(parts: MapParts): FwMap {
         snap.width = sw
         snap.height = sh
       }
-      drawLand(sctx, sw, sh, 1, { K: c.K, ox: c.ox + mx, oy: c.oy + my }, day, c.K)
+      paintLand(sctx, sw, sh, 1, { K: c.K, ox: c.ox + mx, oy: c.oy + my }, day, c.K)
       snapCam = c
     }
   }
@@ -488,7 +510,8 @@ export function fwMap(parts: MapParts): FwMap {
     const names = g.cities.map((ci) => placeOf(ci.list[0].city, '') || regionName(ci.list[0].cc)).filter(Boolean)
     return names.length > 2 ? `${names.slice(0, 2).join(' · ')} +${names.length - 2}` : names.join(' · ')
   }
-  const cards = new Map<string, { el: HTMLButtonElement; item: Item; w: number; h: number }>()
+  const cards = new Map<string, { el: HTMLButtonElement; item: Item; w: number; h: number; row?: [number, number, number] }>()
+  let hubW = 0
   let grouped = new Set<string>() // cities under a marker: their own light gives way to it
   function fillGroup(b: HTMLButtonElement, g: Group) {
     const all = g.cities.flatMap((ci) => ci.list)
@@ -507,6 +530,7 @@ export function fwMap(parts: MapParts): FwMap {
   function fillCard(b: HTMLButtonElement, city: City, sv: StatusServer) {
     b.style.setProperty('--lc', sv.online ? parts.colour(sv) : '#56637e')
     b.dataset.on = sv.online ? '1' : '0'
+    b.dataset.gift = String(parts.number(sv) % 3)
     const [badge, title, sub, r] = Array.from(b.children) as HTMLElement[]
     const arrow = city.list.length === 1 ? (city.edge === 1 ? ' →' : city.edge === -1 ? ' ←' : '') : ''
     setText(badge, no(parts.number(sv)))
@@ -580,9 +604,15 @@ export function fwMap(parts: MapParts): FwMap {
     hubEl.hidden = !hub
     setText(hubEl.querySelector('small'), [t('Panel'), hubName].filter(Boolean).join(' · '))
     // their sizes, all at once
+    if (skin) for (const c of cards.values()) c.el.dataset.side = 'b'
     for (const c of cards.values()) {
       c.w = c.el.offsetWidth
       c.h = c.el.offsetHeight
+    }
+    if (skin) {
+      for (const c of cards.values()) c.el.dataset.side = 'r'
+      for (const c of cards.values()) c.row = [c.el.offsetWidth, c.el.offsetHeight, (c.el.firstElementChild as HTMLElement).offsetWidth]
+      hubW = (hubEl.lastElementChild as HTMLElement).offsetWidth
     }
     place()
   }
@@ -596,7 +626,7 @@ export function fwMap(parts: MapParts): FwMap {
       const p = pins.get(city.key)
       if (!p) continue
       const q = at(city.at)
-      p.hidden = off(q) || grouped.has(city.key)
+      p.hidden = !!skin || off(q) || grouped.has(city.key)
       p.style.transform = `translate(${q[0].toFixed(1)}px, ${q[1].toFixed(1)}px)`
     }
     const rects: [number, number, number, number][] = []
@@ -624,6 +654,7 @@ export function fwMap(parts: MapParts): FwMap {
     }
     clear(leads)
     const all = [...cards.values()]
+    if (skin) return placeMarks(all, at, off)
     // the markers first, where their places are: the ring on the place, the words beside it
     const R = 19
     for (const x of all) {
@@ -646,7 +677,7 @@ export function fwMap(parts: MapParts): FwMap {
       if (W < 620) listEl.style.transform = ''
       else {
         // clear of the details, where they stand beside the map
-        const edge = dos && !dos.root.hidden && W >= 900 ? dos.root.offsetLeft - 10 : W - 8
+        const edge = !skin && dos && !dos.root.hidden && W >= 900 ? dos.root.offsetLeft - 10 : W - 8
         const right = a[0] + 30 + lw < edge
         const X = right ? a[0] + 30 : clamp(a[0] - 30 - lw, 6, Math.max(6, edge - lw))
         const Y = clamp(a[1] - 34, 6, Math.max(6, H - lh - 6))
@@ -684,6 +715,64 @@ export function fwMap(parts: MapParts): FwMap {
       const ex = right ? X : X + x.w
       const ey = clamp(a[1], Y + 8, Y + x.h - 8)
       if (Math.hypot(ex - a[0], ey - a[1]) > 22) leads.append(s('path', { d: `M${a[0].toFixed(1)} ${a[1].toFixed(1)}L${(ex + (right ? -8 : 8)).toFixed(1)} ${ey.toFixed(1)}H${ex.toFixed(1)}` }))
+    }
+  }
+
+  // another look's marks: each stands on its place, its foot on the very point, and its words go to the
+  // side - right, left, under, over - where they cover the least of the rest
+  function placeMarks(all: { el: HTMLButtonElement; item: Item; w: number; h: number; row?: [number, number, number] }[], at: (p: Pt) => Pt, off: (p: Pt) => boolean) {
+    type Box = [number, number, number, number]
+    const taken: { id: unknown; r: Box }[] = [{ id: zoomBar, r: ctl }]
+    const over = (r: Box, id: unknown) => {
+      let n = 0
+      for (const q of taken) if (q.id !== id) n += Math.max(0, Math.min(r[2], q.r[2]) - Math.max(r[0], q.r[0])) * Math.max(0, Math.min(r[3], q.r[3]) - Math.max(r[1], q.r[1]))
+      // words outside the map cannot be read
+      return n + 4 * (Math.max(0, 6 - r[0]) + Math.max(0, r[2] - W + 6)) * (r[3] - r[1]) + 4 * (Math.max(0, 2 - r[1]) + Math.max(0, r[3] - H + 2)) * (r[2] - r[0])
+    }
+    const marks = all.map((x) => ({ x, a: at(x.item.sv ? x.item.city.at : x.item.group.at) }))
+    for (const { x, a } of marks) {
+      const g = x.row?.[2] || 0
+      x.el.hidden = off(a)
+      if (!x.el.hidden) taken.push({ id: x, r: [a[0] - g / 2, a[1] - g * 0.8, a[0] + g / 2, a[1] + g * 0.2] })
+    }
+    const q = hub && at(hub)
+    if (q) taken.push({ id: hubEl, r: [q[0] - 10, q[1] - 46, q[0] + 10, q[1]] })
+    marks.sort((m, n) => m.a[0] - n.a[0])
+    for (const { x, a } of marks) {
+      if (x.el.hidden || !x.row) continue
+      const [rw, rh, g] = x.row
+      const mid = a[1] - g * 0.3 // the middle of the mark
+      const sides: [string, Box, Pt][] = [
+        ['r', [a[0] + g / 2, mid - rh / 2, a[0] - g / 2 + rw, mid + rh / 2], [a[0] - g / 2, mid - rh / 2]],
+        ['l', [a[0] + g / 2 - rw, mid - rh / 2, a[0] - g / 2, mid + rh / 2], [a[0] + g / 2 - rw, mid - rh / 2]],
+        ['b', [a[0] - x.w / 2, mid + g / 2, a[0] + x.w / 2, mid - g / 2 + x.h], [a[0] - x.w / 2, mid - g / 2]],
+        ['t', [a[0] - x.w / 2, mid + g / 2 - x.h, a[0] + x.w / 2, mid - g / 2], [a[0] - x.w / 2, mid + g / 2 - x.h]],
+      ]
+      let best = sides[0]
+      let least = Infinity
+      for (const s of sides) {
+        const n = over(s[1], x)
+        if (n < least - 0.5) (least = n), (best = s)
+      }
+      x.el.dataset.side = best[0]
+      x.el.style.transform = `translate(${best[2][0].toFixed(1)}px, ${best[2][1].toFixed(1)}px)`
+      taken.push({ id: x, r: best[1] })
+    }
+    if (q) {
+      const y = q[1] - 40
+      const sides: [string, Box][] = [
+        ['l', [q[0] - 16 - hubW, y - 9, q[0] - 14, y + 9]],
+        ['r', [q[0] + 14, y - 9, q[0] + 16 + hubW, y + 9]],
+        ['t', [q[0] - hubW / 2, y - 32, q[0] + hubW / 2, y - 14]],
+      ]
+      hubEl.dataset.side = sides.map((s) => [over(s[1], hubEl), s[0]] as const).sort((m, n) => m[0] - n[0])[0][1]
+    }
+    if (listEl && list) {
+      if (!listSize[0]) listSize = [listEl.offsetWidth, listEl.offsetHeight]
+      const [lw, lh] = listSize
+      const a = at(list.at)
+      const X = a[0] + 34 + lw < W - 8 ? a[0] + 34 : clamp(a[0] - 34 - lw, 6, Math.max(6, W - lw - 8))
+      listEl.style.transform = W < 620 ? '' : `translate(${X.toFixed(1)}px, ${clamp(a[1] - 34, 6, Math.max(6, H - lh - 6)).toFixed(1)}px)`
     }
   }
 
@@ -729,7 +818,7 @@ export function fwMap(parts: MapParts): FwMap {
       d.sys,
       d.bw,
       d.days,
-      h('footer.fw-d-foot', d.paid, btn('fw-d-more', t('Open the full history of this server'), () => openId != null && (location.hash = `#/s/${openId}`), `${t('Full history')} →`)),
+      h('footer.fw-d-foot', d.paid, btn('fw-d-more', parts.more ? more.label : t('Open the full history of this server'), () => openId != null && more.go(openId), `${more.label} →`)),
     )
     d.root.addEventListener('pointerdown', (e) => e.stopPropagation())
     d.root.addEventListener('wheel', (e) => e.stopPropagation())
@@ -755,6 +844,7 @@ export function fwMap(parts: MapParts): FwMap {
     }
     const on = sv.online
     dos.root.dataset.on = on ? '1' : '0'
+    dos.root.dataset.gift = String(parts.number(sv) % 3)
     dos.root.style.setProperty('--lc', on ? parts.colour(sv) : '#56637e')
     setText(dos.state, stateOf(sv))
     setText(dos.index, t('{i} of {n}', { i: i + 1, n: servers.length }))
@@ -815,7 +905,14 @@ export function fwMap(parts: MapParts): FwMap {
     // a city under the details moves out from under them
     const sv = servers.find((x) => x.id === id)
     const city = cities.find((c) => c.list.some((x) => x.id === id))
-    if (sv && city && W >= 700) {
+    if (sv && city && skin) {
+      // the details lie along the bottom: the place moves up, clear of them
+      const c = cam()
+      const x = c.ox + city.at[0] * c.K
+      const y = c.oy + city.at[1] * c.K
+      const room = root.offsetTop - 30
+      if (canPan() && (y > room || x < 40 || x > W - 40)) animateTo(Math.max(z, Math.min(1.7, ZMAX)), city.at[0], city.at[1] + (H / 2 - room / 2) / (k0 * Math.max(z, 1.7)), 520)
+    } else if (sv && city && W >= 700) {
       const c = cam()
       const x = c.ox + city.at[0] * c.K
       const room = W - Math.min(380, W * 0.4) - 40 - (list ? listSize[0] + 40 : 0)
@@ -862,7 +959,7 @@ export function fwMap(parts: MapParts): FwMap {
     let bd = r
     for (const city of cities) {
       const p = pins.get(city.key)
-      if (!p || p.hidden) continue
+      if (!p || (p.hidden && !skin)) continue
       const c = cam()
       const d = Math.hypot(c.ox + city.at[0] * c.K - pt[0], c.oy + city.at[1] * c.K - pt[1])
       if (d <= bd) (bd = d), (best = city.key)
@@ -996,7 +1093,7 @@ export function fwMap(parts: MapParts): FwMap {
     W = w
     H = hh
     k0 = Math.max(W / MAP_W, H / MAP_H)
-    zMin = Math.min(1, W / MAP_W / k0)
+    zMin = Math.min(1, W / MAP_W / k0, skin ? H / MAP_H / k0 : 1)
     el.classList.toggle('fw-compact', W < 620)
     ctl = [zoomBar.offsetLeft - 8, zoomBar.offsetTop - 8, zoomBar.offsetLeft + zoomBar.offsetWidth + 8, zoomBar.offsetTop + zoomBar.offsetHeight + 8]
     if (cities.length && !moved) {
@@ -1007,7 +1104,7 @@ export function fwMap(parts: MapParts): FwMap {
     paint(false)
   })
   ro.observe(el)
-  void Promise.all([loadCoast(), day ? null : loadLights()]).then(() => apply(false))
+  void Promise.all([loadCoast(), day || skin ? null : loadLights()]).then(() => apply(false))
 
   return {
     el,
@@ -1025,19 +1122,19 @@ export function fwMap(parts: MapParts): FwMap {
         groups.set(k, [...(groups.get(k) || []), sv])
       }
       const hubLoc = p.hub?.loc || null
-      hub = hubLoc ? onMap(hubLoc[0], hubLoc[1])?.at || null : null
+      hub = hubLoc ? onMap(hubLoc[0], hubLoc[1], skin?.frame)?.at || null : null
       hubName = p.hub?.city || ''
       const roadList: Road[] = []
       cities = []
       for (const [key, grp] of groups) {
         const loc = grp[0].loc!
-        const where = onMap(loc[0], loc[1])
+        const where = onMap(loc[0], loc[1], skin?.frame)
         if (!where) {
           lost += grp.length
           continue
         }
         const live = grp.filter((x) => x.online)
-        const pieces = hubLoc ? course(hubLoc, loc) : []
+        const pieces = hubLoc ? course(hubLoc, loc, skin?.frame) : []
         // a city in the cut stands where its road leaves the map
         let { at, edge } = where
         const lastPiece = pieces[pieces.length - 1]
@@ -1073,6 +1170,7 @@ export function fwMap(parts: MapParts): FwMap {
       }
       return lost
     },
+    open: (id, from) => openDetail(id, from),
     keep() {
       return { z, cx, cy, moved, openId, list: list ? list.ids : null }
     },

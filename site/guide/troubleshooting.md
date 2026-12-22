@@ -16,7 +16,7 @@ Rosélune shows them, so you can search this page for a few words of yours (pres
 | `this code was already used - wait for the next one (at most 30 seconds)` | Each code works once. | Wait for the app to show the next code. |
 | `Passkeys work only at the panel’s own address (its domain, over HTTPS).` | The panel was opened at an IP address, or at another name. | Open `https://panel.example.com`. |
 | `not available in your region` | The panel's country rule does not let your country in. | On the panel's server: `sudo -u meridian meridian reset-site-access --data /var/lib/meridian`, then `sudo systemctl restart meridian`. |
-| `Maintenance in progress - ...` | Maintenance mode is on: only the supervisor can sign in. | Sign in as the supervisor and turn it off in **Settings › Security**. |
+| `Maintenance in progress - ...` | Maintenance mode is on: only the supervisor can sign in. | Sign in as the supervisor and turn it off in **Security › Your sign-in**. |
 | The supervisor's password is lost | | On the panel's server: `sudo -u meridian meridian reset-password admin`. It prints a new password and turns two-factor sign-in off. |
 
 ## A server

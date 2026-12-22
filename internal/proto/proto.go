@@ -11,6 +11,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"slices"
 	"strconv"
@@ -65,6 +66,9 @@ type State struct {
 	// Guard is the server's security mode, which the supervisor turned on with a confirmed click
 	// (Caps.Guard; 1.4 and later): nil = off.
 	Guard *Guard `json:"guard,omitempty"`
+	// WatchOff are the kinds of trouble the supervisor does not want this server's health check to tell
+	// of (Watches; Caps.GuardMore): empty = it tells of everything.
+	WatchOff []string `json:"watch_off,omitempty"`
 	// Setup is a script the supervisor wrote for this server, run once (per version) by the agent
 	// after the cores are in place, as root (Caps.Setup; 1.4 and later): nil = none.
 	Setup *SetupScript `json:"setup,omitempty"`
@@ -172,7 +176,10 @@ type HostAllow struct {
 }
 
 // HostAllowMax is the most addresses a HostAllow carries; agents use the first ones only.
-const HostAllowMax = 64
+const HostAllowMax = 512
+
+// HostAllowOld is that of agents before 1.7.5.
+const HostAllowOld = 64
 
 // SetupScript is a script the agent runs on the server after the cores are prepared, to ready the
 // environment the panel needs (install a package, open a firewall, tune the kernel). It runs as
@@ -193,11 +200,17 @@ type Guard struct {
 	// KeysOnly: SSH takes keys only - no passwords, no empty passwords - while an account that may
 	// sign in has a key (the agent checks first and says why not)
 	KeysOnly bool `json:"keys_only,omitempty"`
-	// StopMiners stops a known crypto-miner the health check finds, at once, and moves its program
-	// into quarantine when it sits outside the system's folders
+	// StopMiners stops a known crypto-miner the health check sees at work, and moves its program into
+	// quarantine when it sits outside the system's folders
 	StopMiners bool `json:"stop_miners,omitempty"`
+	// Harden keeps the kernel's settings on the safe side (agent/harden; 1.7.5)
+	Harden bool `json:"harden,omitempty"`
+	// Updates has the system install its security updates by itself (agent/harden; 1.7.5)
+	Updates bool `json:"updates,omitempty"`
 	// Trusted are addresses never blocked: the panel's, and the supervisor's own
 	Trusted []string `json:"trusted,omitempty"`
+	// Expected are the keys of the findings the supervisor marked expected: never stopped
+	Expected []string `json:"expected,omitempty"`
 }
 
 // SoloNode is a protocol of the one-user-per-process kind on this server.
@@ -229,9 +242,8 @@ type SoloUser struct {
 // SoloKinds are the protocols a SoloNode can be.
 var SoloKinds = []string{"mieru", "snell", "anytls"}
 
-// MieruMTU is the MTU mita runs with. Clients that are told an MTU (Shadowrocket's mierus:// link)
-// get the same one.
-const MieruMTU = 1400
+// SoloMieruMTU is the packet size of users' mieru servers; links that name one name this.
+const SoloMieruMTU = 1400
 
 // Grace is one user's open connections allowed to finish: until Until (Unix seconds), unless the
 // state stops listing the user earlier.
@@ -526,7 +538,12 @@ const (
 	ActionScan         = "scan"         // find proxy software already running on the server (read only)
 	ActionStopService  = "stop_service" // take over: stop and disable a unit the last scan found
 	ActionCheckExit    = "check_exit"   // reach an external node from the server (ExitCheck; agents 1.0 and later)
-	ActionConsole      = "console"      // open the supervisor's console: a shell joined to the panel (Caps.Console)
+	// ActionCheckPorts tries the ports of another server from this one (PortCheck; Caps.GuardMore, 1.7.5)
+	ActionCheckPorts = "check_ports"
+	// ActionTune is the one-click setup's part on the server itself (Tune; Caps.Tune, 1.7.5): the answer is
+	// a TuneResult
+	ActionTune    = "tune"
+	ActionConsole = "console" // open the supervisor's console: a shell joined to the panel (Caps.Console)
 	// ActionShareAdd / ActionShareRemove: the server's own panel shares it with another panel, or stops
 	// (ShareAdd / ShareRemove; Caps.Share). Only the server's own panel can; a panel it is shared with
 	// leaves by removing the server on its side.
@@ -554,6 +571,141 @@ type ShareStatus struct {
 	Connected bool   `json:"connected"` // it answered in the last two minutes
 	LastAt    int64  `json:"last_at,omitempty"`
 	Error     string `json:"error,omitempty"` // why the agent cannot reach it, or what of it does not run
+}
+
+// PortCheck asks the agent whether ports of another of the supervisor's servers can be reached from this
+// one (ActionCheckPorts): one TCP connection each, closed at once.
+type PortCheck struct {
+	For   int64    `json:"for"` // the panel's number of the server looked at (the agent gives it no meaning)
+	Addrs []string `json:"addrs"`
+	Ports []int    `json:"ports"`
+}
+
+// PortCheckMax is the most connections one check makes.
+const PortCheckMax = 200
+
+// PortSeen is what one of them met.
+type PortSeen struct {
+	Addr  string `json:"addr"`
+	Port  int    `json:"port"`
+	State string `json:"state"`
+	MS    int64  `json:"ms,omitempty"` // open: how long the connection took
+}
+
+// PortCheckResult is the action's output.
+type PortCheckResult struct {
+	Seen []PortSeen `json:"seen"`
+}
+
+// What a connection met. Unknown: the check itself could not be made, which says nothing of the server.
+const (
+	ReachOpen    = "open"
+	ReachRefused = "refused"
+	ReachSilent  = "silent"
+	ReachUnknown = "unknown"
+)
+
+// Tune is what the one-click setup asks of the server itself, each part on its own (ActionTune). What is
+// done already is skipped.
+type Tune struct {
+	BBR bool   `json:"bbr,omitempty"` // BBR with the fq queue, now and after every restart
+	Key string `json:"key,omitempty"` // an SSH public key that may sign in as root
+	// SSHPort moves SSH there in two steps: it answers on the old ports and the new one until Finish - or
+	// Cancel, which goes back.
+	SSHPort int  `json:"ssh_port,omitempty"`
+	Finish  bool `json:"finish,omitempty"`
+	Cancel  bool `json:"cancel,omitempty"`
+}
+
+// TuneResult is the answer: how each part went.
+type TuneResult struct {
+	Steps []TuneStep `json:"steps"`
+}
+
+// TuneStep is one part of the one-click setup.
+type TuneStep struct {
+	Key    string `json:"key"`   // bbr | ssh_key | ssh_port
+	State  string `json:"state"` // done | skipped (it was so already) | waiting (the old SSH port is open too) | failed
+	Detail string `json:"detail,omitempty"`
+}
+
+const (
+	TuneDone    = "done"
+	TuneSkipped = "skipped"
+	TuneWaiting = "waiting"
+	TuneFailed  = "failed"
+)
+
+// HostSetup is how the host stands on what the one-click setup does.
+type HostSetup struct {
+	CC        string `json:"cc,omitempty"`    // the congestion control new connections get
+	Qdisc     string `json:"qdisc,omitempty"` // the queue network cards get
+	SSH       bool   `json:"ssh"`             // there is an SSH server whose settings could be read
+	SSHPorts  []int  `json:"ssh_ports,omitempty"`
+	SSHNew    int    `json:"ssh_new,omitempty"` // SSH is moving there: the old ports are still open
+	SSHSince  int64  `json:"ssh_since,omitempty"`
+	Passwords bool   `json:"passwords,omitempty"` // SSH takes passwords
+	Key       bool   `json:"key,omitempty"`       // an account that may sign in over SSH has a key
+	Fail2ban  bool   `json:"fail2ban,omitempty"`  // the system's own fail2ban watches SSH
+}
+
+// Fast says whether BBR runs with the fq queue.
+func (h *HostSetup) Fast() bool {
+	return h != nil && strings.HasPrefix(h.CC, "bbr") && h.Qdisc == "fq"
+}
+
+// CleanSSHKey checks an SSH public key as someone pasted it: one key on one line, without options, of a
+// kind and size that is safe today.
+func CleanSSHKey(s string) (string, error) {
+	s = strings.TrimSpace(s)
+	switch {
+	case strings.Contains(s, "PRIVATE KEY"):
+		return "", errors.New("that is a private key - never give it to anyone; paste the public one (the file that ends in .pub)")
+	case s == "" || len(s) > 4096 || strings.ContainsAny(s, "\r\n\x00"):
+		return "", errors.New("paste one SSH public key, on one line")
+	}
+	f := strings.Fields(s)
+	if len(f) < 2 {
+		return "", errors.New("that is not an SSH public key - it starts with ssh-ed25519 or ssh-rsa")
+	}
+	blob, err := base64.StdEncoding.DecodeString(f[1])
+	n := 0
+	if len(blob) > 4 {
+		n = int(blob[0])<<24 | int(blob[1])<<16 | int(blob[2])<<8 | int(blob[3])
+	}
+	if err != nil || n <= 0 || n > 64 || len(blob) < 4+n+32 || string(blob[4:4+n]) != f[0] {
+		return "", errors.New("that is not an SSH public key - copy the whole line of the .pub file")
+	}
+	switch f[0] {
+	case "ssh-ed25519", "ecdsa-sha2-nistp256", "ecdsa-sha2-nistp384", "ecdsa-sha2-nistp521", "sk-ssh-ed25519@openssh.com", "sk-ecdsa-sha2-nistp256@openssh.com":
+	case "ssh-rsa":
+		if len(blob) < 256+4+n {
+			return "", errors.New("that RSA key is too short to be safe - use ssh-ed25519, or RSA with 2048 bits or more")
+		}
+	default:
+		return "", fmt.Errorf("%s keys are not taken - use ssh-ed25519", f[0])
+	}
+	comment := strings.Map(func(r rune) rune {
+		if r < 32 || r == 127 {
+			return -1
+		}
+		return r
+	}, strings.Join(f[2:], " "))
+	if r := []rune(comment); len(r) > 100 {
+		comment = string(r[:100])
+	}
+	return strings.TrimSpace(f[0] + " " + f[1] + " " + comment), nil
+}
+
+// managePorts run a server or hold its data (SSH, remote desktops, Docker, Kubernetes, databases ...): ports
+// nobody means to show the world.
+var managePorts = []int{22, 23, 111, 445, 873, 1433, 2049, 2375, 2376, 2379, 2380, 3306, 3389, 5432, 5601, 5900, 5901, 5984, 5985, 6379, 6443, 8006,
+	8086, 9000, 9090, 9200, 9300, 10000, 10250, 11211, 15672, 27017}
+
+// ManagePort says whether a TCP port runs a server or holds its data, by its number or by the program
+// that serves it.
+func ManagePort(port int, program string) bool {
+	return program == "sshd" || slices.Contains(managePorts, port)
 }
 
 // ExitCheck asks the agent to reach an external node from the server (ActionCheckExit): a TCP
@@ -636,6 +788,27 @@ type ReportAck struct {
 	// reports changes: the counts still go at most every few seconds and are counted exactly once, as
 	// before. 0: the pace State.Agent asks for.
 	LiveMS int `json:"live_ms,omitempty"`
+	// StreamMS: the same to an agent with a channel of its own for live speeds (Caps.LiveStream): send
+	// SpeedNow to SpeedPath this often, in milliseconds, and leave the reports as they are. 0: nobody
+	// is watching. Such an agent is never asked for LiveMS.
+	StreamMS int `json:"stream_ms,omitempty"`
+}
+
+// SpeedPath is where an agent sends SpeedNow while someone watches (ReportAck.StreamMS), signed and
+// sealed like a report. The panel keeps the last one in memory and nothing else.
+const SpeedPath = "/agent/v1/live"
+
+// SpeedNow is the speed now of a server's users and of the server itself, in bytes a second.
+type SpeedNow struct {
+	NodeRates []NodeRate `json:"node_rates,omitempty"`
+	IPRates   []IPRate   `json:"ip_rates,omitempty"`
+	RX        int64      `json:"rx"`
+	TX        int64      `json:"tx"`
+}
+
+// SpeedAck answers it: how often to go on, in milliseconds; 0: nobody is watching any more.
+type SpeedAck struct {
+	MS int `json:"ms"`
 }
 
 // LeanReports is the Lean of this contract: see ReportAck.Lean.
@@ -649,7 +822,7 @@ var LiveSlow = []string{"ports", "certs", "taken", "shares", "inventory", "polic
 // how the users' forwards run, preparing the server, the security mode, the setup script's result,
 // what the agent and the cores take of the host and the outbox's figures (both measured every 30
 // seconds), and how the agent reaches the panel.
-var LiveSlowLean = []string{"cores", "fwds", "prepare", "guard", "setup", "usage", "outbox", "link"}
+var LiveSlowLean = []string{"cores", "fwds", "prepare", "guard", "setup", "usage", "outbox", "link", "host"}
 
 // SumRates is each user's speed now on a server as its report says it: its Rates entry where it has
 // one, else the sum of the user's NodeRates (agents 1.6.6 send Rates only where they differ from that
@@ -774,6 +947,8 @@ type Caps struct {
 	BlockPage bool `json:"block_page,omitempty"`
 	// LiveSpeed: reports faster while someone watches (ReportAck.LiveMS)
 	LiveSpeed bool `json:"live_speed,omitempty"`
+	// LiveStream: sends live speeds on a channel of their own (ReportAck.StreamMS)
+	LiveStream bool `json:"live_stream,omitempty"`
 	// RestartAll: the agent understands ActionRestartAll (1.3.1 and later).
 	RestartAll bool `json:"restart_all,omitempty"`
 	// Protect: the agent offers fixes with its findings and does them on request (ActionProtect;
@@ -786,6 +961,12 @@ type Caps struct {
 	Reinstall bool `json:"reinstall,omitempty"`
 	// Guard: the agent runs the server's security mode (State.Guard; 1.4 and later).
 	Guard bool `json:"guard,omitempty"`
+	// GuardMore: ...with Harden and Updates, and State.WatchOff, and says what it verified
+	// (GuardStatus.Checks), who listens and what the host's rules let through (InvPort; 1.7.5 and later).
+	GuardMore bool `json:"guard_more,omitempty"`
+	// Tune: the agent sets up BBR and fq, adds the supervisor's SSH key and moves SSH to another port on
+	// request (ActionTune), and says how the host stands on those (Live.Host; 1.7.5).
+	Tune bool `json:"tune,omitempty"`
 	// Setup: the agent runs the supervisor's setup script after the cores (State.Setup, Live.Setup).
 	Setup bool `json:"setup,omitempty"`
 	// UpgradeSolo: the agent upgrades mieru, Snell and AnyTLS on request (ActionUpgradeSolo; 1.5.3).
@@ -927,6 +1108,8 @@ type Live struct {
 	Prepare *Prepare     `json:"prepare,omitempty"`
 	Guard   *GuardStatus `json:"guard,omitempty"`
 	Setup   *SetupResult `json:"setup,omitempty"`
+	// Host: how the host stands on what the one-click setup does (Caps.Tune)
+	Host *HostSetup `json:"host,omitempty"`
 	// Rates: each user's speed now - what their protocols carried for them since the last report,
 	// per second. A proxy pass's exit counts its entry's traffic under the entry's identity, never a
 	// user's, so a user going through a pass is counted once, where they connect. IPRates: each
@@ -1064,6 +1247,10 @@ func (l *Live) swapSlow(f string, from *Live) any {
 		if v = l.Setup; from != nil {
 			l.Setup = from.Setup
 		}
+	case "host":
+		if v = l.Host; from != nil {
+			l.Host = from.Host
+		}
 	case "usage":
 		if v = l.Usage; from != nil {
 			l.Usage = from.Usage
@@ -1104,6 +1291,10 @@ type OutboxStats struct {
 type Inventory struct {
 	At    int64     `json:"at"` // when it last looked (Unix seconds)
 	Ports []InvPort `json:"ports"`
+	// Published are the ports the host passes on to containers without a socket of its own (1.7.5)
+	Published []InvPort `json:"published,omitempty"`
+	RulesAt   int64     `json:"rules_at,omitempty"` // when the host's firewall rules were last read (0: they could not be)
+	Partial   string    `json:"partial,omitempty"`  // what could not be read, and why
 }
 
 // InvPort is one port: one program serving one protocol's port, on one or both address families.
@@ -1117,6 +1308,16 @@ type InvPort struct {
 	Unit    string `json:"unit,omitempty"` // the systemd unit or OpenRC service it runs in
 	UID     int    `json:"uid"`            // the user it runs as (-1 for the kernel)
 	Active  bool   `json:"active"`         // something serves it now (false: expected or approved, but stopped)
+	// what follows is 1.7.5's (Caps.GuardMore)
+	Path    string   `json:"path,omitempty"`      // the program's file
+	Started int64    `json:"started,omitempty"`   // when its process started (Unix seconds)
+	Box     string   `json:"container,omitempty"` // the container it runs in
+	Origin  string   `json:"origin,omitempty"`    // what started it: service | container | session ("" = not known)
+	Binds   []string `json:"binds,omitempty"`     // every address it listens on
+	To      string   `json:"to,omitempty"`        // published: the container's address it is passed on to
+	// Rules is what the host's own firewall rules (not Rosélune's) let through: open | some | closed | unknown
+	Rules string   `json:"rules,omitempty"`
+	From  []string `json:"from,omitempty"` // some: from where
 }
 
 // Same says whether p serves what an approval was given for: the same program in the same unit (as
@@ -1218,8 +1419,24 @@ const (
 type GuardStatus struct {
 	Banned   []Ban  `json:"banned,omitempty"`    // addresses blocked from SSH now
 	KeysOnly string `json:"keys_only,omitempty"` // "on" when SSH takes keys only; otherwise why not
-	Stopped  int    `json:"stopped,omitempty"`   // crypto-miners stopped since the agent started
+	Stopped  int    `json:"stopped,omitempty"`   // programs stopped since the agent started
+	Harden   string `json:"harden,omitempty"`    // "on" when the kernel's settings are kept safe; otherwise why not
+	Updates  string `json:"updates,omitempty"`   // "on" when the system installs its security updates; otherwise why not
+	// Checks: each protection asked for, as the agent last found it on the host - not what it was told to
+	// do, but what it saw (1.7.5 and later)
+	Checks []GuardCheck `json:"checks,omitempty"`
 }
+
+// GuardCheck is one protection as the agent last found it.
+type GuardCheck struct {
+	Part  string `json:"part"`          // ssh_ban | keys_only | stop_miners | harden | updates | port_policy
+	State string `json:"state"`         // on | off (asked for, not in force) | waiting (not yet, for a good reason)
+	Why   string `json:"why,omitempty"` // why it is not on
+	At    int64  `json:"at"`            // when that was looked at
+}
+
+// GuardParts are the parts of the security mode, and the port policy.
+var GuardParts = []string{"ssh_ban", "keys_only", "stop_miners", "harden", "updates", "port_policy"}
 
 // Ban is an address the security mode blocks from SSH, until when, and why.
 type Ban struct {
@@ -1311,6 +1528,42 @@ type Health struct {
 	Findings   []Finding `json:"findings,omitempty"` // new since the panel last had them, oldest first; sent until a report is acknowledged
 	Active     []string  `json:"active,omitempty"`   // keys of the lasting findings that still hold
 	Agent      string    `json:"agent,omitempty"`    // SHA-256 of the running agent program
+	// Coverage: how much the last scan could see, part by part (1.7.5 and later)
+	Coverage []Coverage `json:"coverage,omitempty"`
+}
+
+// Coverage is one part of the health check: when it last saw everything, and what kept it from that.
+type Coverage struct {
+	Part    string `json:"part"`              // programs | listeners | firewall | connections | sign-ins
+	At      int64  `json:"at,omitempty"`      // when it last saw all of it (0: never)
+	Problem string `json:"problem,omitempty"` // why the last scan did not ("" = it did)
+}
+
+// Evidence is what the agent saw of a process when it was found, kept so that it can be looked at after
+// the process ended. It never holds a command line or an environment: they may contain secrets.
+type Evidence struct {
+	At        int64           `json:"at"`                   // when (Unix seconds, UTC)
+	PID       int             `json:"pid"`                  // the process...
+	Start     uint64          `json:"start,omitempty"`      // ...and when it started, in clock ticks since boot: together they name one process
+	StartedAt int64           `json:"started_at,omitempty"` // the same as a time (0: not known)
+	EUID      int             `json:"euid"`                 // the account whose rights it has (-1: not known)
+	Exe       string          `json:"exe,omitempty"`        // its program file
+	Deleted   bool            `json:"deleted,omitempty"`    // ...which no longer existed
+	Origin    string          `json:"origin,omitempty"`     // what started it: service | container | session ("" = not known)
+	Unit      string          `json:"unit,omitempty"`       // its service
+	Box       string          `json:"container,omitempty"`  // its container
+	Parent    *EvidenceParent `json:"parent,omitempty"`
+	Listens   []string        `json:"listens,omitempty"` // what it listened on: "tcp 0.0.0.0:22"
+	Signals   []string        `json:"signals,omitempty"` // what spoke against it, in words
+	Partial   string          `json:"partial,omitempty"` // what could not be read, and why
+}
+
+// EvidenceParent is the process that started the one found.
+type EvidenceParent struct {
+	PID  int    `json:"pid"`
+	Exe  string `json:"exe,omitempty"`
+	Unit string `json:"unit,omitempty"`
+	Box  string `json:"container,omitempty"`
 }
 
 // Finding is one thing the health check noticed. The same thing found again has the same key, so
@@ -1329,6 +1582,8 @@ type Finding struct {
 	// Fix is what the agent can do about it once the supervisor confirms (ActionProtect; 1.3.1 and
 	// later): nothing happens without that click
 	Fix *Fix `json:"fix,omitempty"`
+	// Evidence is what was seen of the process it is about (1.7.5 and later)
+	Evidence *Evidence `json:"evidence,omitempty"`
 }
 
 // Fix is a protective step a finding offers: what to do, and exactly to what - as the agent saw it,
@@ -1393,8 +1648,52 @@ const (
 	FindLoad    = "load"     // load average above twice the cores
 	FindBinary  = "binary"   // Meridian's own programs changed
 	FindFile    = "file"     // where malware stays: shell start-up files, programs with administrator rights in temporary folders (1.3.1)
-	FindUpdate  = "update"   // updates installed that take a restart of the server (1.3.1)
+	FindUpdate  = "update"   // updates installed that take a restart of the server (1.3.1), security updates that wait (1.7.5)
+	FindLogs    = "logs"     // the sign-in logs were emptied or deleted (1.7.5)
+	FindDisk    = "disk"     // a disk that is nearly full (1.7.5)
+	FindGuard   = "guard"    // a protection that was asked for and is not in force (1.7.5)
 )
+
+// Watches are what the health check looks for, as the supervisor turns it on and off per server
+// (State.WatchOff). WatchOf says which one a finding belongs to.
+var Watches = []string{"ssh_logins", "ssh_guessing", "ssh_settings", "ssh_keys", "accounts",
+	"miners", "hidden", "shells", "cpu", "system_programs", "own_programs",
+	"startup", "cron", "services", "modules", "logs",
+	"ports", "traffic", "load", "disk", "updates", "guards"}
+
+// WatchOf is the watch a finding belongs to, by its kind and key ("" for one of a newer agent).
+func WatchOf(kind, key string) string {
+	switch kind {
+	case FindMiner:
+		return "miners"
+	case FindProcess:
+		if strings.HasPrefix(key, "shell:") {
+			return "shells"
+		}
+		return "hidden"
+	case FindSSH:
+		switch {
+		case strings.HasPrefix(key, "ssh-login:"), strings.HasPrefix(key, "ssh-password:"):
+			return "ssh_logins"
+		case key == "ssh-failed":
+			return "ssh_guessing"
+		}
+		return "ssh_settings"
+	case FindFile:
+		if strings.HasPrefix(key, "suid:") {
+			return "hidden"
+		}
+		return "startup"
+	case FindBinary:
+		if strings.HasPrefix(key, "system:") {
+			return "system_programs"
+		}
+		return "own_programs"
+	}
+	return map[string]string{FindCPU: "cpu", FindPort: "ports", FindAccount: "accounts", FindSSHKeys: "ssh_keys",
+		FindPreload: "startup", FindCron: "cron", FindService: "services", FindModule: "modules", FindTraffic: "traffic",
+		FindLoad: "load", FindUpdate: "updates", FindLogs: "logs", FindDisk: "disk", FindGuard: "guards"}[kind]
+}
 
 // ---------------------------------------------------------------- identities
 

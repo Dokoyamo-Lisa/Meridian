@@ -23,23 +23,23 @@ export function setPrefetch(f: (href: string) => void) {
 interface Link {
   href: string
   label: string
+  icon?: string // shown by the look whose pages stand in a dock (silent.css)
 }
 
 /** The pages, in groups. Plugins' pages join the last group, before Settings. */
 function navGroups(plugins: Link[]): Link[][] {
   return [
-    [{ href: '/overview', label: t('Overview') }],
+    [{ href: '/overview', icon: 'overview', label: t('Overview') }],
     [
-      { href: '/servers', label: t('Servers') },
-      { href: '/protocols', label: t('Protocols') },
-      { href: '/routing', label: t('Routing') },
+      { href: '/servers', icon: 'server', label: t('Servers') },
+      { href: '/protocols', icon: 'zap', label: t('Protocols') },
     ],
-    [{ href: '/users', label: t('Users') }],
+    [{ href: '/users', icon: 'users', label: t('Users') }],
     [
-      { href: '/monitor', label: t('Monitor') },
-      { href: '/audit', label: t('Audit') },
+      { href: '/monitor', icon: 'activity', label: t('Monitor') },
+      { href: '/audit', icon: 'book', label: t('Audit') },
     ],
-    [{ href: '/access', label: t('Access') }, ...plugins, { href: '/settings', label: t('Settings') }],
+    [{ href: '/security', icon: 'shield', label: t('Security') }, ...plugins, { href: '/settings', icon: 'settings', label: t('Settings') }],
   ]
 }
 
@@ -90,7 +90,7 @@ function AccountMenu() {
         {t('Supervisor')}
       </div>
       <div class="sep" />
-      <button onClick={() => navigate('/settings?tab=security')}>
+      <button onClick={() => navigate('/security?tab=signin')}>
         <Icon name="shield" size="sm" />
         {t('Passkeys & password')}
       </button>
@@ -136,7 +136,8 @@ export function Frame(props: { children: ComponentChildren; footer: ComponentChi
               {i > 0 && <span class="nav-gap" aria-hidden="true" />}
               {g.map((n) => (
                 <a href={n.href} aria-current={current(n.href) ? 'page' : undefined} onMouseEnter={() => prefetchFor(n.href)} onFocus={() => prefetchFor(n.href)}>
-                  {n.label}
+                  <Icon name={n.icon || 'external'} />
+                  <span>{n.label}</span>
                 </a>
               ))}
             </>

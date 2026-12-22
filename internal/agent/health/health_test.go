@@ -430,7 +430,7 @@ func TestBadInThemselves(t *testing.T) {
 		"pool:xmrig":            proto.SevCritical,
 		"tmp:/tmp/.x/kdev":      proto.SevHigh,
 		"disguise:/usr/bin/kw":  proto.SevHigh,
-		"deleted:/usr/bin/gone": proto.SevHigh,
+		"deleted:/usr/bin/gone": proto.SevWarning, // alone it is something to look at
 	}
 	for k, sev := range want {
 		if f, ok := got[k]; !ok || f.Severity != sev || !f.Lasting {
@@ -469,6 +469,112 @@ func TestBadInThemselves(t *testing.T) {
 	h.write("etc/ld.so.preload", "/usr/lib/libhide2.so\n")
 	if got := step(t, h, m, 5*time.Minute); got["preload"].Key == "" || got["preload"].Lasting {
 		t.Errorf("a changed preload: %v", got["preload"])
+	}
+}
+
+// TestPoolPorts: a mining pool's port alone is no finding. Visitors whose own port happens to be one,
+// a program that talks to such a port and is otherwise fine, and one on this host or its private
+// network are left alone; a program with something else against it is told, but is no known miner.
+func TestPoolPorts(t *testing.T) {
+	h := newHost(t)
+	m := h.monitor(filepath.Join(t.TempDir(), "health.json"))
+	var stopped []string
+	m.OnMiner = func(f proto.Finding) { stopped = append(stopped, f.Key) }
+	step(t, h, m, 0)
+	// a website: visitors from ports 45560 and 3333, over IPv4 and through a listener on [::]
+	h.proc(400, "nginx", "/usr/sbin/nginx", 0, 0, 4001, 4002, 4003)
+	h.listen("tcp", "0.0.0.0", 443, 3001)
+	h.listen("tcp", "127.0.0.1", 8080, 4001)
+	h.listen("tcp", "::", 22, 1001)
+	h.connect("10.0.0.5", 443, "203.0.113.50", 45560, 4002)
+	h.connect("10.0.0.5", 22, "203.0.113.51", 3333, 4003)
+	// a tool of the supervisor's own, on 5555; a backend on this host and one in the private network
+	h.proc(410, "mytool", "/usr/local/bin/mytool", 0, 0, 4101)
+	h.connect("10.0.0.5", 40001, "203.0.113.60", 5555, 4101)
+	h.proc(420, "helper", "/tmp/helper", 0, 0, 4201, 4202)
+	h.connect("127.0.0.1", 40002, "127.0.0.1", 7777, 4201)
+	h.connect("10.0.0.5", 40003, "10.0.0.9", 7777, 4202)
+	h.flush()
+	got := step(t, h, m, 5*time.Minute)
+	for k := range got {
+		if strings.HasPrefix(k, "pool:") || strings.HasPrefix(k, "miner:") {
+			t.Errorf("a false alarm: %+v", got[k])
+		}
+	}
+	// the program from /tmp now talks to such a port on the internet: told, and why - not stopped
+	h.connect("10.0.0.5", 40004, "203.0.113.70", 3333, 4202)
+	h.flush()
+	got = step(t, h, m, 5*time.Minute)
+	if f := got["pool:helper"]; f.Severity != proto.SevHigh || !strings.Contains(f.Detail, "temporary folder") {
+		t.Errorf("a suspicious program at a pool's port: %+v", got)
+	}
+	if len(stopped) != 0 {
+		t.Errorf("handed to the security mode: %v", stopped)
+	}
+}
+
+// TestMinersAtWork: the security mode hears of a known miner only once it is at work - connected to a
+// pool, or using the processor - and then at every scan until it is gone; once per program.
+func TestMinersAtWork(t *testing.T) {
+	h := newHost(t)
+	m := h.monitor(filepath.Join(t.TempDir(), "health.json"))
+	var heard []string
+	m.OnMiner = func(f proto.Finding) { heard = append(heard, fmt.Sprintf("%s %d", f.Key, f.Fix.PID)) }
+	scan := func(want ...string) {
+		t.Helper()
+		heard = nil
+		step(t, h, m, 5*time.Minute)
+		if strings.Join(heard, ",") != strings.Join(want, ",") {
+			t.Errorf("heard %v, want %v", heard, want)
+		}
+	}
+	h.proc(500, "xmrig", "/opt/x/xmrig", 0, 0, 5001)
+	h.proc(501, "xmrig", "/opt/x/xmrig", 0, 0)
+	h.proc(510, "vim", "/usr/bin/vim", 0, 0)
+	h.cmdline(510, "vim", "stratum+tcp://notes.txt")
+	scan()                                              // idle: told in the panel, not stopped
+	h.proc(500, "xmrig", "/opt/x/xmrig", 0, 6000, 5001) // a fifth of a core: one that holds back
+	h.proc(501, "xmrig", "/opt/x/xmrig", 0, 6000)
+	scan("miner:xmrig 500")
+	scan() // idle again
+	h.connect("10.0.0.5", 40000, "203.0.113.50", 3333, 5001)
+	h.flush()
+	scan("miner:xmrig 500")
+	scan("miner:xmrig 500")
+	h.kill(500)
+	h.kill(501)
+	scan()
+}
+
+// TestBusyLimit: over 30% of a core for ten minutes is told once, also when it hovers around the
+// limit; 30% or less is not; it is told again after it was calm.
+func TestBusyLimit(t *testing.T) {
+	h := newHost(t)
+	m := h.monitor(filepath.Join(t.TempDir(), "health.json"))
+	var a, b uint64
+	scan := func(shareA, shareB int) map[string]proto.Finding {
+		t.Helper()
+		a, b = a+uint64(shareA*300), b+uint64(shareB*300) // percent of a core over 5 minutes, in ticks
+		h.proc(900, "over", "/usr/local/bin/over", 0, a)
+		h.proc(910, "under", "/usr/local/bin/under", 0, b)
+		return step(t, h, m, 5*time.Minute)
+	}
+	scan(0, 0)
+	if got := scan(35, 30); len(got) != 0 {
+		t.Errorf("after 5 minutes: %v", keys(got))
+	}
+	if got := scan(35, 30); len(got) != 1 || !strings.Contains(got["cpu:over"].Title, "over 30%") || !strings.Contains(got["cpu:over"].Detail, "35%") {
+		t.Errorf("after 10 minutes: %+v", got)
+	}
+	for _, share := range []int{25, 35, 25} {
+		if got := scan(share, 30); len(got) != 0 {
+			t.Errorf("told again at %d%%: %v", share, keys(got))
+		}
+	}
+	scan(5, 30)
+	scan(35, 30)
+	if got := scan(35, 30); got["cpu:over"].Key == "" {
+		t.Error("busy again after it was calm: not told")
 	}
 }
 

@@ -26,12 +26,18 @@ func (p *Panel) jobs(ctx context.Context) {
 		}
 		p.markOffline(ctx)
 		p.expireBlocks(ctx)
-		p.allowlistJob(ctx) // an IP allowlist trial that was not kept ends (allowlist.go)
+		p.allowlistJob(ctx)                         // an IP allowlist trial that was not kept ends (allowlist.go)
+		p.shellJob(ctx)                             // ...and a turtle shell's, whose addresses follow the servers (shell.go)
+		if p.tuneBusy.CompareAndSwap(false, true) { // new SSH ports are tried from outside (tune.go)
+			go func() { defer p.tuneBusy.Store(false); p.tuneJob(ctx) }()
+		}
 		p.policyJob(ctx)    // ...and a port policy trial (policy.go)
 		p.updateResult(ctx) // the updater leaves it once the new panel has stayed up a while
 		if time.Since(lastLimits) >= 5*time.Minute {
 			lastLimits = time.Now()
 			p.limitEvents(ctx)
+			p.staleScans(ctx)  // a health check that went silent (healthstale.go)
+			go p.reachJob(ctx) // the servers' ports, seen from outside (listening.go)
 		}
 		if time.Since(lastSources) >= 5*time.Minute {
 			lastSources = time.Now()
@@ -292,6 +298,9 @@ func (p *Panel) retention(ctx context.Context) {
 			return err
 		}
 		if _, err := tx.Exec(`DELETE FROM actions WHERE status != 'pending' AND done_at < ?`, now()-30*86400); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(`DELETE FROM port_reach WHERE at < ?`, now()-90*86400); err != nil {
 			return err
 		}
 		if err := netRetention(tx, set, p.dayKey); err != nil { // the network monitor's history (netmon.go)

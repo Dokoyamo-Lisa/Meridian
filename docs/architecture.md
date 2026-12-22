@@ -159,15 +159,25 @@ older ones keep 10 s for anything under 5); at 5 s and slower an agent's state i
 address) are measured over the last reports covering at least 5 seconds, so they change with every
 report but a pause of a second or two in a download does not read as idle.
 
-Speeds every second, only while someone watches (`livespeed.go`): the Monitor's live tab
-(`GET /api/live/speed?live=1`) and the supervisor's dashboard on the status page (`GET
-/api/status/live`, never a visitor's) note the servers they show, and for 20 seconds after that the
-panel's answer to each of their reports asks for the next in a second (`ReportAck.LiveMS`, agents
-with `Caps.LiveSpeed`, 1.7.0). The agent keeps that pace for 15 seconds after the last answer that
-asked for it, then goes back to its own. Only the pace of reports changes - everything above holds:
-the counts still go in batches at most every 5 seconds and are recorded once, so totals are exactly
-what they would be. The pages ask every second while the answers say so (`live_ms`); a closed or
-hidden page stops asking, and the servers slow down by themselves.
+Live speeds have a channel of their own, open only while someone watches (`livespeed.go`,
+`agent/speedstream.go`). The Monitor's live tab (`GET /api/live/speed?live=1`) and the supervisor's
+dashboard on the status page (`GET /api/status/live`, never a visitor's) note the servers they show;
+for 20 seconds after that the panel's answer to their reports carries a pace (`ReportAck.StreamMS`, agents with
+`Caps.LiveStream`, 1.7.5: 500 ms for the Monitor, a second for the dashboard). The agent then sends
+`proto.SpeedNow` - totals of the network, users, protocols and forwards, nothing else - to `POST
+/agent/v1/live`, over the same sealed WebSocket or HTTP as reports, until 15 seconds after the last
+ask. It only reads counters: nothing is reset, stored or counted from it, and reports keep their own
+pace, so totals are exactly what they would be. The loop measures its own processor time and slows
+down (to 5 seconds at most) before it takes more than 5% of one core; what Xray and Hysteria spend
+answering it is not in that figure. A loop that cannot send falls back to the reports. Agents 1.7.0 to 1.7.4
+have no such channel: they are asked for whole reports every second as before (`ReportAck.LiveMS`).
+A closed or hidden page stops asking, and the channel closes by itself (`live_ms` in the answers says how
+often a page may ask).
+
+What a report itself costs: nftables counters are read from the kernel over netlink
+(`nft/kernel_linux.go`; the `nft` program is started only if that fails), once per report for
+forwards, users' own servers and country drops together; a service's state is asked of systemd once and
+kept while its process lives (`service.State`).
 
 What changes seldom in the live data - the ports in use, the port inventory and policy, certificates,
 ports other panels take, shares (`proto.LiveSlow`) - goes only when it changed, once the panel's answer
@@ -175,7 +185,7 @@ says it keeps each server's last report (`ReportAck.Same`, a value new with ever
 and whole every 5 minutes anyway (`agent/livesame.go`, `Live.KeepSame`, which the panel applies before
 anything reads the report). A panel whose answer also says `ReportAck.Lean` (1.6.6) takes more: the
 cores' state, the users' forwards, preparing the server, the security mode, the setup script's result,
-what the agent and the cores take of the host, the outbox's figures and how the agent reaches the
+what the agent and the cores take of the host, how the host stands on the one-click setup (`Live.Host`), the outbox's figures and how the agent reaches the
 panel (`proto.LiveSlowLean`) go the same way, named as bits (`Live.SameMask`); `Report.Applied` only
 when it changed (the panel has it in its database); each user's speed only where it is not the sum of
 their speeds per protocol (`proto.SumRates`); and the network monitor's connections only while the
@@ -245,7 +255,7 @@ and enables the imported protocols on the same ports once it has stopped.
 
 ## Health checks
 
-Every five minutes the agent's health check (`internal/agent/health`) reads `/proc` and a few
+Every 15 minutes the agent's health check (`internal/agent/health`) reads `/proc` and a few
 files at the lowest processor and disk priority. Its first scan records what is normal on the server
 (accounts, SSH keys, scheduled tasks, services, kernel modules, listening ports, Rosélune's programs)
 in the agent's data folder; later scans report what changed, plus what is bad in itself (miners,
@@ -254,10 +264,27 @@ Rosélune's when the state says so (protocols, WireGuard, forwards, the agent an
 finding has a stable key; findings travel in reports (`Report.Health`), numbered per baseline and
 kept on the server until a report with them is acknowledged, so none is lost or counted twice.
 
+**Ports** (`health/listeners.go`): the baseline keeps, for each port, who held it (the real file, the unit or container, by
+`listen.Scanner.Owner`) and how far it reached over IPv4 and IPv6. `same` decides whether a new holder is the old one restarted or
+upgraded; `against` collects what speaks against it - evidence raises the severity, leads are only named, and each phenomenon
+counts once. An older baseline without holders is filled in quietly at the first scan. `Health.Coverage` says per part when it was last
+read whole and what was missing; an incomplete part neither raises nor clears. `Finding.Evidence` is what was seen of a process, kept by
+the panel in `risks.evidence` (the first time) and `evidence_last` (another process later).
+
+**Protections in force** (`agent/guardcheck.go`): once a minute the agent compares what is asked for (`State.Guard`, the port policy) with what it
+reads back from nftables, `sshd -T`, `/proc/sys` and systemd, and reports `GuardStatus.Checks`; `guardJudge` is pure and tested. The panel
+(`panel/guardstate.go`) adds *stale* and *unknown* by the age of the look and the agent's version. One not in force is a finding (`guard:<part>`).
+
+**Seen from outside** (`panel/listening.go`, `internal/reach`): one TCP connection to each port the inventory (`Live.Inventory`) says others could
+reach, at the server's public addresses only, daily and when its ports change; kept in `port_reach`. `base` is what the port was before - closed only
+after two closed looks - and a management port that opens against it becomes a risk through the same path as an agent's finding. Another
+server can look instead (`ActionCheckPorts`).
+
 The panel keeps them as risks (`risks`, one per server and key), with the operator's decision:
 acknowledged (flagged again when it happens again), expected (never flagged again - on the server,
 or on every server through `risk_rules`) or open. High and critical risks are events of the
-"health" notification group and alerts on the overview. Nothing acts on them by itself.
+"health" notification group and alerts on the overview; a program that keeps using the processor is
+notified too (`risk_cpu`). Expected miners travel to the agent in `Guard.Expected`. Nothing acts on them by itself.
 
 A finding may carry a **fix** (`proto.Fix`): what the agent could do about it - stop a process (and
 quarantine its program), remove an SSH key, lock an account, disable a service, quarantine a file,
@@ -265,7 +292,7 @@ make SSH take keys only, block addresses on SSH. The panel stores it with the ri
 checked by `cleanFix`) and shows its button; `POST /api/risks/{id}/protect` - browser sessions only -
 records a step (`protections`) and sends `ActionProtect` with the stored fix, never one the caller
 describes. The agent (`internal/agent/protect`) checks the target again (the process's start time
-and program, the file's hash, the account, the unit name against the system's and Rosélune's own),
+and program, held by a pidfd so a reused number cannot be hit, the file's hash, the account, the unit name against the system's and Rosélune's own),
 acts, and keeps what undoing needs in its own journal and quarantine
 (`/var/lib/meridian-agent/protect`, root only); `POST /api/protections/{id}/undo` sends the undo.
 Blocked SSH addresses go into the agent's nftables table (`sshblock4/6` on the SSH server's ports).
@@ -285,7 +312,12 @@ the relay then drops the entry's pass user).
 
 ### DrawBridge
 
-The Protocols page draws the passes as a route graph and edits them (`web/src/pages/DrawBridge.tsx`):
+Protocols › Server lines (`web/src/pages/DrawBridge.tsx`) lists every way through the servers with its
+backups, says which has none, and checks them: `POST /api/nodes/{id}/check-line` (`linecheck.go`) has
+each server on a way try to reach the next one, and answers with the actions to follow. Nothing is
+changed by it. Exits and backups of one or many protocols are set in one window
+(`web/src/pages/ExitEdit.tsx`), here and in the list of protocols (`ProtoList.tsx`). Folded under the
+list, the same passes are a route graph:
 servers are columns of a map from where users connect to where traffic leaves, each pass an arrow,
 each backup a dashed one with its rank; nodes can be dragged on the picture (kept in the browser), and
 a right click on a node, a strand or a line of the Lines list (which shows each line's backups under
@@ -485,9 +517,21 @@ revisions always), readable by the supervisor and read-only tokens (`/api/audit/
   what a removed rule was; `dest_log` the protocol a destination was seen through and, for WireGuard,
   the address beside a name from DNS (`DestSeen.IP`) or the names an address shared (`DestSeen.Names`).
 
+## Changing many at once
+
+Audit › Limits shows users and servers as rows of settings, each value a button (`EditGrid.tsx`,
+`Limits.tsx`, `ServerSettings.tsx`). For users one request does it: `PATCH /api/users/limits`
+(`usersbulk.go`) checks everything first, writes user by user through `changeSub` - what a single
+user's `PATCH` uses too - and tells the servers once. Servers are changed one request each
+(`many.ts`, four at a time). What was not touched is not sent, so it stays as each has it.
+
+The API's JSON is gzipped (`apigzip.go`) for the site's own pages (they send `X-Meridian`, which
+another site's page cannot) and for tokens; a request another site could cause is never compressed,
+so nothing can be learned from the size of an answer.
+
 ## Often visited sites
 
-The Monitor page opens on **Visited sites** (`sites.go`, `site.go`, `web/src/pages/Sites.tsx`; a user's
+Audit's Activity opens on **Visited sites** (`sites.go`, `site.go`, `web/src/pages/Sites.tsx`; a user's
 page shows the same for that user): the destinations users reached (`dest_log`, recorded from what
 the protocols themselves report - no packet capture), folded into websites and ranked by how often.
 
@@ -597,24 +641,36 @@ account - each with its own address (`#/me/<section>`). It uses only the shared 
 styles (`.panel`, `.btn`, `.seg`, `.chip`, `.kv`); looks that draw a picture behind the page
 (Minecraft, Stranding, Farewell Letter by night) put a veil under its tabs.
 
-Farewell Letter's two faces are `:root[data-face]` (day or night): `public/boot.js` sets it before the
+Farewell Letter's and Silent Night's two faces are `:root[data-face]` (day or night): `public/boot.js` sets it before the
 first paint and `face.ts` keeps it current - the device's setting, unless the person turns the switch
 in the top-right corner (`faceswitch.tsx` in the panel, `#faceBtn` on the status page), remembered
-in `meridian.face`; picking the device's own face clears it. Its night styles key on that attribute,
+in `meridian.face`; picking the device's own face clears it. Their night styles key on that attribute,
 not on `prefers-color-scheme`.
 
-Two looks lay the status page's overview out anew from the same data: Stranding (`stranding.ts`) and
-Farewell Letter (`farewell.ts`: one layout told as letters by day and as the city by night, as the
+Three looks lay the status page's overview out anew from the same data: Stranding (`stranding.ts`),
+Silent Night (`silent.ts`: the first window is the whole world under snow with the servers as presents and the 30
+days as a string of lights over it, then a line for each server, then two people on a frozen lake (painted
+into `village-day` and `village-night.webp`) with the latest events; pictures in `web/public/silent/`; it shares the one-page header and the opening with
+Farewell Letter in `onepage.ts`. Its map, `santamap.ts`, is `fwmap.ts` with a skin: the whole world as its
+frame (`WORLD` in `fwroads.ts`; Farewell Letter's is cut elsewhere, `NIGHT`), each mark on its very
+place with its words on the side that covers least (`placeMarks`), its own land (`drawSnow` in `fwpost.ts`), Santa's round for roads (`santa.ts`) and the details along the bottom) and Farewell Letter (`farewell.ts`: one layout told as letters by day and as the city by night, as the
 device is set; the map's roads from the panel to each city are their great circles, cut where the map
 is, with letters or lights on them as many as the city's traffic in `fwroads.ts`, over a postal map
 drawn from the status page's coastlines by day in `fwpost.ts`, or the night's picture; `fwmap.ts` makes the
 map move - dragged, zoomed, in levels: places closer than 58 px on the screen share a round marker
 with how many and how many are online, until zoomed apart; then a card for each server, and a
-server's details beside it, as Stranding's map opens a city and a server's dossier). Both are handed the dashboard data only while the overview may be shown and the events only
-while those may, by the same checks as the page's own sections, and neither shows addresses. The
+server's details beside it, as Stranding's map opens a city and a server's dossier). All are handed the dashboard data only while the overview may be shown and the events only
+while those may, by the same checks as the page's own sections, and none shows addresses. The
 loading screen of both pages is `bootscreen.ts`: it draws a look's own mark in place of the rose (the
-pixel rose, the letter) and, where the look fades it out over its picture (Farewell Letter by day),
-lets it fade before it goes.
+pixel rose, the letter, the lantern) and, where the look fades it out over its picture (Farewell Letter by day, Silent Night),
+lets it fade before it goes. Silent Night's lantern opens the page with
+its light instead (`--sn-open` in `silent-base.css`), and `--boot-hold` lets it show in full the first
+time in a tab; `tabIcon` (`mark.ts`) puts it in the browser's tab.
+
+In the panel Silent Night has a layout of its own (`silent.css`): the navigation is a dock at the foot
+of the window (`--dock` is the room it takes; what is fixed to the bottom stands above it), pages are
+one centred column, and tables are rows of separate strips. Its overview (`Overview.tsx`) opens on
+the same map (`pages/SantaMap.tsx`, downloaded only in that look, fed by `/api/status`).
 
 A server's network profile (`netprofile.go`, `status_network`, off by default) is served by
 `/api/status/servers/{id}/network` under the same rules as the dashboard. The panel looks up each
@@ -658,7 +714,7 @@ to-postgres / to-sqlite`), and backups are SQLite files either way. Main tables:
 | --- | --- |
 | `internal/panel` | HTTP API, auth, protocol model, compiler, ingest, jobs, status page data, country rules, external nodes and traffic rules, MCP, OpenAPI |
 | `internal/subgen` | subscription formats and which apps support what; reading share links, subscriptions and Clash files (external nodes) |
-| `internal/geo` | IP locations and country address lists (DB-IP Lite) |
+| `internal/geo` | IP locations and country address lists (DB-IP Lite); optionally users' places from IP2Location LITE (`ip2location.go`) |
 | `internal/proto` | the contract between panel and agent |
 | `internal/netmon` | packet parsing, connections, services, address sets and PCAP files (network monitor) |
 | `internal/seal` | channel crypto |

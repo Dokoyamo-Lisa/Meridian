@@ -1,0 +1,178 @@
+/* The Silent Night look on the status page (silent.ts builds it; colours, snow and the sign-in are in
+   ../silent-base.css). The page's own overview is hidden and the village takes its place. The users'
+   own page keeps its usual layout, on ice. */
+@import '../silent-base.css';
+
+:root[data-theme="silentnight"] body { overflow-x: clip; background: var(--page); }
+:root[data-theme="silentnight"] body::before { display: none; }
+:root[data-theme="silentnight"] body:not([data-view="me"]):not([data-view="signin"]) :is(main, .foot) { display: none; }
+:root[data-theme="silentnight"] body:is([data-view="me"], [data-view="signin"]) .sn-app { display: none; }
+:root[data-theme="silentnight"] body[data-view="me"]::before { content: ""; display: block; position: fixed; inset: 0; z-index: -1; background: linear-gradient(transparent, var(--page) 60vh), var(--sn-village) 60% 0 / max(100vw, 138.7vh) auto no-repeat; opacity: .6; }
+
+/* the header is bare over the sky, its pages in the middle; once something passes under it, clear ice */
+:root[data-theme="silentnight"] .top { background: transparent; border: 0; }
+:root[data-theme="silentnight"] .top::before { content: ""; position: absolute; inset: 0; z-index: -1; background: var(--sn-glass); border-bottom: 1px solid var(--line); -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); -webkit-mask-image: none; mask-image: none; transition: opacity .35s; }
+:root[data-theme="silentnight"]:not(.sn-under) body:not([data-view="me"]) .top::before { opacity: 0; }
+@media (min-width: 861px) { :root[data-theme="silentnight"] body:not([data-view="me"]) .top .nav { position: absolute; left: 50%; transform: translateX(-50%); } }
+:root[data-theme="silentnight"] .top .clock { display: none; }
+:root[data-theme="silentnight"] .top-l { gap: 34px; }
+:root[data-theme="silentnight"] .fw-brand-t { font: 400 20px/1.2 var(--font-d); letter-spacing: -.015em; }
+:root[data-theme="silentnight"] .fw-brand-m { width: 26px; height: 26px; }
+:root[data-theme="silentnight"] .top .nav { gap: 4px 34px; }
+:root[data-theme="silentnight"] .top .nav a { padding: 10px 0; font-size: 15px; letter-spacing: 0; color: var(--ink-2); }
+:root[data-theme="silentnight"] .top .nav a:is(:hover, [aria-current="page"]) { color: var(--ink); }
+:root[data-theme="silentnight"] .top .nav a::after { left: 0; right: 0; bottom: 4px; left: 50%; right: auto; width: 5px; height: 5px; margin-left: -2.5px; border-radius: 50%; background: #d98a26; }
+:root[data-theme="silentnight"][data-face="night"] .top .nav a::after { background: var(--sn-lamp); box-shadow: 0 0 12px rgba(255, 201, 135, .7); }
+/* on a phone they are a small dock at the foot of the window, as the panel's are */
+@media (max-width: 860px) {
+  :root[data-theme="silentnight"] body:not([data-view="signin"]) .mnav { position: fixed; top: auto; bottom: max(14px, env(safe-area-inset-bottom)); left: 50%; z-index: 40; padding: 5px; border: 1px solid var(--sn-glass-line); border-radius: 22px; background: color-mix(in srgb, var(--raised) 88%, transparent); box-shadow: 0 16px 34px -14px rgba(4, 16, 54, .7); transform: translateX(-50%); -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px); }
+  :root[data-theme="silentnight"] .mnav a { padding: 11px 17px; border-radius: 17px; color: var(--ink-2); font-size: 14px; }
+  :root[data-theme="silentnight"] .mnav a[aria-current="page"] { background: linear-gradient(#ffd9a6, #ffc27a); color: #40260a; box-shadow: none; }
+}
+:root[data-theme="silentnight"] :is(.pill-btn, .icon-btn, .btn) { border-radius: 10px; }
+
+.sn-app { color: var(--ink); font-variant-numeric: tabular-nums; }
+.sn-app h2 { margin: 0; font: 400 34px/1.15 var(--font-d); letter-spacing: -.012em; }
+
+/* ---------------------------------------------------------------- the first window: the world */
+/* nothing of it, a bulb's glow least of all, may make a phone's page wider than its window */
+.sn-world { position: relative; isolation: isolate; overflow-x: clip; display: grid; grid-template: minmax(0, 1fr) auto / minmax(0, 1fr) auto; align-items: end; gap: 0 40px; box-sizing: border-box; height: calc(100vh - 40px); height: calc(100svh - 40px); min-height: 620px; margin-top: calc(-1 * var(--top)); padding: calc(var(--top) + 34px) 0 34px; background: linear-gradient(var(--sn-sky), var(--sn-sea) 42%, var(--sn-sea) 72%, var(--sn-deep)); }
+.sn-map-box { grid-column: 1 / -1; align-self: stretch; min-height: 0; }
+.sn-map-box .sn-map { height: 100%; min-height: 0; }
+.sn-words { padding-left: max(28px, calc(50vw - 640px)); }
+.sn-date { margin: 0; color: var(--ink-2); font-size: 14px; }
+.sn-count { margin: 2px 0 0; font: 400 clamp(46px, 5.4vw, 78px)/1.06 var(--font-d); letter-spacing: -.022em; text-wrap: balance; }
+.sn-sub { margin: 10px 0 0; max-width: 62ch; color: var(--ink-2); font-size: 16px; line-height: 1.45; }
+.sn-sub[data-level="crit"] { color: var(--crit); }
+.sn-maint { display: inline-block; margin: 12px 0 0; padding: 7px 13px; border-radius: 10px; background: var(--sn-glass); font-size: 14px; }
+.sn-figs { display: flex; gap: 0 42px; padding-right: max(28px, calc(50vw - 640px)); }
+.sn-fig { display: grid; grid-template-rows: auto auto 18px; }
+.sn-fig small { color: var(--ink-2); font-size: 13px; }
+.sn-fig b { font: 400 30px/1.25 var(--font-d); letter-spacing: -.015em; white-space: nowrap; }
+.sn-fig span { color: var(--ink-3); font-size: 12.5px; white-space: nowrap; }
+.sn-private :is(.sn-figs, .sn-lights, .sn-map-box, .sn-list, .sn-news) { display: none; }
+.sn-private .sn-words { grid-row: 1 / -1; align-self: center; }
+
+/* the string of lights: a bulb a day */
+.sn-lights { position: absolute; left: 0; right: 0; top: calc(var(--top) - 2px); z-index: 3; height: 0; }
+.sn-wire { position: absolute; left: 0; top: 0; width: 100%; height: 130px; overflow: visible; pointer-events: none; }
+.sn-wire path { fill: none; stroke: #3c5688; stroke-width: 1.5; }
+:root[data-face="night"] .sn-wire path { stroke: #4d6aa8; }
+.sn-bulb { position: absolute; width: 30px; height: 46px; margin: -2px 0 0 -15px; padding: 0; border: 0; background: none; cursor: pointer; transform-origin: 50% 2px; animation: sn-sway 5.5s ease-in-out calc(var(--i) * -.83s) infinite alternate; }
+.sn-bulb i { position: absolute; left: 50%; top: 0; width: 22px; height: 30px; margin-left: -11px; background: url(/silent/lights.webp) 0 0 / 400% 100% no-repeat; transition: transform .3s cubic-bezier(.3, 1.6, .5, 1); transform-origin: 50% 0; }
+/* the light it gives */
+.sn-bulb::before { content: ""; position: absolute; left: 50%; top: 19px; width: 74px; height: 74px; margin: -37px; border-radius: 50%; background: radial-gradient(closest-side, rgba(255, 196, 110, .5), rgba(255, 180, 90, .13) 45%, transparent); pointer-events: none; animation: sn-shine 4.2s ease-in-out calc(var(--i) * -1.37s) infinite alternate; }
+.sn-bulb[data-level="warn"] i { background-position-x: 33.333%; }
+.sn-bulb[data-level="warn"]::before { opacity: .3; animation: none; }
+.sn-bulb:is([data-level="crit"], [data-level="none"]) i { background-position-x: 66.667%; }
+.sn-bulb:is([data-level="crit"], [data-level="none"])::before { display: none; }
+.sn-bulb[data-level="none"] i { opacity: .55; }
+.sn-bulb.sn-star i { width: 34px; height: 46px; margin-left: -17px; background-position-x: 100%; }
+.sn-bulb.sn-star:not([data-level="good"]) i { filter: saturate(.35) brightness(.72); }
+.sn-bulb:is(:hover, :focus-visible) i { transform: scale(1.22); }
+.sn-bulb:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; border-radius: 12px; }
+@keyframes sn-sway { from { transform: rotate(-3deg); } to { transform: rotate(3deg); } }
+@keyframes sn-shine { from { opacity: .72; } }
+.sn-told { position: absolute; z-index: 2; box-sizing: border-box; width: max-content; max-width: min(460px, calc(100vw - 28px)); margin: 0; padding: 9px 14px; border-radius: 12px; background: var(--raised); box-shadow: var(--shadow-pop); color: var(--ink-2); font-size: 14px; line-height: 1.45; transform: translateX(-50%); pointer-events: none; }
+.sn-told[hidden] { display: none; }
+.sn-told b { margin-right: 6px; color: var(--ink); font-weight: 600; }
+
+/* ---------------------------------------------------------------- the servers, a line each */
+.sn-list { padding: 74px max(24px, calc(50vw - 520px)) 90px; background: linear-gradient(var(--sn-deep), var(--sn-top)); }
+.sn-list h2 { margin-bottom: 22px; text-align: center; }
+.sn-cols, .sn-row { display: grid; grid-template-columns: 38px minmax(0, 1fr) 118px 118px 132px; align-items: center; gap: 0 16px; }
+.sn-cols { padding: 0 12px 8px; color: var(--ink-3); font-size: 12.5px; }
+.sn-cols span { grid-row: 1; text-align: right; }
+.sn-cols span:first-child { grid-column: 1 / 3; }
+.sn-row { position: relative; width: 100%; padding: 11px 12px; border: 0; border-top: 1px solid var(--line); background: none; color: inherit; font: 400 15px/1.35 var(--font); font-variant-numeric: tabular-nums; text-align: right; cursor: pointer; }
+.sn-row::before { content: ""; position: absolute; inset: 3px 0; z-index: -1; border-radius: 14px; background: var(--hover); opacity: 0; transition: opacity .2s; }
+.sn-list { position: relative; isolation: isolate; }
+.sn-row:is(:hover, :focus-visible)::before { opacity: 1; }
+.sn-row:focus-visible { outline: 2px solid var(--accent); outline-offset: -3px; border-radius: 14px; }
+.sn-row .sn-gift { grid-row: 1 / 3; width: 38px; transition: transform .35s cubic-bezier(.3, 1.6, .5, 1); }
+.sn-row:hover .sn-gift { transform: translateY(-3px) rotate(-6deg); }
+.sn-row b { grid-area: 1 / 2; overflow: hidden; font: 400 19px/1.3 var(--font-d); text-align: left; text-overflow: ellipsis; white-space: nowrap; }
+.sn-row small { grid-area: 2 / 2; overflow: hidden; color: var(--ink-3); font-size: 13px; text-align: left; text-overflow: ellipsis; white-space: nowrap; }
+.sn-row span { grid-row: 1 / 3; white-space: nowrap; }
+.sn-row :is(.sn-dn, .sn-up) { color: var(--ink-2); }
+.sn-row[data-level="warn"] b::after { content: ""; display: inline-block; width: 7px; height: 7px; margin-left: 9px; border-radius: 50%; background: var(--warn); vertical-align: .12em; }
+.sn-row[data-on="0"] .sn-gift { filter: grayscale(.9) brightness(.62); }
+.sn-row[data-on="0"] small { color: var(--crit); }
+
+/* ---------------------------------------------------------------- home: the picture is as tall as the
+   window and placed by its own measure, so the two on the ice stand where they stand */
+.sn-home { position: relative; isolation: isolate; overflow: hidden; container-type: size; box-sizing: border-box; height: 100vh; height: 100svh; min-height: 620px; background: var(--sn-top); }
+.sn-view { --w: max(100cqw, 177.8cqh); position: absolute; z-index: -2; bottom: 0; left: clamp(100cqw - var(--w), 36.4cqw - var(--w) * .364, 0px); width: var(--w); aspect-ratio: 16 / 9; background: var(--sn-village) 0 0 / 100% 100% no-repeat; }
+/* the sky it opens under is the servers' own */
+.sn-view::before { content: ""; position: absolute; inset: 0 0 auto; height: 24%; background: linear-gradient(var(--sn-top), transparent); }
+.sn-view::after { content: ""; position: absolute; inset: auto 0 0; height: 16%; background: linear-gradient(transparent, var(--sn-ground)); }
+/* the lantern in his hand flickers a little by night; by day it is out */
+.sn-glow { position: absolute; left: 34.3%; top: 71.9%; width: 9%; aspect-ratio: 1; border-radius: 50%; background: radial-gradient(closest-side, rgba(255, 214, 140, .42), rgba(255, 180, 90, .14) 38%, transparent); transform: translate(-50%, -50%); animation: sn-shine 3.4s ease-in-out infinite alternate; }
+:root:not([data-face="night"]) .sn-glow { display: none; }
+.sn-snow { position: absolute; inset: 0; z-index: -1; pointer-events: none; }
+.sn-snow i { position: absolute; inset: -520px -20px 0; background: var(--sn-near); opacity: .8; animation: sn-near 17s linear infinite; }
+.sn-snow i + i { inset: -360px -20px 0; background: var(--sn-far); animation: sn-far 26s linear infinite; }
+.sn-news { position: absolute; left: max(28px, calc(50cqw - 640px)); top: clamp(76px, 12cqh, 120px); width: min(400px, calc(100% - 56px)); }
+.sn-news ul { margin: 16px 0 0; padding: 0; list-style: none; }
+.sn-news li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: baseline; gap: 0 18px; padding: 9px 0; border-top: 1px solid var(--line); font-size: 14px; }
+.sn-news li:first-child { border-top: 0; }
+.sn-news li b { overflow: hidden; font: 400 17px/1.35 var(--font-d); text-overflow: ellipsis; white-space: nowrap; }
+.sn-news li span { color: var(--good); }
+.sn-news li[data-kind="offline"] span { color: var(--crit); }
+.sn-news time { color: var(--ink-3); font-size: 13px; }
+.sn-news li.sn-quiet { display: block; color: var(--ink-2); font-size: 16px; }
+.sn-foot { position: absolute; left: max(28px, calc(50cqw - 640px)); right: max(28px, calc(50cqw - 640px)); bottom: 18px; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 24px; color: var(--ink-2); font-size: 12px; }
+
+/* ---------------------------------------------------------------- the opening: the lights come on one
+   after another along the string, and the words settle under the world */
+.sn-wait :is(.sn-words > *, .sn-fig, .sn-map-box) { opacity: 0; }
+.sn-wait .sn-bulb i { background-position-x: 66.667%; }
+.sn-wait .sn-bulb::before { opacity: 0; animation: none; }
+.sn-open .sn-map-box { animation: sn-dawn 1.6s ease both; }
+@keyframes sn-dawn { from { opacity: 0; } }
+.sn-open .sn-bulb { animation: none; }
+.sn-open .sn-bulb i { animation: sn-lit .7s ease calc(.3s + var(--i) * .045s) both; }
+.sn-open .sn-bulb::before { animation: sn-dawn .7s ease calc(.3s + var(--i) * .045s) both; }
+@keyframes sn-lit { from { filter: brightness(.3) saturate(.3); } 40% { filter: brightness(1.35); } to { filter: none; } }
+.sn-open :is(.sn-words > *, .sn-fig) { animation: sn-rise 1s cubic-bezier(.2, .7, .2, 1) .9s both; }
+.sn-open .sn-words > :nth-child(3) { animation-delay: 1.05s; }
+.sn-open .sn-fig { animation-delay: 1.2s; }
+@keyframes sn-rise { from { opacity: 0; transform: translateY(14px); } }
+
+@media (max-width: 1000px) {
+  .sn-world { grid-template: minmax(0, 1fr) auto auto / minmax(0, 1fr); gap: 18px 0; }
+  .sn-figs { grid-column: 1; padding-left: 28px; }
+}
+@media (max-width: 620px) {
+  :root[data-theme="silentnight"] .top .live { display: none; }
+  .sn-world { height: calc(100svh - 74px); gap: 14px 0; padding: calc(var(--top) + 76px) 0 22px; }
+  .sn-words { padding: 0 18px; }
+  .sn-count { font-size: 42px; }
+  .sn-sub { margin-top: 5px; font-size: 14.5px; }
+  .sn-figs { justify-content: space-between; gap: 0 12px; padding: 0 18px; }
+  .sn-fig b { font-size: 21px; }
+  .sn-fig small { font-size: 12px; }
+  .sn-fig span { display: none; }
+  .sn-fig { grid-template-rows: auto auto; }
+  .sn-bulb { width: 24px; height: 40px; margin-left: -12px; }
+  .sn-bulb i { width: 17px; height: 23px; margin-left: -8.5px; }
+  .sn-bulb::before { top: 14px; width: 50px; height: 50px; margin: -25px; }
+  .sn-bulb.sn-star i { width: 27px; height: 37px; margin-left: -13.5px; }
+  .sn-list { padding: 56px 10px 60px; }
+  .sn-cols { display: none; }
+  .sn-row { grid-template-columns: 34px minmax(0, 1fr) auto; gap: 0 12px; padding: 10px 8px; }
+  .sn-row .sn-gift { width: 34px; }
+  .sn-row .sn-dn { grid-area: 1 / 3; font-size: 13px; }
+  .sn-row .sn-up { grid-area: 2 / 3; font-size: 13px; }
+  .sn-row .sn-dn::before { content: "↓ "; }
+  .sn-row .sn-up::before { content: "↑ "; }
+  .sn-row .sn-30 { display: none; }
+  .sn-news { left: 18px; width: calc(100% - 36px); }
+  .sn-news li { gap: 0 12px; }
+  .sn-foot { left: 18px; right: 18px; bottom: 84px; }
+  .sn-view { left: clamp(100cqw - var(--w), 50cqw - var(--w) * .364, 0px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sn-app :is(*, *::before) { animation: none !important; }
+  .sn-row .sn-gift, .sn-bulb i { transition: none; }
+}

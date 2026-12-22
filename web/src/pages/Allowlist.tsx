@@ -1,7 +1,7 @@
 // The IP allowlist: a server's own ports - SSH and whatever else runs on it besides Rosélune - let in
 // only the addresses listed. It is turned on server by server (each server's page). Proxies, the
 // agents' link to the panel and the panel's own ports are never touched. The shared list and the limit
-// of addresses per server are in Settings › Security; each server adds entries and open ports of its
+// of addresses per server are in Security › IP allowlist; each server adds entries and open ports of its
 // own. Like po0's firewall, a machine can register its address from cron with an API token, and a full
 // list makes way by removing its oldest entry that is not pinned.
 import { Fragment } from 'preact'
@@ -114,7 +114,7 @@ function EntryList(props: { entries: AllowEntry[]; onChange: (e: AllowEntry[]) =
   )
 }
 
-/** The shared list, the limit and where the allowlist is on (Settings › Security). */
+/** The shared list, the limit and where the allowlist is on (Security › IP allowlist). */
 export function AllowlistSettings(props: { n: string }) {
   const res = useAsync(() => get<AllowlistView>('/api/allowlist'), [])
   const [draft, setDraft] = useState<AllowEntry[] | null>(null)
@@ -457,11 +457,11 @@ export function ServerAllowlistPanel(props: { server: Server; n: string; onChang
           ) : (
             <span class="badge good">{t('On')}</span>
           )}{' '}
-          <a href="/settings?tab=security">{t('The shared list')}</a>
+          <a href="/security?tab=allowlist">{t('The shared list')}</a>
         </span>
       </div>
       <p class="muted" style="margin-top:0">
-        {t('Used here, SSH and this server’s other ports that Rosélune does not serve let in only the shared list (Settings › Security) and what you add here. Its users, its link to the panel and - when the panel runs here - the panel’s ports are not affected. Keep ports open to everyone for anything else it offers, like a website.')}
+        {t('Used here, SSH and this server’s other ports that Rosélune does not serve let in only the shared list (Security › IP allowlist) and what you add here. Its users, its link to the panel and - when the panel runs here - the panel’s ports are not affected. Keep ports open to everyone for anything else it offers, like a website.')}
       </p>
       {!can && cur.on && (
         <div class="callout warn">
@@ -502,7 +502,7 @@ export function ServerAllowlistPanel(props: { server: Server; n: string; onChang
             <p class={entries.length > room ? 'warn-ink' : 'faint'} style="font-size:12px;margin:0 0 8px">
               {room > 0
                 ? t('It can add {room} of its own: each server lets in at most {max} addresses, and the shared list uses {used}.', { room, max: sl!.max, used: sl!.entries.length })
-                : t('The shared list already uses all {max} addresses a server lets in - raise the limit in Settings › Security to add any here.', { max: sl!.max })}
+                : t('The shared list already uses all {max} addresses a server lets in - raise the limit in Security › IP allowlist to add any here.', { max: sl!.max })}
             </p>
           )}
           <EntryList entries={entries} onChange={setEntries} disabled={busy} room={room} />

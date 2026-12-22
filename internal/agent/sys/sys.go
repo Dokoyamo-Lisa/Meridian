@@ -472,6 +472,18 @@ func (s *Sampler) Sample() {
 	s.lastCPU, s.lastNet, s.lastDisk, s.lastAt = c, n, d, now
 }
 
+// Net measures the network alone: the rates since its last call. For a sampler that does nothing else.
+func (s *Sampler) Net() (rx, tx int64) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	now, n := time.Now(), readNet()
+	if dt := now.Sub(s.lastAt).Seconds(); !s.lastAt.IsZero() && dt > 0 && n.rx >= s.lastNet.rx && n.tx >= s.lastNet.tx {
+		s.rxRate, s.txRate = int64(float64(n.rx-s.lastNet.rx)/dt), int64(float64(n.tx-s.lastNet.tx)/dt)
+	}
+	s.lastNet, s.lastAt = n, now
+	return s.rxRate, s.txRate
+}
+
 // TakeNIC returns NIC bytes since the last call.
 func (s *Sampler) TakeNIC() (rx, tx int64) {
 	s.mu.Lock()

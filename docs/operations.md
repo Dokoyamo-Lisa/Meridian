@@ -159,7 +159,7 @@ affected.
 
 ### Locked out by the site country rule
 
-**Access › Who may open this site** refuses a rule that would lock out the person saving it, but
+**Security › Countries › Who may open this site** refuses a rule that would lock out the person saving it, but
 your address can change later (travel, a new provider). If the panel now shows "not available in
 your region", run on the panel's host:
 
@@ -176,7 +176,7 @@ panel restarts.
 If Cloudflare's Turnstile cannot be reached from the panel (or from your browser), sign-ins fail with
 a message saying so. Turn it off on the panel's host: add `MERIDIAN_NO_TURNSTILE=1` to
 `/etc/meridian/meridian.env` and `sudo systemctl restart meridian` (proxies keep running). Sign in,
-fix or turn off Turnstile in **Settings › Security**, then remove the line and restart again.
+fix or turn off Turnstile in **Security › Your sign-in**, then remove the line and restart again.
 
 ### Too many failed sign-ins
 
@@ -325,7 +325,7 @@ directly) and `auto_relay` in `PUT /api/settings`; AI assistants use the `set_pa
 | Hysteria2 | `journalctl -u 'meridian-hy2@*'`; its request log is `/run/meridian-agent/hy2-N.log` |
 | realm forwards | `journalctl -u 'meridian-realm@*'`; on Alpine `grep meridian-realm /var/log/messages` |
 | Services on Alpine | `rc-status` lists them (`meridian-agent`, `meridian-xray`, `meridian-hy2.N`, `meridian-realm.N`) |
-| What happened, in plain words | **Monitor › Events** |
+| What happened, in plain words | **Audit › Activity › Events** |
 
 ## The console
 
@@ -347,7 +347,7 @@ in a tab; **–** hides the window while the shells keep running.
 
 ## Maintenance mode
 
-**Settings › Security › Maintenance mode**: while you work on the panel (an upgrade of your own, a
+**Security › Your sign-in › Maintenance mode**: while you work on the panel (an upgrade of your own, a
 restore, moving it), only you can sign in. Users are signed out of their own pages and see
 *Maintenance in progress* - with the line you add, e.g. *back at 18:00 UTC* - there and on the
 status page. Their connections, subscriptions and the servers keep working the whole time. Turn it

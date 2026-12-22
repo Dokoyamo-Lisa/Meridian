@@ -226,11 +226,11 @@ func TestHealthHistory(t *testing.T) {
 		Fix: &proto.Fix{Kind: proto.FixStopProcess, PID: 42, Start: 99, Path: "/tmp/x"}}
 	h.p.ingestHealth(ctx, srv, &proto.Health{ID: "base1", BaselineAt: t0 - 60, ScannedAt: t0, Findings: []proto.Finding{f}, Active: []string{f.Key}})
 	h.p.ingestHealth(ctx, srv, &proto.Health{ID: "base1", BaselineAt: t0 - 60, ScannedAt: t0 + 300, Active: []string{}})       // gone
-	h.p.ingestHealth(ctx, srv, &proto.Health{ID: "base1", BaselineAt: t0 - 60, ScannedAt: t0 + 3000, Active: []string{f.Key}}) // a gap; holds again
+	h.p.ingestHealth(ctx, srv, &proto.Health{ID: "base1", BaselineAt: t0 - 60, ScannedAt: t0 + 6000, Active: []string{f.Key}}) // a gap; holds again
 	var rid int64
 	h.p.db.QueryRow(`SELECT id FROM risks WHERE server_id = ?`, sid).Scan(&rid)
 	b.must("POST", fmt.Sprintf("/api/risks/%d/decide", rid), map[string]any{"decision": "acknowledged"}, 200)
-	h.p.ingestHealth(ctx, srv, &proto.Health{ID: "base2", BaselineAt: t0 + 3100, ScannedAt: t0 + 3100, Active: []string{}}) // a new baseline
+	h.p.ingestHealth(ctx, srv, &proto.Health{ID: "base2", BaselineAt: t0 + 6100, ScannedAt: t0 + 6100, Active: []string{}}) // a new baseline
 
 	var evs []riskEventRow
 	_, _, raw := b.do("GET", fmt.Sprintf("/api/servers/%d/health/history", sid), nil)

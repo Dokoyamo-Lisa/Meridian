@@ -5,7 +5,7 @@ people are in. The rule covers every protocol and port forward; **SSH is never t
 cannot lock yourself out of a server. Countries come from DB-IP's database, which the panel downloads
 by itself.
 
-There are two rules, on the **Access** page:
+There are two rules, on the **Security** page, under **Countries**:
 
 | Rule | Keeps away from |
 |---|---|
@@ -16,7 +16,7 @@ There are two rules, on the **Access** page:
 
 ## A rule for all servers
 
-1. **Access** › **Country rule for your servers**.
+1. **Security** › **Countries** › **Country rule for your servers**.
 2. **Block these countries** or **Allow only these countries**.
 3. Pick the countries.
 4. **Exceptions** (optional): addresses or networks that always get in, one per line - your office,

@@ -1,8 +1,8 @@
 # Keep your servers safe
 
-Every server's agent checks its server every few minutes for signs of a break-in or abuse: a
+Every server's agent checks its server every 15 minutes for signs of a break-in or abuse: a
 crypto-miner, a program running from a temporary folder, a new account or SSH key, SSH that takes
-passwords, a changed sign-in rule, a scheduled task someone added, and more. It tells you what it
+passwords, a port another program took, a changed sign-in rule, a scheduled task someone added, and more. It tells you what it
 found; **you decide**. Where the server can do something about it, the panel offers a protective
 step, which runs only when you click it and confirm.
 
@@ -11,10 +11,9 @@ You need: agent 1.0 or later for the checks, **1.3.1** for protective steps and 
 
 ## 1. See what was found
 
-- **On the server's page**, under the numbers: *Health · nothing needs you · checked 2 min ago* - or
-  the open risks. Click it to open the list (it opens by itself when something serious is open).
-- **Monitor › Health**: every server's risks, open ones first, with filters for **Status**,
-  **Severity** and server.
+- **Audit › Health**: every server's risks, open ones first, with filters for **Status**,
+  **Severity** and server. **Mark all as read** acknowledges everything listed at once.
+- **On the server's page**, only while something high or critical is open there.
 - **Overview › Needs attention** lists high and critical risks, and the **Health risks**
   notifications send them to you (**Settings › Notifications**).
 
@@ -24,7 +23,10 @@ what changes.
 **You should see** each risk with its severity (**critical**, **high**, **warning**, **info**), what
 was found, when, and *still so* while it lasts.
 
-![Monitor › Health: risks found on a server, each with its protective step and how the last one went](../img/guide/health-risks.webp)
+**What was seen** under a risk about a program opens what the server noted the first time: which program, since when, with
+whose rights, who started it. It stays there after the program is gone.
+
+![Audit › Health: risks found on a server, each with its protective step and how the last one went](../img/guide/health-risks.webp)
 
 ## 2. Decide about each risk
 
@@ -65,29 +67,74 @@ To undo: **Undo** next to it, and confirm.
 ## 4. Let the server guard itself
 
 For what production servers meet every day - password guessing over SSH, crypto-miners - the agent
-can act **by itself**, once you turn that on for a server (agent 1.4):
+can act **by itself**, once you turn that on for a server (agent 1.4). A server you add starts
+with all of them but the one that stops programs.
 
-1. Open the server's page and scroll to **Security mode**.
-2. Tick what the agent may do:
+1. Open **Security** › **Protection**: every server is a row. (The same choices are on each server's
+   page, under **Security mode**.)
+2. Tick what the agent may do - in a server's row, at the top for all servers, or in the row
+   **New servers** for the ones you add later:
 
    | Choice | Then the agent |
    |---|---|
    | **Block addresses that keep guessing SSH passwords** | Shuts an address out of SSH for an hour after 5 failed sign-ins within 10 minutes - for a day when it comes back three times. |
    | **SSH by keys only** | Makes SSH take keys only. It checks first that an account which may sign in has a key, so nobody is locked out. |
-   | **Stop crypto-miners at once** | Stops a known crypto-miner the moment the health check finds it and moves its program into quarantine - instead of waiting for your click. |
+   | **Stop crypto-miners at once** | Stops a known crypto-miner the moment the health check finds it and moves its program into quarantine - instead of waiting for your click. Off unless you tick it. |
+   | **Keep the kernel’s settings safe** | Refuses forged routes and keeps ordinary accounts from looking into the kernel (agent 1.7.5). |
+   | **Install security updates every day** | Debian and Ubuntu do it by themselves; the server is never restarted by it (agent 1.7.5). |
 
-3. Press **Save**. The question lists exactly what the agent will do by itself. Press **Turn it on**.
+3. Press **Save**. The question lists what changes on which servers. Press **Save** again.
 
-**You should see** **On** next to the title, *Turned on by you just now*, and - as it works - *SSH
-takes keys only*, **Blocked now** with the addresses, and how many miners it stopped. Every block and
-stop is in the server's timeline, and the health check's risk shows the step taken.
+**You should see**, on the server's page under **Security mode**, **On** next to the title, *Turned
+on by you just now*, and - as it works - *SSH takes keys only*, **Blocked now** with the addresses,
+and how many miners it stopped. Every block and stop is in the server's timeline, and the health
+check's risk shows the step taken.
 
-To turn it off: untick everything, **Save**, **Turn it off**. Blocked addresses are let go, and SSH
+Each protection says whether it is **in force** and when the server last looked. **Not in force** gives the reason and becomes a
+risk; **last look too old** means the server is offline. *Unknown* means its agent is older than 1.7.5.
+
+Below the protections, tick **what the health check tells you of** - all of it unless you change it.
+
+To turn it off: untick it and **Save**. Blocked addresses are let go, and SSH
 takes passwords again where its own settings allow them.
 
 > **Good to know:** It never blocks a private address, one that signed in over SSH lately, the
 > panel's own, or the one you turned it on from. Only you, signed in in a browser, can turn it on,
 > change or turn it off - never a token, an assistant or the bot.
+
+## 5. See what is open
+
+**Security** › **Listening** lists every server's ports. Open a server:
+
+| Column | Says |
+|---|---|
+| **Program** | Which program holds the port, and its service or container. **Owner unknown** when the server could not tell. |
+| **Listens on** | The addresses it listens on. *This server only* cannot be reached by others. |
+| **Host's firewall** | Whom the server's own firewall lets in. |
+| **From outside** | Whether the port really answered. **Not verified**: nobody could try it. |
+
+The panel tries once a day. **Try from outside** tries now, from the panel or from another of your servers.
+
+**You should see** your protocols' ports as **reachable**, and nothing under *management reachable* that you did not mean to
+leave open - SSH, a database, a control page. Close those to others with the **IP allowlist** or at your provider's firewall.
+
+> **Good to know:** UDP ports cannot be tried this way. Behind your provider's address translation only the ports you
+> wrote down in the server's settings are tried.
+
+## 6. Set several things up at once
+
+**Audit** › **Limits** › **Servers** › **One-click setup** does four things on the servers you tick, and skips what they have already: BBR + fq, fail2ban,
+SSH on a high port, and SSH by keys only. The same is offered when you add a server.
+
+SSH answers on the old port and the new one until the new one is proven. From then on sign in with `ssh -p PORT`.
+
+**You should see** **4 of 4 done** beside each server. If a server says *SSH on two ports* for long, open the new port in your provider's
+firewall; or sign in on it yourself and press **It works - finish** on the server's page.
+
+## 7. Let only your own servers in
+
+In its **turtle shell** a server takes SSH only from your other servers: on its page, **Access control** › **Turtle shell** › **Turn on**. Sign in
+over one of your other servers (`ssh -J first-server second-server`), and press **Keep it on** within 10 minutes. The panel's **Console** works too. Your users notice nothing.
 
 ## What protective steps never do
 

@@ -212,7 +212,7 @@ func (e *Engine) config(i Inst) (path, body string) {
 		"portBindings": []any{map[string]any{"port": i.Port, "protocol": strings.ToUpper(i.Transport)}},
 		"users":        []any{map[string]any{"name": i.Name, "password": i.Secret}},
 		"loggingLevel": "WARN",
-		"mtu":          proto.MieruMTU,
+		"mtu":          proto.SoloMieruMTU,
 	}
 	if i.Bind != "" {
 		cfg["listenIPAddress"] = i.Bind
@@ -788,7 +788,7 @@ func (e *Engine) Status() map[string]proto.CoreStatus {
 		if !seen {
 			st = proto.CoreStatus{Running: true, Version: cores.Current(e.Base, core)}
 		}
-		if !service.IsActive(i.unit()) {
+		if active, _, _ := service.State(i.unit()); !active {
 			st.Running = false
 			st.Error = "a user's process is not running: " + service.Logs(i.unit())
 		}

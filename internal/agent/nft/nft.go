@@ -225,18 +225,6 @@ func (e *Engine) Restore(last map[string][2]uint64) {
 	}
 }
 
-// TakeGeoDrops returns the packets the country rule dropped since the last call.
-func (e *Engine) TakeGeoDrops() int64 {
-	e.mu.Lock()
-	defer e.mu.Unlock()
-	if e.applied != "" {
-		e.readCounters()
-	}
-	n := e.geoDrops
-	e.geoDrops = 0
-	return n
-}
-
 func New() *Engine {
 	return &Engine{last: map[string][2]uint64{}, pending: map[int64]*Counter{}, resolved: map[string][]netip.Addr{}}
 }
@@ -814,17 +802,26 @@ func uniqPorts(in []int) []int {
 
 // ---------------------------------------------------------------- counters
 
-// readCounters folds the current counter values into pending deltas. Caller holds e.mu.
-func (e *Engine) readCounters() {
+// ruleCounters reads the table's rule counters, summed by comment: from the kernel (kernel_linux.go),
+// or from nft's listing where that does not work.
+var ruleCounters = func() (map[string][2]uint64, bool) {
+	if sums, err := kernelRules(Table); err == nil {
+		return sums, true
+	}
 	out, err := exec.Command("nft", "-j", "list", "table", "inet", Table).Output()
 	if err != nil {
-		return
+		return nil, false
 	}
+	return parseRules(out)
+}
+
+// parseRules reads the counters of a table as `nft -j` lists it.
+func parseRules(out []byte) (map[string][2]uint64, bool) {
 	var doc struct {
 		Nftables []map[string]json.RawMessage `json:"nftables"`
 	}
 	if json.Unmarshal(out, &doc) != nil {
-		return
+		return nil, false
 	}
 	sums := map[string][2]uint64{}
 	for _, item := range doc.Nftables {
@@ -849,6 +846,15 @@ func (e *Engine) readCounters() {
 				sums[rule.Comment] = s
 			}
 		}
+	}
+	return sums, true
+}
+
+// readCounters folds the current counter values into pending deltas. Caller holds e.mu.
+func (e *Engine) readCounters() {
+	sums, ok := ruleCounters()
+	if !ok {
+		return
 	}
 	adopt := e.adopt
 	e.adopt = false
@@ -894,20 +900,30 @@ func (e *Engine) readCounters() {
 }
 
 // Take returns per-forward byte and connection deltas since the last call.
-func (e *Engine) Take() map[int64]Counter {
+func (e *Engine) Take() map[int64]Counter { return e.TakeAll().Forwards }
+
+// Counts is everything the table counted since the last call.
+type Counts struct {
+	Forwards map[int64]Counter
+	Solo     map[[2]int64][2]int64 // node, user -> up, down
+	GeoDrops int64
+}
+
+// TakeAll is Take, TakeSolo and TakeGeoDrops with one reading of the counters: what a report needs.
+func (e *Engine) TakeAll() Counts {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	if e.applied != "" {
 		e.readCounters()
 	}
-	out := map[int64]Counter{}
-	for id, c := range e.pending {
-		if c.Up != 0 || c.Down != 0 || c.Conns != 0 {
-			out[id] = *c
+	c := Counts{Forwards: map[int64]Counter{}, Solo: e.soloDelta, GeoDrops: e.geoDrops}
+	for id, f := range e.pending {
+		if f.Up != 0 || f.Down != 0 || f.Conns != 0 {
+			c.Forwards[id] = *f
 		}
 	}
-	e.pending = map[int64]*Counter{}
-	return out
+	e.pending, e.soloDelta, e.geoDrops = map[int64]*Counter{}, nil, 0
+	return c
 }
 
 // Active says whether Rosélune's table is in force on this host: applied by this engine, or left by
@@ -918,9 +934,15 @@ func (e *Engine) Active() bool {
 
 // ---------------------------------------------------------------- host plumbing
 
+// Present says whether the kernel holds Rosélune's table now (Active trusts what the agent applied).
+func Present() bool { return Available() && tableExists() }
+
 func tableExists() bool { return tableNamed(Table) }
 
 func tableNamed(name string) bool {
+	if there, err := kernelTable(name); err == nil {
+		return there
+	}
 	return exec.Command("nft", "list", "table", "inet", name).Run() == nil
 }
 

@@ -207,6 +207,10 @@ func (p *Panel) ingest(ctx context.Context, srv *Server, rep *proto.Report) (int
 				output = storeScan(tx, srv.ID, ar)
 				ar.Output = output
 			}
+			if kind == proto.ActionCheckPorts { // another server's ports, seen from this one (listening.go)
+				output = p.finishPortCheck(tx, srv, ar)
+				ar.Output = output
+			}
 			res, err := tx.Exec(`UPDATE actions SET status = ?, output = ?, done_at = ? WHERE id = ? AND server_id = ? AND status = 'pending'`,
 				status, truncate(output, 4000), t, ar.ID, srv.ID)
 			if err != nil {
@@ -228,6 +232,9 @@ func (p *Panel) ingest(ctx context.Context, srv *Server, rep *proto.Report) (int
 				msg, ok := firstLine(ar.Output), true
 				if kind == proto.ActionCheckTarget && ar.OK {
 					msg, ok = targetSummary(ar.Output) // automatic checks have their own event
+				}
+				if kind == proto.ActionTune {
+					msg = tuneSummary(ar.Output)
 				}
 				if ok {
 					events = append(events, func(tx *sql.Tx) {
@@ -371,7 +378,9 @@ func sanitizeLive(lv *proto.Live) {
 		lv.Online = lv.Online[:batchLimit]
 	}
 	sanitizePolicyLive(lv) // what listens, and the port policy in force (policy.go)
+	sanitizeGuardLive(lv)  // the protections (guardstate.go)
 	sanitizeRelayLive(lv)
+	sanitizeHostSetup(lv) // the one-click setup (tune.go)
 	// what the server holds and serves of the shared certificates: a few entries, short texts
 	if len(lv.Certs) > 256 {
 		lv.Certs = lv.Certs[:256]
@@ -578,7 +587,7 @@ func (p *Panel) applyBatchNotes(tx *sql.Tx, srv *Server, b *proto.Batch, set Set
 			ipDay := p.dayKey(time.Unix(max(ip.Last, ip.First, 1), 0))
 			var country, city, org string
 			var asn uint
-			if g := p.geo.Lookup(ip.IP); g != nil {
+			if g := p.geo.Where(ip.IP); g != nil {
 				country, city, asn, org = g.Country, g.City, g.ASN, g.Org
 			}
 			if _, err := tx.Exec(`INSERT INTO ip_log (day, sub_id, ip, server_id, node_id, first_seen, last_seen, conns, country,

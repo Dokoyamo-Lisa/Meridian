@@ -19,32 +19,42 @@ export type Pt = [number, number]
 export const LON0 = -14
 export const LON1 = 296
 const miller = (la: number) => 1.25 * Math.log(Math.tan(Math.PI / 4 + 0.4 * ((la * Math.PI) / 180)))
-const YT = miller(68)
-const YB = miller(-47)
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v))
 
-// where a place falls; x beyond MAP_W is in the cut, where the map shows nothing
-function project(lat: number, lon: number): Pt {
-  const lo = ((((lon - LON0) % 360) + 360) % 360) + LON0
-  return [((lo - LON0) / (LON1 - LON0)) * MAP_W, ((YT - miller(clamp(lat, -85, 85))) / (YT - YB)) * MAP_H]
+// which part of the world a map shows, and how large it is in map units
+export interface Frame {
+  lon0: number
+  lon1: number
+  w: number
+  h: number
+  yt: number // Miller's projection at its top and at its foot
+  yb: number
 }
-const inside = (x: number) => x <= MAP_W
+const NIGHT: Frame = { lon0: LON0, lon1: LON1, w: MAP_W, h: MAP_H, yt: miller(68), yb: miller(-47) }
+// the whole world with nothing left out, Europe in the middle, cut in the Bering Strait (Silent Night)
+const world = { yt: miller(77), yb: miller(-56) }
+export const WORLD: Frame = { lon0: -169, lon1: 191, w: 1440, h: ((world.yt - world.yb) * 1440) / (2 * Math.PI), ...world }
+
+// where a place falls; x beyond MAP_W is in the cut, where the map shows nothing
+function project(lat: number, lon: number, f: Frame): Pt {
+  return mapXY(lat, ((((lon - f.lon0) % 360) + 360) % 360) + f.lon0, f)
+}
 // a place by a longitude that is not wrapped round, for drawing the land (fwpost.ts)
-export const mapXY = (lat: number, lon: number): Pt => [((lon - LON0) / (LON1 - LON0)) * MAP_W, ((YT - miller(clamp(lat, -85, 85))) / (YT - YB)) * MAP_H]
+export const mapXY = (lat: number, lon: number, f: Frame = NIGHT): Pt => [((lon - f.lon0) / (f.lon1 - f.lon0)) * f.w, ((f.yt - miller(clamp(lat, -85, 85))) / (f.yt - f.yb)) * f.h]
 
 // a place on the map; one in the cut stands at the nearer edge
-export function onMap(lat: number, lon: number): { at: Pt; edge: -1 | 0 | 1 } | null {
-  if (lat > 72 || lat < -52) return null
-  const [x, y] = project(lat, lon)
-  if (inside(x)) return { at: [x, y], edge: 0 }
-  const edge = x - MAP_W < (360 / (LON1 - LON0)) * MAP_W - x ? 1 : -1
-  return { at: [edge === 1 ? MAP_W - 14 : 14, y], edge }
+export function onMap(lat: number, lon: number, f: Frame = NIGHT): { at: Pt; edge: -1 | 0 | 1 } | null {
+  const [x, y] = project(lat, lon, f)
+  if (y < -40 || y > f.h + 40) return null
+  if (x <= f.w) return { at: [x, y], edge: 0 }
+  const edge = x - f.w < (360 / (f.lon1 - f.lon0)) * f.w - x ? 1 : -1
+  return { at: [edge === 1 ? f.w - 14 : 14, y], edge }
 }
 
 // roads that go far north or south bend in before the map's faded edges instead of leaving it
-function soft(y: number) {
+function soft(y: number, h: number) {
   const top = 56
-  const bottom = MAP_H - 46
+  const bottom = h - 46
   if (y < top) return top - 36 * (1 - Math.exp((y - top) / 36))
   if (y > bottom) return bottom + 30 * (1 - Math.exp((bottom - y) / 30))
   return y
@@ -57,7 +67,8 @@ const vec = (lat: number, lon: number): [number, number, number] => {
 }
 
 // the great circle from a to b ([lat, lon]), as the pieces of it the map shows, in map units
-export function course(a: [number, number], b: [number, number]): Pt[][] {
+export function course(a: [number, number], b: [number, number], fr: Frame = NIGHT): Pt[][] {
+  const inside = (x: number) => x <= fr.w
   const va = vec(a[0], a[1])
   const vb = vec(b[0], b[1])
   const om = Math.acos(clamp(va[0] * vb[0] + va[1] * vb[1] + va[2] * vb[2], -1, 1))
@@ -78,16 +89,23 @@ export function course(a: [number, number], b: [number, number]): Pt[][] {
       lat = (Math.asin(clamp(z, -1, 1)) * 180) / Math.PI
       lon = (Math.atan2(y, x) * 180) / Math.PI
     }
-    const [x, y0] = project(lat, lon)
-    const q: Pt = [x, soft(y0)]
+    const [x, y0] = project(lat, lon, fr)
+    const q: Pt = [x, soft(y0, fr.h)]
+    // over the line where a whole world is cut: out at one edge, in at the other
+    if (cur.length && inside(x) && Math.abs(x - cur[cur.length - 1][0]) > fr.w / 2) {
+      const out = cur[cur.length - 1][0] > fr.w / 2 ? fr.w : 0
+      cur.push([out, q[1]])
+      pieces.push(cur)
+      cur = [[fr.w - out, q[1]]]
+    }
     if (inside(x)) {
       // coming out of the cut: from the edge it comes from
-      if (prev && !inside(prev[0]) && !cur.length) cur.push([q[0] < MAP_W / 2 ? 0 : MAP_W, q[1]])
+      if (prev && !inside(prev[0]) && !cur.length) cur.push([q[0] < fr.w / 2 ? 0 : fr.w, q[1]])
       cur.push(q)
     } else if (cur.length) {
       // into the cut: to the edge it goes out by
       const l = cur[cur.length - 1]
-      cur.push([l[0] < MAP_W / 2 ? 0 : MAP_W, l[1]])
+      cur.push([l[0] < fr.w / 2 ? 0 : fr.w, l[1]])
       pieces.push(cur)
       cur = []
     }

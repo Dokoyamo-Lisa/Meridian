@@ -5,7 +5,7 @@ import { useEffect, useState } from 'preact/hooks'
 import { AllowlistView, PolicyAccess, PolicyEntry, PolicyPort, PortPolicyView, Server, ago, del, get, post, put, until } from '../api'
 import { t, tCount } from '../i18n.ts'
 import { Icon } from '../icons'
-import { Code, ErrorBox, Loading, ask, errText, toast, useAsync } from '../ui'
+import { Code, ErrorBox, Loading, ask, errText, toast, useAsync, useResource } from '../ui'
 
 const tutorialURL = 'https://github.com/Dokoyamo-Lisa/Meridian/blob/main/docs/port-policy-tutorial.md'
 
@@ -86,7 +86,7 @@ export function ServerPolicyPanel(props: { server: Server; n: string; onChanged:
   // credentials just made: shown this once
   const [credentials, setCredentials] = useState<{ name: string; value: string }[] | null>(null)
   const setCredential = (c: { name: string; value: string }) => setCredentials([c])
-  const others = useAsync(() => get<Server[]>('/api/servers'), [s.id])
+  const others = useResource<Server[]>('/api/servers')
   const peers = (others.data || []).filter((x) => x.id !== s.id && !x.guest && x.caps?.port_policy)
   const [alsoOn, setAlsoOn] = useState<number[]>([])
   const [copyTo, setCopyTo] = useState<number[]>([])

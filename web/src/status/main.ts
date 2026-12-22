@@ -16,10 +16,11 @@ import './time.css'
 import './minecraft.css'
 import './stranding.css'
 import './farewell.css'
+import './silent.css'
 import '../cjk.css'
 import { faceNow, toggleFace } from '../face.ts'
 import { currentLang, intlLocale, loadLang, normalizeLang, onLangChange, setLang, t, tCount } from '../i18n.ts'
-import { LogoInfo, animClass, brand, logoSrc, markPieces, markShown, openInto, setBrand, transition } from '../mark'
+import { LogoInfo, animClass, brand, logoSrc, markPieces, markShown, openInto, setBrand, tabIcon, transition } from '../mark'
 import { $, $$, append, clear, h, icon, numUnit, s, safeHref, setText } from './dom'
 import {
   ago,
@@ -63,6 +64,7 @@ import { startMcWorld } from '../mcworld'
 import { renderMcList } from './mclist'
 import { refreshStrandingLang, startStranding, strandingUpdate } from './stranding'
 import { farewellUpdate, refreshFarewellLang, startFarewell } from './farewell'
+import { refreshSilentLang, silentUpdate, startSilent } from './silent'
 import { bootMark, leaveBoot } from '../bootscreen'
 import { startTimeDial } from '../timedial'
 import { ServerHistory, serverHistory } from './details'
@@ -764,13 +766,14 @@ function updateTable() {
   scheduleFold()
 }
 
-// the Stranding and Farewell Letter looks build their own pages from the same data (stranding.ts,
-// farewell.ts); what visitors may not see of the overview they are not given
+// the Stranding, Farewell Letter and Silent Night looks build their own pages from the same data
+// (stranding.ts, farewell.ts, silent.ts); what visitors may not see of the overview they are not given
 function drawStranding() {
   if (!S.pub) return
   const level = (sv: StatusServer) => (!sv.online ? 'crit' : serverIssues(sv).length ? 'warn' : 'good')
   strandingUpdate(overviewOn() ? S.pub : null, level, { events: eventsOn() })
   farewellUpdate(overviewOn() ? S.pub : null, level, { events: eventsOn() })
+  silentUpdate(overviewOn() ? S.pub : null, level, { events: eventsOn() })
 }
 
 function updateTableRates() {
@@ -2999,7 +3002,8 @@ startTimeDial()
 startMcWorld()
 startStranding()
 startFarewell()
-// Farewell Letter's day/night switch (face.ts; shown only in that look)
+startSilent()
+// the day/night switch of the two looks with two faces (face.ts; shown only in those)
 {
   const b = $('#faceBtn')
   const show = () => b.setAttribute('aria-checked', String(faceNow() === 'night'))
@@ -3015,7 +3019,7 @@ startFarewell()
 }
 bootMark()
 
-const TONES = ['romance', 'umbrella', 'ice', 'celadon', 'ink', 'paper', 'mist', 'postmodern', 'time', 'minecraft', 'stranding', 'farewell']
+const TONES = ['romance', 'umbrella', 'ice', 'celadon', 'ink', 'paper', 'mist', 'postmodern', 'time', 'minecraft', 'stranding', 'farewell', 'silentnight']
 function initTones() {
   const root = document.documentElement
   const btn = $('#palBtn')
@@ -3057,6 +3061,7 @@ function initTones() {
       }
       const apply = () => {
         root.dataset.theme = tone
+        tabIcon()
         readColors()
         if (globe) globe.setColors()
         const meta = $('meta[name="theme-color"]')
@@ -3484,12 +3489,14 @@ function refreshAllLang() {
   }
   refreshStrandingLang()
   refreshFarewellLang()
+  refreshSilentLang()
 }
 
 async function init() {
   await loadLang()
   applyStaticI18n()
   refreshFarewellLang() // it was laid out before the language had loaded
+  refreshSilentLang()
   if (!(await startTelegram())) return
   readColors()
   initLangs()

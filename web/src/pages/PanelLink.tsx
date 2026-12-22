@@ -4,10 +4,10 @@
 
 import type { ComponentChildren } from 'preact'
 import { useState } from 'preact/hooks'
-import { Server, Settings, flag, get, patch } from '../api'
+import { Server, Settings, flag, patch } from '../api'
 import { currentLang, t, tCount } from '../i18n.ts'
 import { Icon } from '../icons'
-import { Ago, ErrorBox, Field, ask, errText, toast, useAsync } from '../ui'
+import { Ago, ErrorBox, Field, ask, errText, toast, useResource } from '../ui'
 
 // relayCandidates are the servers others can reach the panel through: connected, with an agent that
 // can relay, and reaching the panel directly themselves (one hop only).
@@ -40,7 +40,7 @@ function linkState(srv: Server): { text: ComponentChildren; dot: string } {
 
 export function PanelLinkCard(props: { server: Server; onChanged: () => void; n: string }) {
   const srv = props.server
-  const all = useAsync(() => get<Server[]>('/api/servers'), [srv.id])
+  const all = useResource<Server[]>('/api/servers')
   const [choice, setChoice] = useState<number | null>(null)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
@@ -170,7 +170,7 @@ export function PanelLinkCard(props: { server: Server; onChanged: () => void; n:
 // PanelLinkSettings are Settings' choices for every agent: how it talks to the panel, and a server
 // that takes those which keep losing the panel.
 export function PanelLinkSettings(props: { v: Settings; set: <K extends keyof Settings>(k: K, x: Settings[K]) => void }) {
-  const all = useAsync(() => get<Server[]>('/api/servers'))
+  const all = useResource<Server[]>('/api/servers')
   const list = relayCandidates(all.data || [])
   const auto = props.v.auto_relay || 0
   const cur = (all.data || []).find((s) => s.id === auto)

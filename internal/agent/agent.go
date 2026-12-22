@@ -32,6 +32,7 @@ import (
 	"meridian/internal/agent/acme"
 	"meridian/internal/agent/blockpage"
 	"meridian/internal/agent/cores"
+	"meridian/internal/agent/harden"
 	"meridian/internal/agent/health"
 	"meridian/internal/agent/hy"
 	"meridian/internal/agent/nft"
@@ -43,9 +44,11 @@ import (
 	"meridian/internal/agent/solo"
 	"meridian/internal/agent/sshd"
 	"meridian/internal/agent/sys"
+	"meridian/internal/agent/tune"
 	"meridian/internal/agent/wg"
 	"meridian/internal/agent/xray"
 	"meridian/internal/proto"
+	"meridian/internal/reach"
 )
 
 var Version = "dev"
@@ -130,6 +133,7 @@ type Agent struct {
 	rateAt      time.Time            // the last report's speeds were measured up to then (rates.go)
 	liveEvery   time.Duration        // someone watches the speed: report this often (ReportAck.LiveMS)
 	liveUntil   time.Time            // ... until then, unless the panel says so again
+	stream      speedStream          // the live speeds' own channel to the panel (speedstream.go)
 	batchAt     time.Time            // when the last batch of counts went
 	netAt       time.Time            // when the network monitor's counts last went into the outbox
 	rateWins    map[int]*rateWindow  // the last reports' counts behind the speeds, per panel (0: the home panel)
@@ -154,11 +158,13 @@ type Agent struct {
 	health      *health.Monitor                               // signs of a break-in or abuse, reported to the panel
 	solo        *solo.Engine                                  // mieru, Snell and AnyTLS: one process per user (solo/)
 	protect     *protect.Engine                               // fixes of health findings the supervisor confirmed (protect/)
-	resolvers   []string                                      // the host's name servers the nftables table lets that account ask
-	pub         publicAddrs                                   // the public addresses between hellos (publicaddr.go)
-	prep        preparer                                      // preparing the server: its cores and what the host offers (prepare.go)
-	guard       guardian                                      // the server's security mode, when the supervisor turned it on (guard.go)
-	setup       runner                                        // the supervisor's setup script (setup.go)
+	tune        *tune.Engine
+	harden      *harden.Engine // the kernel's settings and the updates, for the security mode (guard.go)
+	resolvers   []string       // the host's name servers the nftables table lets that account ask
+	pub         publicAddrs    // the public addresses between hellos (publicaddr.go)
+	prep        preparer       // preparing the server: its cores and what the host offers (prepare.go)
+	guard       guardian       // the server's security mode, when the supervisor turned it on (guard.go)
+	setup       runner         // the supervisor's setup script (setup.go)
 
 	// the panels the server is shared with (share.go): their links, and the state the host runs -
 	// the home's with theirs laid over it - with what of theirs could not run
@@ -219,8 +225,13 @@ func New(cfg *Config) (*Agent, error) {
 	a.health = a.newHealth()
 	// recordings wait in RunDir (root's alone) until the panel has them
 	a.net = sniff.New(filepath.Join(RunDir, "netmon"), c.UploadCapture)
-	a.health.OnFinding = a.guardFinding // the security mode stops a crypto-miner at once (guard.go)
-	a.protect = &protect.Engine{Root: "/", Dir: filepath.Join(DataDir, "protect"), Own: ownPath, Trusted: a.health.TrustedSSH}
+	a.health.OnMiner = a.guardMiner // the security mode stops a crypto-miner at work (guard.go)
+	a.harden = &harden.Engine{Root: "/", File: filepath.Join(DataDir, "harden.json")}
+	a.protect = &protect.Engine{Root: "/", Dir: filepath.Join(DataDir, "protect"), Own: ownPath, Trusted: a.health.TrustedSSH,
+		KeyWorked: a.keyWorked}
+	a.tune = &tune.Engine{Root: "/", File: filepath.Join(DataDir, "tune.json"), Reload: a.protect.ReloadSSH, Hold: a.protect.Hold,
+		Taken: a.tcpTaken, Rules: a.rulesNow, Cards: a.cards}
+	a.health.Mine = a.tune.Mine // what the setup changed itself is no news
 	a.restoreBaselines()
 	a.certs = &acme.Manager{Dir: filepath.Join(DataDir, "certs"), Directory: cfg.ACMEDirectory, CAFile: cfg.ACMECAFile,
 		Events: a.event, OnChange: a.reapply, OnListen: a.acmeListens}
@@ -424,6 +435,7 @@ func (a *Agent) Run(ctx context.Context) error {
 	go a.watchPorts(ctx)  // what listens, for the port policy (policy.go)
 	a.net.ResumeUploads() // recordings an earlier run left (sniff/record.go)
 	defer a.net.Close()
+	go a.streamLoop(ctx) // the live speeds, while someone watches (speedstream.go)
 	a.reportLoop(ctx)
 	return nil
 }
@@ -545,6 +557,7 @@ func (a *Agent) apply(ctx context.Context, st *proto.State, fresh bool) {
 	cores.SetDigests(st.Cores.Digests)
 	if a.guard.set(st.Guard) { // the security mode was turned on, off or changed (guard.go)
 		go a.guardKeys(context.Background(), st.Guard, time.Now(), true)
+		go a.guardMore(context.Background())
 	}
 	if !runtimeOK() {
 		note("agent", errors.New("this host is not Linux with systemd"))
@@ -1234,6 +1247,23 @@ func (a *Agent) runAction(ctx context.Context, st *proto.State, act proto.Action
 		}
 		b, _ := json.Marshal(checkExit(ctx, req))
 		return string(b), nil
+	case proto.ActionTune: // the one-click setup's part on this host (tune/)
+		return a.tuneAction(ctx, act.Args)
+	case proto.ActionCheckPorts: // are another server's ports open to the outside, seen from here?
+		var req proto.PortCheck
+		if err := json.Unmarshal(act.Args, &req); err != nil {
+			return "", errors.New("the check's settings cannot be read")
+		}
+		var addrs []netip.Addr
+		for _, x := range req.Addrs {
+			if ip, err := netip.ParseAddr(x); err == nil && len(addrs) < 16 {
+				addrs = append(addrs, ip)
+			}
+		}
+		ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
+		defer cancel()
+		b, _ := json.Marshal(proto.PortCheckResult{Seen: reach.Check(ctx, addrs, req.Ports, nil)})
+		return string(b), nil
 	case proto.ActionNetCapture: // a recording of packet headers, uploaded when it ends (sniff/record.go)
 		var req proto.NetCaptureArgs
 		if err := json.Unmarshal(act.Args, &req); err != nil {
@@ -1480,6 +1510,7 @@ func (a *Agent) report(ctx context.Context) {
 		destLog = destLog || g.st.Agent.DestLog
 	}
 	a.sampler.Sample()
+	counted := a.nft.TakeAll()
 
 	live := &proto.Live{Sys: a.sampler.Sys(), Ports: a.facts.listening(),
 		Cores: map[string]proto.CoreStatus{}, Certs: a.shared.report(), RelayConns: a.relay.open()}
@@ -1527,7 +1558,7 @@ func (a *Agent) report(ctx context.Context) {
 		// mieru and Snell: each user's port - what it carried, the devices on it - and their
 		// processes; grace that ended stops a process (solo/)
 		a.solo.Expire(solo.Wanted(full.Solo))
-		for k, d := range a.nft.TakeSolo() {
+		for k, d := range counted.Solo {
 			traffic = append(traffic, proto.UserTraffic{Sub: k[1], Node: k[0], Up: d[0], Down: d[1]})
 		}
 		so := a.solo.Online()
@@ -1547,7 +1578,7 @@ func (a *Agent) report(ctx context.Context) {
 		a.limitDevices(full, live.Online) // users' speed limits follow their devices (limits.go)
 	}
 	var fwds []proto.FwdTraffic
-	for id, c := range a.nft.Take() {
+	for id, c := range counted.Forwards {
 		fwds = append(fwds, proto.FwdTraffic{ID: id, Up: c.Up, Down: c.Down, Conns: c.Conns})
 	}
 	rx, tx := a.sampler.TakeNIC()
@@ -1571,6 +1602,7 @@ func (a *Agent) report(ctx context.Context) {
 		secs = time.Since(a.rateAt).Seconds()
 	}
 	a.rateAt = time.Now()
+	a.stream.setOnline(live.Online)
 	rt, rip, rsecs := a.rateWin(0).add(secs, traffic, ipBytes) // over 5 seconds at least (rates.go)
 	live.Rates, live.IPRates, live.NodeRates = userRates(rt, rsecs), ipRates(rip, live.Online, rsecs), nodeRates(rt, rsecs)
 	pings := a.ping.Take()
@@ -1650,9 +1682,12 @@ func (a *Agent) report(ctx context.Context) {
 	caps.Prepare = true     // prepares the server by itself and says how it goes (prepare.go)
 	caps.Reinstall = true   // installs its cores again on request (prepare.go)
 	caps.Guard = true       // runs the security mode the supervisor turns on (guard.go)
+	caps.GuardMore = true   // ...with all its parts, and only the health checks wanted
+	caps.Tune = true        // sets up BBR and fq, a key and the SSH port on request (tune/)
 	caps.Setup = true       // runs the supervisor's setup script after the cores (setup.go)
 	caps.Rates = true       // measures speed now, per user and per client address (rates.go)
 	caps.LiveSpeed = true   // reports faster while someone watches (ReportAck.LiveMS)
+	caps.LiveStream = true  // sends the live speeds on a channel of their own (speedstream.go)
 	caps.UpgradeSolo = true // upgrades mieru, Snell and AnyTLS on request (solo/)
 	caps.HostAllow = true   // keeps the server's own ports to the IP allowlist (nft allow_in)
 	caps.UserAllow = true   // lets only users' registered addresses reach its services (nft users)
@@ -1669,8 +1704,7 @@ func (a *Agent) report(ctx context.Context) {
 	sendHello := time.Since(a.lastHello) > 10*time.Minute || caps != a.lastCaps || !slices.Equal(addrs, a.lastAddrs) || a.pub.moved()
 	a.mu.Unlock()
 
-	geoDrops := a.nft.TakeGeoDrops()
-	a.out.add(traffic, fwds, ips, dests, proto.NICDelta{RX: rx, TX: tx}, events, geoDrops, &Baselines{Boot: a.boot,
+	a.out.add(traffic, fwds, ips, dests, proto.NICDelta{RX: rx, TX: tx}, events, counted.GeoDrops, &Baselines{Boot: a.boot,
 		WG: a.wg.Baseline(), NFT: a.nft.Baseline(), Xray: a.xray.LogPos(), Hy: a.hy.LogPos()})
 	// what the network monitor counted, counted once like traffic - once a minute: its history is kept
 	// per minute, and fewer, larger batches cost the panel less than one every few seconds
@@ -1684,6 +1718,7 @@ func (a *Agent) report(ctx context.Context) {
 	live.Shares = a.shareStatus(mergeErrs) // the panels the server is shared with (share.go)
 	live.Prepare = a.prep.status()         // preparing the server (prepare.go)
 	live.Guard = a.guard.status()          // the security mode (guard.go)
+	live.Host = a.hostSetup()              // BBR, SSH ... for the one-click setup (tune/)
 	live.Setup = a.setup.status()          // the supervisor's setup script (setup.go)
 	live.Taken = a.takenFor(0)
 	live.Inventory, live.Policy = a.policyLive() // the port policy: the home panel's alone (policy.go)
@@ -1714,6 +1749,7 @@ func (a *Agent) report(ctx context.Context) {
 	}
 	a.out.ack(ack.Ack)
 	a.watched(ack.LiveMS, time.Now())
+	a.stream.ask(ack.StreamMS)
 	a.same.delivered(ack, sameNow, sameFull)
 	if batch != nil {
 		a.batchAt = time.Now()

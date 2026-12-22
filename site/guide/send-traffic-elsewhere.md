@@ -6,9 +6,9 @@ that:
 | Tool | Where | For |
 |---|---|---|
 | **Proxy pass** | a protocol's form | Everything of one protocol leaves through another server: people connect nearby and appear far away. |
-| **Traffic rules** | **Routing** | Some sites go another way - AI sites through Tokyo, ads nowhere. |
-| **Load balancers** | **Routing** | Spread traffic over several exits. |
-| **External nodes** | **Routing** | A provider's or a friend's proxy as an exit - or for your users too. |
+| **Traffic rules** | **Protocols** › **Routing** | Some sites go another way - AI sites through Tokyo, ads nowhere. |
+| **Load balancers** | **Protocols** › **Routing** | Spread traffic over several exits. |
+| **External nodes** | **Protocols** › **Routing** | A provider's or a friend's proxy as an exit - or for your users too. |
 
 ## A proxy pass: connect nearby, leave far away
 
@@ -25,13 +25,18 @@ Say people in Europe should connect to Frankfurt (close and fast) but appear in 
 **You should see**, on a device using Frankfurt, a site such as *db-ip.com* show Tokyo's address and
 country. Nobody is disconnected by the change.
 
+**The quick way**: in **Protocols**, click the value under **Goes out** (tick several protocols first to
+change them together), then **Through other servers**. The first server you click is the way out, the ones
+after it are its backups. **Server lines** lists every such way: **Check** tries each step of it, and
+**Backup routes** changes what takes over.
+
 > **Good to know:** An exit may pass on once more (a relay) - a chain has two passes at most. A
 > protocol ticked **Only for proxy passes** is left out of people's links and serves only passes
 > from other servers.
 
 ## Traffic rules
 
-1. **Routing** › **Add rule**.
+1. **Protocols** › **Routing** › **Add rule**.
 2. **Name** - *AI sites*, say.
 3. **Applies to**: **Every server**, **Some servers** or **Some protocols**.
 4. What it matches - **Everything**, or any of:
@@ -104,7 +109,7 @@ it at once; for mieru and AnyTLS click **Restart now** on the server page.
 
 ## Load balancers
 
-1. **Routing** › **Add load balancer**.
+1. **Protocols** › **Routing** › **Add load balancer**.
 2. A **Name**, and how it **Picks**: **At random**, **Taking turns**, or **The fastest**.
 3. **Members**: exits on your servers, external nodes, a whole subscription link (all of its nodes,
    as they come and go), or **The server itself (directly)**.
@@ -120,7 +125,7 @@ Proxies that are not yours, as exits.
 
 **A provider's subscription link** (its nodes follow the provider by themselves):
 
-1. **Routing** › **Add subscription link**.
+1. **Protocols** › **Routing** › **Add subscription link**.
 2. A **Name**, the **Subscription address** (HTTPS only) and how often to **Read it again**.
 3. Optional: **Only names with** (*HK, JP*), **Leave out names with** (*expire, remaining*), and
    **Put in front of each name**.
@@ -129,7 +134,7 @@ Proxies that are not yours, as exits.
    them - the provider does.
 5. **Add and read it**.
 
-**Single nodes, once**: **Routing** › **Import nodes** › **Paste links** (*vless://*, *trojan://*,
+**Single nodes, once**: **Protocols** › **Routing** › **Import nodes** › **Paste links** (*vless://*, *trojan://*,
 *hy2://*, a Clash file...) or **Subscription address**, then **Import**.
 
 **You should see** the nodes in the list, each with a switch. **Check** asks one of your servers

@@ -271,4 +271,5 @@
 :root[data-theme="postmodern"] .proto-jump { background: var(--page); -webkit-backdrop-filter: none; backdrop-filter: none; border-bottom: 3px solid var(--pm-edge); }
 @media (min-width: 1001px) {
   :root[data-theme="postmodern"] .proto-jump { top: 0; }
+  :root[data-theme="postmodern"] .lm-bar.on { top: 8px; }
 }

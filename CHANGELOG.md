@@ -1,5 +1,108 @@
 # Changelog
 
+## 1.7.5 - 2026-12-22
+
+> **The license changes with this version.** Rosélune is now under the PolyForm Noncommercial License 1.0.0: free for private
+> and other noncommercial use, while **commercial use, such as selling access or running servers for paying customers, needs
+> permission first** ([Commercial use](https://github.com/Dokoyamo-Lisa/Meridian/blob/main/COMMERCIAL.md)). Versions up to 1.7.4 stay under the AGPL-3.0:
+> if you use Rosélune commercially, ask before you upgrade.
+
+**Silent Night (平安夜), a new look for Christmas, all in blue: the servers are presents on a map of the
+world under snow, with Santa on his round between them, and the panel is laid out anew. By morning or
+at the blue hour, as the device is set or as you switch it.**
+
+- **The map** shows the whole world: every server is a present on its very place, grey while it is
+  offline, with a golden thread from the panel and lights running along it as its traffic goes.
+  Santa's sleigh flies from one to the next. Drag and zoom it; open a present for the server's
+  details, on a card along the bottom.
+- **The panel has no bar and no side columns in this look**: its pages are in a dock at the foot of
+  the window, the overview opens on the map, everything else follows in bands as wide as the page,
+  and the rows of a table are separate strips.
+- **The status page** opens on the whole map in one window, with **the last 30 days as a string of
+  lights** across the sky: a bulb a day, dim or dark when a server was down, and what happened that
+  day when you choose it. Under it every server has one line, and the page ends on a frozen lake: two
+  people with a lantern, a lit cabin on the far shore and the latest events.
+- Both sign-in pages look over a frozen lake to one lit house.
+- **An icon of its own, the lantern**: night blue, snow on its cap, and a heart for a flame. It comes
+  down swinging as the page loads, its flame catches and beats, and its light opens the page - in full
+  the first time in a tab, without a wait after that. It shows in the browser's tab too, and can be
+  chosen as the panel's logo in any look (Settings › Panel › Logo).
+- **Fewer false alarms about crypto-miners**: a mining pool's port alone is no finding any more, and
+  visitors' connections never count. The security mode stops only a known miner that is at work, never
+  one you marked as expected. Before, it could stop a harmless program for the port it talked to.
+- **Security has its own page**, out of Settings. **Protection** lists every server with a tick for
+  each thing it may do by itself - block SSH guessing, SSH by keys only, stop crypto-miners, keep the kernel's
+  settings safe, install security updates - and for each thing the health check can tell you of, for one
+  server or all of them at once, and for the servers you add later. One Save, after a confirmation
+  that says what changes where. Your sign-in, the IP allowlist, countries (the Access page before) and
+  the block page are there too; old links still lead to them.
+- **Health checks moved to Audit**, with their history beside them and **Mark all as read** for
+  everything listed. A server's page speaks of them only while something high or critical is open.
+- **Change many at once, where the value stands.** **Audit › Limits** lists every user with their
+  devices, speed, data, end date, blocked sites and access. Click a value to change it; tick several
+  users and it changes for all of them - add a site to everyone's blocked list, give 30 more days,
+  put them on a plan, pause them. What you leave alone stays as each user has it. **Servers** beside it
+  does the same for traffic allowance, renewal, country rule and status page.
+- **Monitor is what happens now; Audit is what was recorded.** Visited sites, addresses, events and
+  blocked addresses moved to Audit, in four parts: Limits, Activity, Health, Changes.
+- **Protocols are one list** under their servers: search, filter by what needs a look, and click a value -
+  who uses it, where it goes out, its backup routes, blocked sites, on or off - to change it, for one
+  protocol or for all the ticked ones. Cards and the board (Modern before) are still there.
+- **Server lines**, a tab of Protocols, is what DrawBridge became: every way through your servers with
+  its backups, **Check** to see whether each answers and how fast, and one button that gives a backup
+  to every line without one. The route map is folded under the list.
+- **Add a protocol to several servers at once**, or copy several protocols to several servers.
+- **Editing a user, a server or the panel's settings** shows each part on a line with what it holds now;
+  open the one you want to change. Lists of servers can be searched, and a window's buttons stay in reach however
+  many servers you have.
+- **Routing is a tab of Protocols** now. Old links to both still lead to the right place.
+- **Live speeds twice a second, and far less work for the servers.** While you watch, a server sends its
+  traffic counters on a channel of their own; before, it made its whole report every second. The channel
+  keeps the agent's own part under 5% of a core and slows down by itself. Reports are lighter too: firewall counters
+  are read from the kernel instead of starting a program each time. Needs this version's agent.
+- **Users' places from IP2Location**, if DB-IP is often wrong for them: save the download token of a free
+  IP2Location account in Settings › Panel › Monitoring. Country rules stay with DB-IP.
+- **The panel is faster with many servers and users**: its lists cross the network compressed (47 KB
+  of servers becomes 8), pages share what is already loaded, and each part loads when it is opened.
+- **API**: `PATCH /api/users/limits` changes the limits of several users in one request.
+- **New servers start protected**: SSH password guessing is blocked, as fail2ban does and with nothing to
+  install; SSH takes keys only once you signed in with one; the kernel's settings are kept safe; security
+  updates install themselves; and the health check tells of everything it can. Stopping crypto-miners by itself
+  stays off until you tick it. Choose what new servers start with under Security › Protection.
+  Servers you already have stay as they are.
+- **What listens, and who can really reach it**: **Security › Listening** shows every port with its program and
+  service or container, the addresses it listens on, whom the server's own firewall lets in, and whether it answered from
+  outside - tried by the panel once a day, or now from the panel or another server. What nobody could try says so.
+- **The health check tells when another program takes a port, or more of the world can reach it**, over IPv4 and
+  IPv6 and for containers' published ports. Restarts and upgrades of the same program are no news. Rosélune's own ports are
+  checked too. Needs this version's agent; the ports you have now are taken as they are.
+- **Fewer false alarms about programs whose file was deleted**: that alone, as an upgrade leaves it, is a warning. It is
+  high only together with where the file was, who started it and whom it talks to.
+- **What was seen is kept**: a finding about a program holds which one it was, since when, with whose rights and who
+  started it, also after it is gone.
+- **Every protection says whether it is in force**, when the server last looked, and why not. One that stops working is
+  a risk like any other. A check that could not see everything says what it missed.
+- **Stopping a process can no longer hit another one** that got the same number in the meantime.
+- **The agents do less by themselves**: the security check runs every 15 minutes (5 before), failed SSH sign-ins are counted
+  once a minute (every 20 seconds before), and ports are listed once a minute (every 5 seconds before) where no port policy is on.
+- **A program that keeps using over 30% of a processor core for ten minutes is reported and
+  notified** (before: 90%, and shown in the panel only). Needs this version's agent on the server.
+- **One-click setup** for a server: BBR with fq, blocking addresses that guess SSH passwords (what fail2ban does), SSH on a high
+  port and SSH by keys only. What a server has already is skipped. Choose it while adding a server (done once it connects), in
+  **Audit › Limits › Servers** for as many as you tick, or on a server's page. Nobody is locked out: SSH answers on the new port and
+  the old one until the panel saw the new one work from outside, or you say that you signed in on it; passwords stop only once a key has
+  signed in; and a step that fails leaves things as they were. Needs this version's agent.
+- **Turtle shell**: a server whose own ports - SSH and whatever else runs there - let in only your other servers and the panel. To
+  everyone else they look closed. Its proxies and users are not affected. It follows your servers' addresses by itself, starts
+  with a 10-minute trial, and at least one server that is online stays outside as your way in. On a server's page under Access control, or for
+  several servers in Audit. Agents from 1.5.5 on can do it.
+- **Who is online, redrawn** (Monitor › Online now): users on the left, servers on the right, and between them a band per
+  connection as wide as its traffic, with light moving along it. Coming online, leaving, changing places and new figures are all
+  animated; the order changes calmly and holds still while you point at it. The list moves the same way. With reduced motion set on the device, nothing moves.
+- **Fixed in Farewell Letter**: with reduced motion set on the device, the rain now stops.
+- **Links for Shadowrocket and Loon** (mieru, AnyTLS, XHTTP) come from code written anew; what the apps get is the same.
+- **Releases** carry the licenses of the libraries in them (`THIRD-PARTY.txt`).
+
 ## 1.7.4 - 2026-12-17
 
 **Farewell Letter finished to its drafts: the status page, the panel and both sign-in pages; the
@@ -1009,19 +1112,10 @@ disconnected). Agents need nothing new.
   with the date in amber, as if it were still to come; it now reads *Access ended* in red, as on the
   status page's card, and the line under the greeting says *access ended* (next to *out of data* or
   *paused*, when those hold too).
-- **Shadowrocket** subscriptions now include what current Shadowrocket reads. VLESS Encryption
-  (ML-KEM-768, since 2.2.78) is no longer left out. mieru is sent as mieru's simple link
-  (`mierus://`, since 2.2.81), with the port in the query, MTU 1400 and low multiplexing. HTTPUpgrade
-  goes out on the share links it already stores, and XHTTP with VLESS. AnyTLS with a domain
-  certificate goes out as `anytls://` (since 2.2.65). REALITY is still only sent over raw TCP, and
-  Trojan with REALITY is still left out. A self-signed certificate is still never a share link.
-- **Loon** subscriptions now include AnyTLS (Loon's manual, Build 945 and later): a domain
-  certificate as written, a self-signed one pinned with `tls-cert-sha256`. Certificate checks are
-  not turned off.
-- Still left out, because those apps have no field for them: VLESS Encryption, mieru and XHTTP in
-  sing-box (1.14.3) and the apps on it (Hiddify, NekoBox, Karing); mieru in the Xray-based apps,
-  Surge, Loon and Quantumult X; Hysteria2, AnyTLS and VLESS Encryption in Quantumult X. A self-signed
-  Hysteria2 server is still not a share link.
+- **More for Shadowrocket**: VLESS Encryption (from Shadowrocket 2.2.78), mieru and VLESS over XHTTP (2.2.81), HTTPUpgrade, and
+  AnyTLS with a domain's certificate (2.2.65). Trojan with REALITY, and REALITY over anything but raw TCP, stay out.
+- **AnyTLS for Loon** (Build 945 and later), a self-signed certificate pinned.
+- Servers with a self-signed certificate never become share links, and an app without a field for a protocol is not given it.
 
 ## 1.4.0 - 2026-10-12
 

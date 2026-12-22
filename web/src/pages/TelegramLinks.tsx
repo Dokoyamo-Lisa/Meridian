@@ -54,7 +54,7 @@ export function TelegramLinks(props: {
         body: (
           <p style="margin-top:0">
             {l.supervisor
-              ? t('It no longer opens the panel or uses the bot here. Its sessions made in Telegram stay until they are signed out (Settings › Security).')
+              ? t('It no longer opens the panel or uses the bot here. Its sessions made in Telegram stay until they are signed out (Security › Your sign-in).')
               : t('{name} can no longer check their usage from it. This does not use up their own monthly unlink.', { name: l.user || '' })}
           </p>
         ),

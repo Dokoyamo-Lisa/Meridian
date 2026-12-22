@@ -1,6 +1,6 @@
 // The block page (internal/panel/blockpage.go): where a blocked site's web page goes once the
 // supervisor turns it on - after the browser's certificate warning, since a server cannot show a
-// site's own certificate. Settings › Security has it; the blocked-site lists of protocols and users
+// site's own certificate. Security › Block page has it; the blocked-site lists of protocols and users
 // take its kinds of sites (speed tests, torrent sites, gambling, adult sites) in one click.
 import { useState } from 'preact/hooks'
 import { BlockCategory, BlockKind, BlockPageView, get, put } from '../api'

@@ -1,6 +1,7 @@
 import { ServerBrief } from '../api'
-import { t } from '../i18n.ts'
+import { t, tCount } from '../i18n.ts'
 import { Check, Field, Seg } from '../ui'
+import { ServerTree } from './ServerTree'
 
 // What a user (or a plan) gives access to: everything, or whole servers and single protocols.
 
@@ -20,6 +21,13 @@ export function scopeBody(v: ScopeState, servers: ServerBrief[]): { servers: num
   return { servers: v.servers, protocols: v.protocols.filter((nid) => !servers.some((x) => v.servers.includes(x.id) && x.nodes.some((n) => n.id === nid))) }
 }
 
+/** A scope in a few words. */
+export function scopeText(v: ScopeState): string {
+  if (v.all) return t('Every server')
+  const parts = [v.servers.length && tCount(v.servers.length, '{n} server', '{n} servers'), v.protocols.length && tCount(v.protocols.length, '{n} protocol', '{n} protocols')]
+  return parts.filter(Boolean).join(' · ') || t('Nothing')
+}
+
 export function ScopePicker(props: { servers: ServerBrief[]; value: ScopeState; onChange: (v: ScopeState) => void; label?: string }) {
   const v = props.value
   return (
@@ -35,36 +43,29 @@ export function ScopePicker(props: { servers: ServerBrief[]; value: ScopeState; 
         />
       </Field>
       {!v.all && (
-        <div class="scope-tree">
-          {props.servers.length === 0 && <span class="muted">{t('There are no servers yet.')}</span>}
-          {props.servers.map((x) => {
+        <ServerTree
+          servers={props.servers}
+          said={(x) => {
+            const nodes = x.nodes.filter((n) => !n.pass_only)
+            return v.servers.includes(x.id) ? t('all, later ones too') : t('{n} of {total}', { n: nodes.filter((n) => v.protocols.includes(n.id)).length, total: nodes.length })
+          }}
+          server={(x, label) => (
+            <Check checked={v.servers.includes(x.id)} onChange={(on) => props.onChange({ ...v, servers: on ? [...v.servers, x.id] : v.servers.filter((id) => id !== x.id) })} label={label} />
+          )}
+          node={(x, n) => {
             const whole = v.servers.includes(x.id)
-            const usable = x.nodes.filter((n) => !n.pass_only)
             return (
-              <div class="scope-srv">
-                <Check
-                  checked={whole}
-                  onChange={(on) => props.onChange({ ...v, servers: on ? [...v.servers, x.id] : v.servers.filter((id) => id !== x.id) })}
-                  label={x.name}
-                  hint={whole ? t('The whole server, with protocols added later') : usable.length ? t('Whole server') : t('no protocols yet')}
-                />
-                {usable.length > 0 && (
-                  <div class="scope-nodes">
-                    {usable.map((n) => (
-                      <Check
-                        checked={whole || v.protocols.includes(n.id)}
-                        disabled={whole}
-                        onChange={(on) => props.onChange({ ...v, protocols: on ? [...v.protocols, n.id] : v.protocols.filter((id) => id !== n.id) })}
-                        label={n.name || n.label}
-                        hint={`${n.name ? n.label + ' · ' : ''}${t('port {port}', { port: n.public_port || n.port })}${n.enabled ? '' : ' · ' + t('off')}`}
-                      />
-                    ))}
-                  </div>
-                )}
-              </div>
+              <Check
+                key={n.id}
+                checked={whole || v.protocols.includes(n.id)}
+                disabled={whole}
+                onChange={(on) => props.onChange({ ...v, protocols: on ? [...v.protocols, n.id] : v.protocols.filter((id) => id !== n.id) })}
+                label={n.name || n.label}
+                hint={`${n.name ? n.label + ' · ' : ''}${t('port {port}', { port: n.public_port || n.port })}${n.enabled ? '' : ' · ' + t('off')}`}
+              />
             )
-          })}
-        </div>
+          }}
+        />
       )}
     </>
   )

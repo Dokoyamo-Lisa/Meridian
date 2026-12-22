@@ -15,6 +15,8 @@ import (
 //   - the drawbridge: DrawBridge's own mark (web/src/bridgemark.tsx) with its leaves down
 //   - the farewell letter: an envelope in Prussian blue sealed with crimson wax, a heart pressed in the
 //     seal (the Farewell Letter look shows it in place of the rose)
+//   - the lantern: snow on its cap, a heart for a flame (the Silent Night look shows it in place of the
+//     rose)
 // The pages that are not the app - the loading screens before it starts, subscription pages - get
 // them from here.
 
@@ -25,7 +27,7 @@ type markPiece struct {
 }
 
 // logoMarks are the built-in marks, the default first.
-var logoMarks = []string{"rose", "umbrella", "confetti", "pixel", "bridge", "letter"}
+var logoMarks = []string{"rose", "umbrella", "confetti", "pixel", "bridge", "letter", "lantern"}
 
 const (
 	roseFill  = "#c13a66"
@@ -50,6 +52,14 @@ const (
 	ltFlap    = "#143a77"
 	ltWax     = "#b0263f"
 	ltHeart   = "#f6d3da"
+	lnRing    = "#5b83c9"
+	lnFrame   = "#6d95da"
+	lnGlass   = "#14306c"
+	lnLight   = "#ffb04f2e"
+	lnFlame   = "#ffb04f"
+	lnCore    = "#fff1cc"
+	lnCap     = "#2a55a4"
+	lnSnow    = "#f3f8ff"
 )
 
 var builtinMarks = map[string][]markPiece{
@@ -125,6 +135,17 @@ var builtinMarks = map[string][]markPiece{
 		{"M15.22 13.4L15.26 13.97L14.91 14.46L14.45 14.81L14.16 15.21L13.94 15.71L13.56 16.1L13.01 16.18L12.48 16.11L12 16.19L11.47 16.43L10.88 16.49L10.4 16.16L10.11 15.65L9.8 15.25L9.36 14.92L9.01 14.49L8.99 13.93L9.22 13.4L9.35 12.93L9.27 12.41L9.25 11.81L9.56 11.35L10.08 11.12L10.56 10.91L10.96 10.55L11.44 10.2L12 10.19L12.51 10.52L12.93 10.85L13.4 10.97L13.97 11.06L14.4 11.39L14.56 11.92L14.64 12.44L14.9 12.89Z", ltWax, false, 0, 0, 4.4},
 		{"M12 15.2C10.5 14.2 9.9 13.4 9.9 12.6A1.07 1.07 0 0 1 12 12.4A1.07 1.07 0 0 1 14.1 12.6C14.1 13.4 13.5 14.2 12 15.2Z", ltHeart, false, 0, 0, 5.2},
 	},
+	"lantern": {
+		{"M8.1 6.6V5.5A3.9 3.9 0 0 1 15.9 5.5V6.6H15V5.5A3 3 0 0 0 9 5.5V6.6Z", lnRing, false, 0, -1, 0},
+		{"M6.4 9.4H17.6C19.4 11.9 19.6 15.9 17.8 19H6.2C4.4 15.9 4.6 11.9 6.4 9.4Z", lnFrame, false, 0, 1, 0.5},
+		{"M7.4 9.4H16.6C18.2 12 18.3 15.8 16.8 19H7.2C5.7 15.8 5.8 12 7.4 9.4Z", lnGlass, false, 0, 0, 1},
+		{"M12 10.2A4.2 4.2 0 0 1 12 18.6A4.2 4.2 0 0 1 12 10.2Z", lnLight, false, 0, 0, 3},
+		{"M12 18.1C9.3 16.3 8.3 15 8.3 13.4A1.95 1.95 0 0 1 12 12.4A1.95 1.95 0 0 1 15.7 13.4C15.7 15 14.7 16.3 12 18.1Z", lnFlame, false, 0, 0, 4},
+		{"M12 17C10.6 16 10.1 15.3 10.1 14.5A1 1 0 0 1 12 14A1 1 0 0 1 13.9 14.5C13.9 15.3 13.4 16 12 17Z", lnCore, false, 0, 0, 4.5},
+		{"M6.6 18.7H17.4L18.5 20.7A.6 .6 0 0 1 18 21.6H6A.6 .6 0 0 1 5.5 20.7Z", lnCap, false, 0, 1, 0.8},
+		{"M6 8.7C6.5 6.6 8.8 5.6 12 5.6C15.2 5.6 17.5 6.6 18 8.7A.55 .55 0 0 1 17.9 9.8H6.1A.55 .55 0 0 1 6 8.7Z", lnCap, false, 0, -1, 1.4},
+		{"M6.7 8C7.3 6.1 9.3 5 12 5C14.7 5 16.7 6.1 17.3 8C17.5 8.8 16.5 9.1 16.1 8.4C15.8 7.8 15 7.8 14.7 8.4C14.4 9.2 13.3 9.2 13 8.4C12.7 7.7 11.7 7.6 11.4 8.2C11 8.9 9.9 8.9 9.7 8.2C9.4 7.6 8.4 7.6 8 8.3C7.6 9 6.5 8.8 6.7 8Z", lnSnow, true, 0, -1, 2.4},
+	},
 }
 
 func markOf(mark string) []markPiece {
@@ -156,8 +177,8 @@ func markSVG(mark, cls string) string {
 
 // markStill is a built-in mark as a plain drawing, for a page without the app's styles (subscription
 // pages): its pieces by colour, and the umbrella's edge so its white panels hold on light pages.
-// markIn is the mark a page in the given look shows for the chosen one: two looks draw the rose their
-// own way (Minecraft as pixels, Farewell Letter as the letter), as markShown does in web/src/mark.ts.
+// markIn is the mark a page in the given look shows for the chosen one: three looks draw the rose
+// their own way (Minecraft as pixels, Farewell Letter as the letter, Silent Night as the lantern), as markShown does in web/src/mark.ts.
 func markIn(mark, tone string) string {
 	if mark == "rose" {
 		switch tone {
@@ -165,6 +186,8 @@ func markIn(mark, tone string) string {
 			return "pixel"
 		case "farewell":
 			return "letter"
+		case "silentnight":
+			return "lantern"
 		}
 	}
 	return mark

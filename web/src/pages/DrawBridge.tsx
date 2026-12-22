@@ -1,4 +1,5 @@
-// DrawBridge: the proxy passes between your servers as a route map, and the tools to change them.
+// DrawBridge (Protocols › Lines): the ways through your servers as a list - what each crosses, what takes
+// over when it stops, whether it answers now - and the same as a route map, folded under it.
 //
 // The map is laid out like a route graph: every protocol that passes traffic on, or takes it, is a
 // node, in columns from where users connect (left) to where traffic reaches sites (the Internet, far
@@ -11,13 +12,17 @@
 // each. Lines may be as long as there are servers, share servers and end at the same exit; they never
 // come back to a server they crossed.
 import '../drawbridge.css' // the route map's styles and the chips and tiles that share them: with the pages that use them
+import { ComponentChildren } from 'preact'
 import { createPortal } from 'preact/compat'
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
+import { WayResult, checkLine } from '../action'
 import { IPChoice, Server, flag, patch } from '../api'
 import { BridgeMark } from '../bridgemark'
 import { t, tCount } from '../i18n.ts'
 import { Icon } from '../icons'
-import { errText, toast } from '../ui'
+import { Empty, ErrorBox, Loading, More, SECONDARY, Search, errText, toast, usePoll, useResource, useShown } from '../ui'
+import { ExitEdit } from './ExitEdit'
+import { finds } from './ServerPick'
 import {
   BackupRef,
   CtxMenu,
@@ -755,28 +760,26 @@ function Inspector(props: {
 
 // ---------------------------------------------------------------- the page section
 
-export function DrawBridge(props: { servers: Server[]; onChanged: () => void }) {
+function DrawBridge(props: { servers: Server[]; onChanged: () => void }) {
   const servers = props.servers
   const byNode = useMemo(() => nodeMap(servers), [servers])
   const [selected, setSelected] = useState(0)
   const [query, setQuery] = useState('')
+  const [mapOpen, setMapOpen] = useState(false)
+  const [spare, setSpare] = useState<Entry[] | null>(null)
+  const map = useRef<HTMLDivElement>(null)
+  // a protocol's settings are beside the map: open it where they are
+  const show = (id: number) => {
+    setSelected(id)
+    if (!id) return
+    setMapOpen(true)
+    requestAnimationFrame(() => map.current?.scrollIntoView({ block: 'start', behavior: 'smooth' }))
+  }
   const [editor, setEditor] = useState<RouteMode | null>(null)
   const [menu, setMenu] = useState<{ x: number; y: number; items: MenuItem[] } | null>(null)
 
-  const stats = useMemo(() => {
-    const starts = lineStarts(byNode)
-    const bridged = new Set<number>()
-    let backups = 0
-    for (const { n, s } of byNode.values()) {
-      if (n.pass_node) {
-        bridged.add(s.id)
-        const x = byNode.get(n.pass_node)
-        if (x) bridged.add(x.s.id)
-      }
-      backups += (n.pass_backups || []).length
-    }
-    return { lines: starts.length, backups, bridged: bridged.size }
-  }, [byNode])
+  const starts = useMemo(() => lineStarts(byNode), [byNode])
+  const bare = starts.filter((x) => backupsOn(pathFrom(byNode, x.n.id)).length === 0)
 
   const run = async (p: Promise<boolean>) => {
     if (await p) {
@@ -808,7 +811,7 @@ export function DrawBridge(props: { servers: Server[]; onChanged: () => void }) 
   const nodeMenu = (x: Entry): MenuItem[] => {
     const w = whereIs(byNode, x.n.id)
     const tk = takersOf(byNode, x.n.id)
-    const items: MenuItem[] = [{ head: `${x.s.name} · ${nodeTitle(x.n)}` }, { label: t('Open its settings'), icon: 'settings', run: () => setSelected(x.n.id) }]
+    const items: MenuItem[] = [{ head: `${x.s.name} · ${nodeTitle(x.n)}` }, { label: t('Open its settings'), icon: 'settings', run: () => show(x.n.id) }]
     for (const st of w.lines.slice(0, 4))
       items.push({
         label: w.lines.length > 1 ? t('Edit the line from {name}', { name: st.s.name }) : t('Edit the line'),
@@ -862,7 +865,7 @@ export function DrawBridge(props: { servers: Server[]; onChanged: () => void }) 
     if (!from) return
     if (ed.kind === 'backup') open(e, backupMenu({ from, slot: ed.rank - 1, target: ed.to }))
     else if (ed.kind === 'out')
-      open(e, [{ head: t('{way} → sites', { way: from.s.name }) }, { label: t('Choose how it leaves'), icon: 'globe', run: () => setSelected(from.n.id) }, { sep: true }, ...nodeMenu(from).slice(2)])
+      open(e, [{ head: t('{way} → sites', { way: from.s.name }) }, { label: t('Choose how it leaves'), icon: 'globe', run: () => show(from.n.id) }, { sep: true }, ...nodeMenu(from).slice(2)])
     else {
       const to = byNode.get(ed.to)
       open(e, [{ head: `${from.s.name} → ${to?.s.name || '…'}` }, ...nodeMenu(from).slice(1)])
@@ -870,63 +873,86 @@ export function DrawBridge(props: { servers: Server[]; onChanged: () => void }) 
   }
 
   return (
-    <section class="panel dbx">
-      <div class="dbx-head">
-        <BridgeMark lowered={stats.lines > 0 || !!editor} size={118} />
-        <div class="dbx-title">
-          <h2>DrawBridge</h2>
-          <p>{t('Your servers joined into lines. Traffic enters on the left and reaches sites on the right; when a line stops answering, its next backup takes over.')}</p>
-        </div>
-        <dl class="dbx-stats">
-          <div>
-            <dt>{t('Lines')}</dt>
-            <dd>{stats.lines}</dd>
-          </div>
-          <div>
-            <dt>{t('Servers bridged')}</dt>
-            <dd>
-              {stats.bridged}
-              <small>/{servers.length}</small>
-            </dd>
-          </div>
-          <div>
-            <dt>{t('Backups')}</dt>
-            <dd>{stats.backups}</dd>
-          </div>
-        </dl>
-      </div>
-
+    <section class="dbx">
       {servers.length < 2 ? (
-        <p class="muted">{t('A line needs two servers or more. Add another server, then come back here.')}</p>
-      ) : (
-        <>
-          <div class="dbx-bar">
-            <input class="input sm" value={query} onInput={(e) => setQuery(e.currentTarget.value)} placeholder={t('Find a server, protocol or country')} aria-label={t('Find on the map')} />
-            <span class="grow" />
+        <Empty title={t('A line needs two servers')} action={<a class="btn primary" href="/servers?add=1">{t('Add server')}</a>}>
+          {t('Traffic enters at one and reaches sites from another. Add another server, then come back here.')}
+        </Empty>
+      ) : !starts.length ? (
+        <Empty
+          title={t('No lines yet')}
+          action={
             <button type="button" class="btn primary" onClick={() => setEditor({ kind: 'new' })}>
-              <Icon name="route" size="sm" />
               {t('Draw a line')}
             </button>
-          </div>
-          <div class={'dbx-stage' + (selected ? ' with-insp' : '')}>
-            <RouteMap byNode={byNode} selected={selected} onSelect={(id) => setSelected(id === selected ? 0 : id)} onMenu={mapMenu} query={query} />
-            {selected > 0 && (
-              <Inspector
-                id={selected}
-                byNode={byNode}
-                onClose={() => setSelected(0)}
-                onChanged={props.onChanged}
-                onEdit={setEditor}
-                onMenu={(e, items) => {
-                  const x = byNode.get(selected)
-                  open(e, items.length ? items : x ? nodeMenu(x).filter((it) => it.label !== t('Open its settings')) : [])
-                }}
-                backupMenu={backupMenu}
-              />
+          }
+        >
+          {t('Users connect to one server and reach sites from another. When that one stops answering, a backup takes over by itself.')}
+        </Empty>
+      ) : (
+        <>
+          <LineList
+            byNode={byNode}
+            starts={starts}
+            query={query}
+            setQuery={setQuery}
+            notice={
+              bare.length > 0 && (
+                <div class="callout warn">
+                  <Icon name="alert" size="sm" />
+                  <div class="grow">{tCount(bare.length, '{n} line has no backup: when a server on its way stops, its traffic is blocked.', '{n} lines have no backup: when a server on their way stops, their traffic is blocked.')}</div>
+                  <button type="button" class="btn sm" onClick={() => setSpare(bare)}>
+                    {bare.length > 1 ? t('Add one to all') : t('Add one')}
+                  </button>
+                </div>
+              )
+            }
+            onStop={(e, x) => open(e, nodeMenu(x))}
+            onBackup={(x) => setSpare([x])}
+            onEdit={setEditor}
+            onMenu={open}
+            lineMenu={lineMenu}
+            backupMenu={backupMenu}
+          />
+          <div class={'pm-map' + (mapOpen ? ' open' : '')} ref={map}>
+            <button type="button" class="pm-map-head" onClick={() => setMapOpen(!mapOpen)} aria-expanded={mapOpen}>
+              <BridgeMark lowered size={34} />
+              <span>{t('Route map')}</span>
+              <Icon name="chevron" size="sm" />
+            </button>
+            {mapOpen && (
+              <div class={'dbx-stage' + (selected ? ' with-insp' : '')}>
+                <RouteMap byNode={byNode} selected={selected} onSelect={(id) => setSelected(id === selected ? 0 : id)} onMenu={mapMenu} query={query} />
+                {selected > 0 && (
+                  <Inspector
+                    id={selected}
+                    byNode={byNode}
+                    onClose={() => setSelected(0)}
+                    onChanged={props.onChanged}
+                    onEdit={setEditor}
+                    onMenu={(e, items) => {
+                      const x = byNode.get(selected)
+                      open(e, items.length ? items : x ? nodeMenu(x).filter((it) => it.label !== t('Open its settings')) : [])
+                    }}
+                    backupMenu={backupMenu}
+                  />
+                )}
+              </div>
             )}
           </div>
-          <Lines byNode={byNode} onSelect={setSelected} onEdit={setEditor} onMenu={open} lineMenu={lineMenu} backupMenu={backupMenu} />
         </>
+      )}
+      {spare && (
+        <ExitEdit
+          rows={spare}
+          servers={servers}
+          part="backups"
+          onClose={() => setSpare(null)}
+          onSaved={() => {
+            setSpare(null)
+            props.onChanged()
+          }}
+        />
       )}
       {/* on the page itself: a section with a filter (the Modern layout's glass) would hold them in */}
       {editor &&
@@ -946,18 +972,81 @@ export function DrawBridge(props: { servers: Server[]; onChanged: () => void }) 
   )
 }
 
+/** Protocols › Lines. */
+export function Lines() {
+  const list = useResource<Server[]>('/api/servers')
+  usePoll(() => void list.reload(), SECONDARY)
+  if (!list.data) return list.error ? <ErrorBox error={list.error} retry={list.reload} /> : <Loading />
+  return <DrawBridge servers={list.data} onChanged={() => void list.reload()} />
+}
+
+/** What the last check found: of a protocol, by the rank of its way (0 = the main one). */
+type Found = Record<number, Map<number, WayResult> | 'busy' | string>
+
 // the lines as text: every line's main way, and under it each backup route with the hop it is for
-function Lines(props: {
+function LineList(props: {
   byNode: Map<number, Entry>
-  onSelect: (id: number) => void
+  starts: Entry[]
+  query: string
+  setQuery: (v: string) => void
+  notice: ComponentChildren
+  onStop: (e: MouseEvent, x: Entry) => void
+  onBackup: (st: Entry) => void
   onEdit: (m: RouteMode) => void
   onMenu: (e: MouseEvent, items: MenuItem[]) => void
   lineMenu: (st: Entry) => MenuItem[]
   backupMenu: (b: BackupRef) => MenuItem[]
 }) {
-  const starts = lineStarts(props.byNode)
-  if (!starts.length) return null
-  const more = (e: MouseEvent, items: MenuItem[]) => {
+  const { byNode, query } = props
+  const [found, setFound] = useState<Found>({})
+  const [n, more] = useShown([query], 40)
+  const lines = useMemo(
+    () =>
+      props.starts
+        .map((st) => {
+          const path = pathFrom(byNode, st.n.id)
+          return { st, path, backups: backupsOn(path) }
+        })
+        .filter(({ path, backups }) => {
+          const all = [...path, ...backups.flatMap((b) => (b.target > 0 ? pathFrom(byNode, b.target) : []))]
+          return all.some((x) => finds(query, x.s.name, x.s.country, x.s.city, nodeTitle(x.n), String(x.n.port)))
+        }),
+    [props.starts, query],
+  )
+  type Line = (typeof lines)[number]
+  // the line itself, and hops on the way that have backups of their own
+  const asked = (l: Line) => [l.st.n.id, ...l.backups.filter((b) => b.target > 0).map((b) => b.from.n.id)].filter((id, i, a) => a.indexOf(id) === i)
+  const check = async (ids: number[]) => {
+    const queue = [...new Set(ids)]
+    setFound((f) => ({ ...f, ...Object.fromEntries(queue.map((id) => [id, 'busy'])) }))
+    const work = async () => {
+      for (let id = queue.shift(); id; id = queue.shift()) {
+        const r = await checkLine(id).catch((e) => errText(e))
+        const at = id
+        setFound((f) => ({ ...f, [at]: r }))
+      }
+    }
+    await Promise.all([work(), work(), work(), work()])
+  }
+  const busy = Object.values(found).includes('busy')
+  const result = (id: number, rank: number) => {
+    const f = found[id]
+    if (!f) return null
+    if (f === 'busy') return <span class="spin" />
+    const x: WayResult | undefined = typeof f === 'string' ? { state: 'unknown', ms: 0, text: f } : f.get(rank)
+    if (!x) return null
+    return (
+      <span class={'dbx-found ' + x.state} title={x.text}>
+        {x.state === 'ok' ? `${x.ms} ms` : x.state === 'bad' ? t('does not answer') : t('not known')}
+      </span>
+    )
+  }
+  const said = (id: number, rank: number) => {
+    const f = found[id]
+    const text = !f || f === 'busy' ? '' : typeof f === 'string' ? f : f.get(rank)?.state === 'ok' ? '' : f.get(rank)?.text
+    return text ? <small class="dbx-broken">{text}</small> : null
+  }
+  const menu = (e: MouseEvent, items: MenuItem[]) => {
     e.preventDefault()
     e.stopPropagation()
     if (e.type === 'click') {
@@ -969,9 +1058,16 @@ function Lines(props: {
     path.map((p, i) => (
       <>
         {i > 0 && <span class="dbx-sep" />}
-        <button type="button" class="dbx-stop" onClick={() => props.onSelect(p.n.id)}>
+        <button
+          type="button"
+          class="dbx-stop"
+          onClick={(e) => {
+            const r = e.currentTarget.getBoundingClientRect()
+            props.onStop(new MouseEvent('contextmenu', { clientX: r.left, clientY: r.bottom + 4 }), p)
+          }}
+        >
           <b>
-            {flag(p.s.country)} {p.s.name}
+            {p.s.status === 'offline' && <span class="dot crit" />} {flag(p.s.country)} {p.s.name}
           </b>
           <small>{nodeTitle(p.n)}</small>
         </button>
@@ -981,7 +1077,7 @@ function Lines(props: {
     <>
       <span class="dbx-sep out" />
       <span class="dbx-stop net">
-        <b>{t('Sites')}</b>
+        <b>{t('Websites')}</b>
         <small>
           {!end
             ? ''
@@ -996,81 +1092,97 @@ function Lines(props: {
   )
   return (
     <div class="dbx-lines">
-      <h3>
-        {t('Lines')} <small>{t('{n} · right-click a line or a backup for more', { n: starts.length })}</small>
-      </h3>
-      {starts.map((st) => {
-        const path = pathFrom(props.byNode, st.n.id)
-        const bks = backupsOn(path)
+      <div class="dbx-bar">
+        <Search value={query} onInput={props.setQuery} placeholder={t('Find a server, protocol or country')} />
+        <span class="faint">{tCount(lines.length, '{n} server line', '{n} server lines')}</span>
+        <span class="grow" />
+        <button type="button" class="btn" disabled={busy || !lines.length} onClick={() => void check(lines.flatMap(asked))} title={t('Every server on a line tries to reach the next one. Nothing is changed.')}>
+          {busy ? <span class="spin" /> : t('Check all')}
+        </button>
+        <button type="button" class="btn primary" onClick={() => props.onEdit({ kind: 'new' })}>
+          <Icon name="route" size="sm" />
+          {t('Draw a line')}
+        </button>
+      </div>
+      {props.notice}
+      {!lines.length && <Empty title={t('Nothing matches')} />}
+      {lines.slice(0, n).map((l) => {
+        const { st, path, backups } = l
         return (
-          <div class={'dbx-card' + (st.n.pass_broken ? ' broken' : '')}>
-            <div class="dbx-row main" onContextMenu={(e) => more(e, props.lineMenu(st))}>
-              <span class="dbx-badge">M</span>
+          <div class={'dbx-card' + (st.n.pass_broken ? ' broken' : '')} key={st.n.id}>
+            <div class="dbx-row main" onContextMenu={(e) => menu(e, props.lineMenu(st))}>
+              <span class="dbx-badge">{t('Main')}</span>
               <div class="dbx-path">
                 {stops(path)}
                 {sites(path[path.length - 1])}
               </div>
               <div class="dbx-row-meta">
-                <span>
-                  {tCount(path.length, '{n} server', '{n} servers')}
-                  {bks.length ? ` · ${tCount(bks.length, '{n} backup', '{n} backups')}` : ''}
-                </span>
+                {result(st.n.id, 0)}
+                <button type="button" class="btn sm ghost" disabled={asked(l).some((id) => found[id] === 'busy')} onClick={() => void check(asked(l))}>
+                  {t('Check')}
+                </button>
+                <button type="button" class="btn sm ghost" onClick={() => props.onBackup(st)}>
+                  {t('Backup routes')}
+                </button>
                 <button type="button" class="btn sm ghost" onClick={() => props.onEdit({ kind: 'line', start: st.n.id })}>
-                  <Icon name="edit" size="sm" />
                   {t('Edit')}
                 </button>
-                <button type="button" class="icon-btn sm" onClick={(e) => more(e, props.lineMenu(st))} aria-label={t('More for this line')}>
+                <button type="button" class="icon-btn sm" onClick={(e) => menu(e, props.lineMenu(st))} aria-label={t('More for this line')}>
                   <Icon name="more" size="sm" />
                 </button>
               </div>
             </div>
-            {st.n.pass_broken && <small class="dbx-broken">{t('{err} - its traffic is blocked meanwhile.', { err: st.n.pass_broken })}</small>}
-            {bks.map((b) => {
-              const way = b.target > 0 ? pathFrom(props.byNode, b.target) : []
-              const nx = props.byNode.get(b.from.n.pass_node)
+            {st.n.pass_broken ? <small class="dbx-broken">{t('{err} - its traffic is blocked meanwhile.', { err: st.n.pass_broken })}</small> : said(st.n.id, 0)}
+            {backups.map((b) => {
+              const way = b.target > 0 ? pathFrom(byNode, b.target) : []
+              const nx = byNode.get(b.from.n.pass_node)
               return (
-                <div class={'dbx-row backup' + (b.target === DIRECT ? ' direct' : '')} onContextMenu={(e) => more(e, props.backupMenu(b))}>
-                  <span class="dbx-badge backup">B{b.slot + 1}</span>
-                  <div class="dbx-path">
-                    <span class="dbx-at" title={t('Used when {name} does not answer', { name: nx?.s.name || t('the main line') })}>
-                      <b>
-                        <em>{t('at')}</em> {b.from.s.name}
-                      </b>
-                      <small>{t('if {name} fails', { name: nx?.s.name || t('the main line') })}</small>
-                    </span>
-                    {b.target === DIRECT ? (
-                      <>
-                        <span class="dbx-sep out" />
-                        <span class="dbx-stop net">
-                          <b>{t('Sites')}</b>
-                          <small>{t('directly from {name}', { name: b.from.s.name })}</small>
-                        </span>
-                      </>
-                    ) : (
-                      <>
-                        <span class="dbx-sep backup" />
-                        {stops(way)}
-                        {sites(way[way.length - 1])}
-                      </>
-                    )}
-                  </div>
-                  <div class="dbx-row-meta">
-                    {b.target > 0 && (
-                      <button type="button" class="btn sm ghost" onClick={() => props.onEdit({ kind: 'backup', from: b.from.n.id, slot: b.slot })}>
-                        <Icon name="edit" size="sm" />
-                        {t('Edit')}
+                <>
+                  <div class={'dbx-row backup' + (b.target === DIRECT ? ' direct' : '')} onContextMenu={(e) => menu(e, props.backupMenu(b))}>
+                    <span class="dbx-badge backup">{t('Backup {n}', { n: b.slot + 1 })}</span>
+                    <div class="dbx-path">
+                      <span class="dbx-at" title={t('Used when {name} does not answer', { name: nx?.s.name || t('the main line') })}>
+                        <b>
+                          <em>{t('at')}</em> {b.from.s.name}
+                        </b>
+                        <small>{t('if {name} fails', { name: nx?.s.name || t('the main line') })}</small>
+                      </span>
+                      {b.target === DIRECT ? (
+                        <>
+                          <span class="dbx-sep out" />
+                          <span class="dbx-stop net">
+                            <b>{t('Websites')}</b>
+                            <small>{t('directly from {name}', { name: b.from.s.name })}</small>
+                          </span>
+                        </>
+                      ) : (
+                        <>
+                          <span class="dbx-sep backup" />
+                          {stops(way)}
+                          {sites(way[way.length - 1])}
+                        </>
+                      )}
+                    </div>
+                    <div class="dbx-row-meta">
+                      {b.target > 0 && result(b.from.n.id, b.slot + 1)}
+                      {b.target > 0 && (
+                        <button type="button" class="btn sm ghost" onClick={() => props.onEdit({ kind: 'backup', from: b.from.n.id, slot: b.slot })}>
+                          {t('Edit')}
+                        </button>
+                      )}
+                      <button type="button" class="icon-btn sm" onClick={(e) => menu(e, props.backupMenu(b))} aria-label={t('More for this backup')}>
+                        <Icon name="more" size="sm" />
                       </button>
-                    )}
-                    <button type="button" class="icon-btn sm" onClick={(e) => more(e, props.backupMenu(b))} aria-label={t('More for this backup')}>
-                      <Icon name="more" size="sm" />
-                    </button>
+                    </div>
                   </div>
-                </div>
+                  {b.target > 0 && said(b.from.n.id, b.slot + 1)}
+                </>
               )
             })}
           </div>
         )
       })}
+      <More onMore={more} done={n >= lines.length} at={n} />
     </div>
   )
 }

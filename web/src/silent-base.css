@@ -1,0 +1,202 @@
+/* The Silent Night look: a village under snow by a frozen lake. Its colours, loading screen and sign-in,
+   shared by the panel (silent.css) and the status page (status/silent.css). Two faces (face.ts): a pale
+   winter morning, and the blue hour. Everything is ice and deep blue; the one warm colour is a lit
+   window - what is on, chosen or to be pressed - and a rose tint marks what has gone wrong. */
+
+[data-tone="silentnight"] .sw { --sw-a: #ffc987; --sw-b: #1c4fae; }
+
+:root[data-theme="silentnight"] {
+  color-scheme: light;
+  --page: #e6f0fc;
+  --surface: rgba(250, 253, 255, .78);
+  --raised: #fbfdff;
+  --hover: rgba(31, 91, 184, .07);
+  --line: rgba(30, 72, 140, .13);
+  --line-2: rgba(30, 72, 140, .26);
+  --ink: #10264f;
+  --ink-2: #34507f;
+  --ink-3: #4f6890;
+  --ink-4: #6d84a9;
+  --accent: #1f5bb8;
+  --accent-ink: #174a9b;
+  --accent-soft: rgba(31, 91, 184, .11);
+  --on-accent: #ffffff;
+  --grid: rgba(30, 72, 140, .09);
+  --baseline: rgba(30, 72, 140, .3);
+  --good: #1b6d9e;
+  --warn: #8a5708;
+  --crit: #a83a5f;
+  --good-soft: rgba(27, 109, 158, .11);
+  --warn-soft: rgba(196, 128, 28, .16);
+  --crit-soft: rgba(168, 58, 95, .12);
+  --scrim: rgba(12, 32, 74, .34);
+  --shadow-pop: 0 30px 80px -24px rgba(18, 50, 110, .4), 0 0 0 1px rgba(30, 72, 140, .1);
+  --pool: transparent;
+  --g-day: #34507f;
+  --g-night: #9dbce6;
+  --g-night-lum: .6;
+  --g-rim: rgba(30, 72, 140, .2);
+  --g-halo: rgba(30, 72, 140, .05);
+  --g-arc: #1f5bb8;
+  --g-accent: #c4801c;
+  --g-hub: #c4801c;
+  --g-client: #6f93c9;
+  --g-back: .03;
+  --font: "Avenir Next", "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --font-d: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", "Sitka Heading", Georgia, serif;
+  --num-weight: 300;
+  --sn-lamp: #ffc987;
+  --sn-glass: rgba(246, 250, 255, .62);
+  --sn-glass-line: rgba(255, 255, 255, .8);
+  --sn-frost: .5;
+  --sn-sea: #a9c9f0;
+  --sn-halo: rgba(238, 246, 255, .95);
+  --sn-sky: #d3e5fb;
+  --sn-deep: #c3daf6;
+  --sn-top: #a8cdf7;
+  --sn-ground: rgba(236, 244, 254, .95);
+  --sn-lake: url(/silent/lake-day.webp);
+  --sn-village: url(/silent/village-day.webp);
+  --sn-near: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='260' height='520' fill='%23f3f6ff'%3E%3Ccircle cx='141.1' cy='193.5' r='1.49' fill-opacity='0.69'/%3E%3Ccircle cx='21.3' cy='11.7' r='1.95' fill-opacity='0.78'/%3E%3Ccircle cx='63.3' cy='513.3' r='1.51' fill-opacity='0.64'/%3E%3Ccircle cx='124.1' cy='330.9' r='2.20' fill-opacity='0.51'/%3E%3Ccircle cx='222' cy='271.8' r='1.96' fill-opacity='0.75'/%3E%3Ccircle cx='21' cy='391.7' r='2.01' fill-opacity='0.69'/%3E%3Ccircle cx='12.3' cy='446.7' r='1.56' fill-opacity='0.64'/%3E%3Ccircle cx='224.7' cy='369.2' r='2.06' fill-opacity='0.82'/%3E%3Ccircle cx='205.4' cy='231.7' r='1.67' fill-opacity='0.82'/%3E%3Ccircle cx='29.6' cy='74.5' r='2.25' fill-opacity='0.54'/%3E%3Ccircle cx='151.3' cy='303' r='1.62' fill-opacity='0.81'/%3E%3Ccircle cx='237.2' cy='441.8' r='2.02' fill-opacity='0.85'/%3E%3Ccircle cx='57.8' cy='429.1' r='2.06' fill-opacity='0.68'/%3E%3Ccircle cx='42.5' cy='154.8' r='1.69' fill-opacity='0.76'/%3E%3Ccircle cx='16.3' cy='318.4' r='2.25' fill-opacity='0.47'/%3E%3Ccircle cx='87.8' cy='454.2' r='2.06' fill-opacity='0.84'/%3E%3C/svg%3E");
+  --sn-far: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='360' fill='%23f3f6ff'%3E%3Ccircle cx='169.8' cy='48.3' r='0.74' fill-opacity='0.43'/%3E%3Ccircle cx='46.4' cy='356' r='0.65' fill-opacity='0.30'/%3E%3Ccircle cx='83' cy='163.5' r='0.99' fill-opacity='0.37'/%3E%3Ccircle cx='147' cy='35.3' r='0.72' fill-opacity='0.31'/%3E%3Ccircle cx='49.7' cy='147.4' r='0.61' fill-opacity='0.48'/%3E%3Ccircle cx='23.4' cy='94.9' r='0.83' fill-opacity='0.50'/%3E%3Ccircle cx='110.8' cy='136.7' r='0.64' fill-opacity='0.42'/%3E%3Ccircle cx='123' cy='179.1' r='0.80' fill-opacity='0.41'/%3E%3Ccircle cx='104' cy='54.1' r='1.14' fill-opacity='0.27'/%3E%3Ccircle cx='103.6' cy='260.5' r='1.17' fill-opacity='0.47'/%3E%3Ccircle cx='65.3' cy='313.3' r='0.77' fill-opacity='0.28'/%3E%3Ccircle cx='20.8' cy='246.9' r='1.06' fill-opacity='0.43'/%3E%3Ccircle cx='149' cy='181.3' r='1.17' fill-opacity='0.30'/%3E%3Ccircle cx='62.9' cy='97.7' r='0.61' fill-opacity='0.36'/%3E%3Ccircle cx='147.6' cy='317.9' r='0.83' fill-opacity='0.29'/%3E%3Ccircle cx='38.8' cy='273.7' r='1.18' fill-opacity='0.33'/%3E%3Ccircle cx='135.7' cy='124.2' r='0.61' fill-opacity='0.29'/%3E%3Ccircle cx='75.9' cy='211.2' r='0.87' fill-opacity='0.32'/%3E%3C/svg%3E");
+  --c1: #1f5bb8; --c2: #4aa3d8; --c3: #7a86d8; --c4: #c4801c; --c5: #2f86a8; --c6: #8fb2e2; --c7: #45608f; --c8: #a83a5f;
+}
+:root:is(:lang(zh-Hans), :lang(zh-Hant))[data-theme="silentnight"] {
+  --font: "Avenir Next", "Segoe UI", var(--cjk-sans), system-ui, sans-serif;
+  --font-d: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", "Sitka Heading", Georgia, var(--cjk-serif), serif;
+}
+:root[data-theme="silentnight"][data-face="night"] {
+  color-scheme: dark;
+  --page: #071230;
+  --surface: rgba(16, 33, 82, .62);
+  --raised: rgba(20, 38, 90, .97);
+  --hover: rgba(170, 203, 255, .08);
+  --line: rgba(170, 203, 255, .14);
+  --line-2: rgba(170, 203, 255, .28);
+  --ink: #edf4ff;
+  --ink-2: #c0d2f2;
+  --ink-3: #93abd6;
+  --ink-4: #7d95c2;
+  --accent: #9cc6ff;
+  --accent-ink: #cfe3ff;
+  --accent-soft: rgba(156, 198, 255, .15);
+  --on-accent: #071434;
+  --grid: rgba(170, 203, 255, .08);
+  --baseline: rgba(170, 203, 255, .26);
+  --good: #8fdcff;
+  --warn: #ffc987;
+  --crit: #ff9db4;
+  --good-soft: rgba(143, 220, 255, .13);
+  --warn-soft: rgba(255, 201, 135, .14);
+  --crit-soft: rgba(255, 157, 180, .15);
+  --scrim: rgba(2, 7, 26, .7);
+  --shadow-pop: 0 40px 90px -30px rgba(0, 4, 24, .95), 0 0 0 1px rgba(170, 203, 255, .16);
+  --g-day: #93abd6;
+  --g-night: #12245a;
+  --g-night-lum: .5;
+  --g-rim: rgba(170, 203, 255, .18);
+  --g-halo: rgba(170, 203, 255, .08);
+  --g-arc: #9cc6ff;
+  --g-accent: #ffc987;
+  --g-hub: #ffc987;
+  --g-client: #7f9dff;
+  --sn-glass: rgba(9, 22, 62, .56);
+  --sn-glass-line: rgba(190, 215, 255, .2);
+  --sn-frost: .55;
+  --sn-sea: #0a1f5a;
+  --sn-halo: rgba(6, 18, 56, .9);
+  --sn-sky: #030a26;
+  --sn-deep: #061643;
+  --sn-top: #020f3c;
+  --sn-ground: rgba(5, 18, 62, .9);
+  --sn-lake: url(/silent/lake-night.webp);
+  --sn-village: url(/silent/village-night.webp);
+  --c1: #9cc6ff; --c2: #6fe0f2; --c3: #a5a2ff; --c4: #ffc987; --c5: #5f9bff; --c6: #d6e6ff; --c7: #7fd3c8; --c8: #ff9db4;
+}
+:root[data-theme="silentnight"] ::selection { background: rgba(255, 201, 135, .38); color: inherit; }
+
+html:is([data-theme="silentnight"]) { scrollbar-width: thin; scrollbar-color: var(--line-2) transparent; }
+
+/* the look's own mark is the lantern (mark.ts); by night its blue is moonlit */
+:root[data-theme="silentnight"][data-face="night"] .umb-mark[data-mark="lantern"] path:nth-child(1), :root[data-theme="silentnight"][data-face="night"] .umb-mark[data-mark="lantern"] path:nth-child(2) { fill: #a9c6ff; }
+:root[data-theme="silentnight"][data-face="night"] .umb-mark[data-mark="lantern"] path:nth-child(3) { fill: #102a63; }
+:root[data-theme="silentnight"][data-face="night"] .umb-mark[data-mark="lantern"] path:is(:nth-child(7), :nth-child(8)) { fill: #5c89de; }
+
+/* the night over the world, on the status page and the panel's front page: stars, and slow northern
+   lights; by day only a little sun */
+.sn-heaven { position: absolute; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; background: radial-gradient(60% 50% at 74% 0, rgba(255, 244, 220, .6), transparent); }
+:root[data-face="night"] .sn-heaven { background: none; }
+.sn-heaven i { display: none; }
+:root[data-face="night"] .sn-heaven i { display: block; position: absolute; left: 4%; top: -90px; width: 62%; height: 250px; border-radius: 50%; background: linear-gradient(100deg, transparent 6%, rgba(64, 214, 200, .34) 30%, rgba(92, 140, 255, .42) 58%, rgba(196, 130, 226, .24) 80%, transparent 96%); filter: blur(44px); transform: rotate(-4deg); animation: sn-aurora 19s ease-in-out infinite alternate; }
+:root[data-face="night"] .sn-heaven i + i { left: 42%; top: -110px; width: 54%; opacity: .75; animation-duration: 27s; animation-direction: alternate-reverse; }
+@keyframes sn-aurora { from { transform: translateX(-5%) rotate(-5deg) scaleY(.8); opacity: .55; } to { transform: translateX(6%) rotate(2deg) scaleY(1.15); } }
+.sn-heaven::before { content: ""; position: absolute; inset: 0 0 55%; background: var(--sn-far); opacity: 0; -webkit-mask-image: linear-gradient(#000, transparent); mask-image: linear-gradient(#000, transparent); }
+:root[data-face="night"] .sn-heaven::before { opacity: 1; }
+@media (prefers-reduced-motion: reduce) { :root[data-face="night"] .sn-heaven i { animation: none; } }
+
+/* snow coming down one tile and swaying back to where it began, so the loop has no seam */
+@keyframes sn-near { 25% { transform: translate3d(9px, 130px, 0); } 50% { transform: translate3d(0, 260px, 0); } 75% { transform: translate3d(-9px, 390px, 0); } to { transform: translate3d(0, 520px, 0); } }
+@keyframes sn-far { 50% { transform: translate3d(7px, 180px, 0); } to { transform: translate3d(0, 360px, 0); } }
+
+/* The loading screen: the lake, and the lantern coming down over it with its light around it. When the
+   page is ready the light opens: a ring of it grows from the lantern, and inside it is the page. The rose
+   the panel draws on it stays hidden until the page's script hangs the lantern in its place. */
+@property --sn-open { syntax: "<length>"; inherits: true; initial-value: 0px; }
+:root[data-theme="silentnight"] .boot svg.umb-mark[data-mark="rose"] { visibility: hidden; }
+:root[data-theme="silentnight"] .boot { --boot-fade: 1; --boot-hold: 1300; overflow: hidden; background: var(--page) var(--sn-lake) 72% 50% / cover no-repeat; }
+:root[data-theme="silentnight"] .boot > * { grid-area: 1 / 1; }
+:root[data-theme="silentnight"] .boot :is(.umb-mark, .logo-img) { position: relative; z-index: 1; width: 76px; height: 76px; }
+:root[data-theme="silentnight"] .boot::before { content: ""; grid-area: 1 / 1; width: 340px; height: 340px; border-radius: 50%; background: radial-gradient(closest-side, rgba(255, 190, 104, .5), rgba(255, 176, 84, .16) 45%, transparent); opacity: .5; animation: sn-kindle 1.1s ease-out .45s both, ln-beat 1.9s ease-in-out 1.2s infinite; }
+:root[data-theme="silentnight"][data-face="night"] .boot::before { opacity: 1; }
+@keyframes sn-kindle { from { transform: scale(.2); opacity: 0; } }
+:root[data-theme="silentnight"] .boot.fading { opacity: 1; visibility: visible; pointer-events: none; transition: none; animation: sn-opens 1.05s cubic-bezier(.5, 0, .6, 1) both; -webkit-mask-image: radial-gradient(circle at 50% 50%, transparent calc(var(--sn-open) - 13vmax), #000 var(--sn-open)); mask-image: radial-gradient(circle at 50% 50%, transparent calc(var(--sn-open) - 13vmax), #000 var(--sn-open)); }
+:root[data-theme="silentnight"] .boot.fading::after { content: ""; position: absolute; inset: 0; background: radial-gradient(circle at 50% 50%, transparent calc(var(--sn-open) - 14vmax), rgba(255, 190, 108, .5) calc(var(--sn-open) - 4vmax), rgba(255, 170, 84, .1) calc(var(--sn-open) + 3vmax), transparent calc(var(--sn-open) + 10vmax)); mix-blend-mode: screen; }
+@keyframes sn-opens { from { --sn-open: 0px; } to { --sn-open: 84vmax; } }
+:root[data-theme="silentnight"] .boot.fading :is(.umb-mark, .logo-img) { opacity: 0; scale: 1.25; transition: opacity .3s ease .05s, scale .4s ease; }
+/* it stays, over a page that is ready, until its light opens */
+@media (prefers-reduced-motion: no-preference) { :root[data-theme="silentnight"] .boot { opacity: 1; visibility: visible; } }
+@media (prefers-reduced-motion: reduce) { :root[data-theme="silentnight"] .boot { --boot-fade: 0; } :root[data-theme="silentnight"] .boot::before { animation: none; } }
+
+/* the switch of the two faces (its shape is in farewell-base.css) */
+:root[data-theme="silentnight"] .face-sw { border-color: rgba(30, 72, 140, .28); background: rgba(255, 255, 255, .7); }
+:root[data-theme="silentnight"] .face-sw:hover { border-color: var(--accent); }
+:root[data-theme="silentnight"] .face-sw-k { background: #ffd59c; color: #6b4107; }
+:root[data-theme="silentnight"][data-face="night"] .face-sw { border-color: rgba(170, 203, 255, .3); background: rgba(6, 16, 50, .6); }
+:root[data-theme="silentnight"][data-face="night"] .face-sw-k { background: #dfeaff; color: #1b3474; box-shadow: 0 0 10px rgba(170, 203, 255, .45); }
+
+/* ------------------------------------------------------------------ signing in
+   The panel's (.login) and the users' (#v-signin): the lake fills the window, the one house on its far
+   shore, and the form is a window frosted at its edges, looking out over the ice from the left. */
+:root[data-theme="silentnight"] :is(.login, #v-signin) { position: relative; isolation: isolate; overflow: hidden; display: grid; align-items: center; justify-items: start; box-sizing: border-box; min-height: 100vh; min-height: 100dvh; max-width: none; padding: 40px max(24px, 9vw); }
+:root[data-theme="silentnight"] #v-signin { margin: calc(-1 * var(--top)) 0 0; padding-top: calc(var(--top) + 24px); }
+:root[data-theme="silentnight"] .login::before, :root[data-theme="silentnight"] #v-signin::before { content: ""; position: absolute; inset: 0; z-index: -2; background: var(--sn-lake) 72% 50% / cover no-repeat; animation: sn-near-lake 14s cubic-bezier(.2, .6, .2, 1) both; }
+@keyframes sn-near-lake { from { transform: scale(1.07); } }
+:root[data-theme="silentnight"] .login::after, :root[data-theme="silentnight"] #v-signin::after { content: ""; position: absolute; inset: -520px -20px 0; z-index: -1; background: var(--sn-near); opacity: .75; pointer-events: none; animation: sn-near 17s linear infinite; }
+:root[data-theme="silentnight"] :is(.login, #v-signin) .petals { display: block; position: absolute; inset: -360px -20px 0; z-index: -1; background: var(--sn-far); pointer-events: none; animation: sn-far 26s linear infinite; }
+:root[data-theme="silentnight"] .petals i { display: none; }
+:root[data-theme="silentnight"] :is(.login-box, .gate) { position: relative; box-sizing: border-box; width: min(400px, 100%); max-width: none; margin: 0; padding: 48px 42px 42px; border: 1px solid var(--sn-glass-line); border-radius: 18px; background: var(--sn-glass); box-shadow: 0 40px 90px -40px rgba(4, 16, 54, .6); -webkit-backdrop-filter: blur(16px) saturate(1.15); backdrop-filter: blur(16px) saturate(1.15); text-align: left; align-items: stretch; }
+:root[data-theme="silentnight"] :is(.login-box, .gate)::before { content: ""; position: absolute; inset: 0; border-radius: inherit; background: url(/silent/frost.webp) 50% 50% / 100% 100% no-repeat; opacity: var(--sn-frost); pointer-events: none; }
+:root[data-theme="silentnight"] :is(.login-box, .gate) > * { position: relative; }
+:root[data-theme="silentnight"] .login-box .brand { display: flex; flex-direction: row; align-items: center; justify-content: flex-start; gap: 12px; margin: 0 0 8px; font: 300 34px/1.1 var(--font-d); letter-spacing: -.02em; text-transform: none; color: var(--ink); }
+:root[data-theme="silentnight"] .login-box .brand :is(svg, .logo-img) { width: 42px; height: 42px; }
+:root[data-theme="silentnight"] .login-box .lead { margin: 0 0 26px; text-align: left; font-size: 14px; letter-spacing: 0; color: var(--ink-2); }
+:root[data-theme="silentnight"] .gate-mark { display: none; }
+:root[data-theme="silentnight"] .gate h1 { margin: 0 0 8px; font: 300 34px/1.1 var(--font-d); letter-spacing: -.02em; }
+:root[data-theme="silentnight"] :is(.gate-text, .gate-about) { margin: 0 0 12px; text-align: left; font-size: 14px; line-height: 1.6; color: var(--ink-2); }
+:root[data-theme="silentnight"] :is(.gate-note, .gate-back, .login-or) { color: var(--ink-2); }
+:root[data-theme="silentnight"] :is(.login-box label, .gate-form .field span) { font-size: 13px; letter-spacing: 0; color: var(--ink-2); }
+:root[data-theme="silentnight"] :is(.login-box .input, .gate-form .field input) { height: 46px; border: 1px solid var(--line-2); border-radius: 11px; background: rgba(255, 255, 255, .66); font-size: 16px; }
+:root[data-theme="silentnight"][data-face="night"] :is(.login-box .input, .gate-form .field input) { background: rgba(3, 10, 36, .5); }
+:root[data-theme="silentnight"] :is(.login-box .btn, .gate-form .btn) { height: 46px !important; border-radius: 11px; font-size: 15px; }
+:root[data-theme="silentnight"] .login-box .btn:not(.primary) { border-color: var(--line-2); background: var(--raised); color: var(--ink); }
+/* the button is the lit window */
+:root[data-theme="silentnight"] :is(.login-box, .gate-form) .btn.primary { margin-top: 14px !important; border: 0; background: linear-gradient(#ffd9a6, #ffc27a); color: #40260a; font-weight: 600; box-shadow: 0 0 34px -8px rgba(255, 190, 110, .8); }
+:root[data-theme="silentnight"] :is(.login-box, .gate-form) .btn.primary:hover:not(:disabled) { background: linear-gradient(#ffe2ba, #ffcd8f); color: #40260a; }
+:root[data-theme="silentnight"] body[data-view="signin"] main { padding: 0; }
+@media (max-width: 900px) {
+  :root[data-theme="silentnight"] :is(.login, #v-signin) { justify-items: center; padding-left: 18px; padding-right: 18px; }
+  :root[data-theme="silentnight"] :is(.login-box, .gate) { padding: 40px 28px 32px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  :root[data-theme="silentnight"] .login::before, :root[data-theme="silentnight"] .login::after, :root[data-theme="silentnight"] #v-signin::before, :root[data-theme="silentnight"] #v-signin::after, :root[data-theme="silentnight"] .petals { animation: none !important; }
+}

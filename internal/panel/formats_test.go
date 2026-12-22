@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -226,9 +227,9 @@ func TestShareLinksRoundTrip(t *testing.T) {
 				if c.kind == subgen.KindSOCKS || c.kind == subgen.KindHTTP {
 					continue // plain proxies are links for apps, never exits (the reader refuses them)
 				}
-				if c.kind == subgen.KindMieru { // mieru's link carries the port in its query, and Xray cannot reach mieru
-					if err := mierusLink(link, c.e); err != nil {
-						t.Errorf("%s %s: %v\n%s", c.label, f, err, link)
+				if c.kind == subgen.KindMieru { // the port is not where strictAuthority looks, and Xray has no mieru
+					if diff := mieruDiff(link, c.e); diff != "" {
+						t.Errorf("%s %s: %s\n%s", c.label, f, diff, link)
 					}
 					continue
 				}
@@ -277,28 +278,31 @@ func anytlsLink(link string, e subgen.Endpoint) error {
 	return nil
 }
 
-// mierusLink checks a mieru simple link (mierus://user:password@host?port=&protocol=...): the host
-// alone in the authority (IPv6 in brackets), the port and the transport in the query.
-func mierusLink(link string, e subgen.Endpoint) error {
+// mieruDiff reads a mieru link back and says what does not match the endpoint, or "".
+func mieruDiff(link string, e subgen.Endpoint) string {
 	u, err := url.Parse(link)
 	if err != nil {
-		return err
+		return err.Error()
 	}
-	pw, _ := u.User.Password()
-	q := u.Query()
-	host := strings.Trim(e.Host, "[]")
-	if strings.Contains(host, ":") {
-		host = "[" + host + "]"
+	secret, _ := u.User.Password()
+	bare := strings.Trim(e.Host, "[]")
+	for _, f := range [][3]string{
+		{"scheme", u.Scheme, "mierus"},
+		{"user", u.User.Username(), e.Username},
+		{"password", secret, e.Password},
+		{"host", u.Hostname(), bare},
+		{"port after the host", u.Port(), ""},
+		{"port", u.Query().Get("port"), strconv.Itoa(e.Port)},
+		{"transport", strings.ToLower(u.Query().Get("protocol")), e.Transport},
+	} {
+		if f[1] != f[2] {
+			return fmt.Sprintf("%s is %q, not %q", f[0], f[1], f[2])
+		}
 	}
-	switch {
-	case u.Scheme != "mierus" || u.User.Username() != e.Username || pw != e.Password:
-		return fmt.Errorf("scheme or credentials: %s", u.Redacted())
-	case u.Host != host || q.Get("port") != fmt.Sprint(e.Port):
-		return fmt.Errorf("address %q port %q, want %q %d", u.Host, q.Get("port"), host, e.Port)
-	case q.Get("protocol") != strings.ToUpper(e.Transport):
-		return fmt.Errorf("protocol %q, want %q", q.Get("protocol"), strings.ToUpper(e.Transport))
+	if strings.Contains(bare, ":") && !strings.Contains(link, "@["+bare+"]?") {
+		return "the IPv6 address has no brackets"
 	}
-	return nil
+	return ""
 }
 
 // strictAuthority checks the address part of a link the way strict URI readers (.NET's Uri in

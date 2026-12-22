@@ -122,22 +122,15 @@ func splitAddrs(list []string) (v4, v6 []string) {
 
 // soloCount folds a counter's growth into the user's bytes, less the packets' headers (under e.mu).
 func (e *Engine) soloCount(key string, bytes, packets uint64) {
-	var node, sub int64
-	var dir string
-	var hdr int
-	if _, err := fmt.Sscanf(strings.NewReplacer(":", " ", ".", " ").Replace(key), "u%d %d %s %d", &node, &sub, &dir, &hdr); err != nil {
-		return
-	}
-	n := int64(bytes) - int64(packets)*int64(hdr)
-	if n <= 0 {
+	k, up, n, ok := soloBytes(key, bytes, packets)
+	if !ok || n <= 0 {
 		return
 	}
 	if e.soloDelta == nil {
 		e.soloDelta = map[[2]int64][2]int64{}
 	}
-	k := [2]int64{node, sub}
 	d := e.soloDelta[k]
-	if dir == "up" {
+	if up {
 		d[0] += n
 	} else {
 		d[1] += n
@@ -145,14 +138,44 @@ func (e *Engine) soloCount(key string, bytes, packets uint64) {
 	e.soloDelta[k] = d
 }
 
-// TakeSolo returns what each mieru or Snell user (node, sub) sent and received since the last call.
-func (e *Engine) TakeSolo() map[[2]int64][2]int64 {
-	e.mu.Lock()
-	defer e.mu.Unlock()
-	if e.applied != "" {
-		e.readCounters()
+// soloBytes reads a counter of a user's own port: whose it is (node, sub), which way, and its bytes
+// less the packets' headers.
+func soloBytes(key string, bytes, packets uint64) (who [2]int64, up bool, n int64, ok bool) {
+	var dir string
+	var hdr int
+	if _, err := fmt.Sscanf(strings.NewReplacer(":", " ", ".", " ").Replace(key), "u%d %d %s %d", &who[0], &who[1], &dir, &hdr); err != nil {
+		return who, false, 0, false
 	}
-	out := e.soloDelta
-	e.soloDelta = nil
+	return who, dir == "up", int64(bytes) - int64(packets)*int64(hdr), true
+}
+
+// SoloTotals is what each user's own port (node, sub) has carried by the table's counters now. It
+// takes nothing from TakeAll; a new table starts from zero.
+func (e *Engine) SoloTotals() map[[2]int64][2]int64 {
+	e.mu.Lock()
+	solo := e.applied != "" && strings.Contains(e.applied, `comment "u`)
+	e.mu.Unlock()
+	if !solo {
+		return nil
+	}
+	sums, ok := ruleCounters()
+	if !ok {
+		return nil
+	}
+	out := map[[2]int64][2]int64{}
+	for key, v := range sums {
+		if !strings.HasPrefix(key, "u") {
+			continue
+		}
+		if k, up, n, ok := soloBytes(key, v[0], v[1]); ok && n > 0 {
+			d := out[k]
+			if up {
+				d[0] += n
+			} else {
+				d[1] += n
+			}
+			out[k] = d
+		}
+	}
 	return out
 }

@@ -83,6 +83,8 @@ func (p *Panel) agentWSRequest(ctx context.Context, up *http.Request, serverID i
 		h = p.handleAgentState
 	case in.Method == http.MethodPost && path == "/agent/v1/report":
 		h = p.handleAgentReport
+	case in.Method == http.MethodPost && path == proto.SpeedPath:
+		h = p.handleAgentSpeed
 	case in.Method == http.MethodGet && strings.HasPrefix(path, "/agent/v1/geo/"):
 		h = p.handleAgentGeo
 	case in.Method == http.MethodPost && path == proto.NetCapturePath:

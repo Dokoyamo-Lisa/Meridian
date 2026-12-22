@@ -61,10 +61,10 @@ type Settings struct {
 
 	AgentPort int `json:"agent_port" doc:"Where new agents put their two loopback-only ports: the Xray API on this port, Hysteria's auth hook on the next (1024-65534, default 50000). Agents already installed keep theirs."`
 
-	DefaultTone string `json:"default_tone" doc:"The look pages open with for people who have not picked one themselves (the palette button): romance (the default), umbrella, ice, celadon, ink, paper, mist, postmodern, time, minecraft, stranding, farewell (Farewell Letter: light or dark as the device is set) - or auto: Ice, or Paper on a device set to light"`
+	DefaultTone string `json:"default_tone" doc:"The look pages open with for people who have not picked one themselves (the palette button): romance (the default), umbrella, ice, celadon, ink, paper, mist, postmodern, time, minecraft, stranding, farewell (Farewell Letter: light or dark as the device is set), silentnight (Silent Night: morning or night as the device is set) - or auto: Ice, or Paper on a device set to light"`
 	DefaultLang string `json:"default_lang" doc:"The language pages open with for people who have not picked one themselves: en (the default), zh-Hans (Chinese Simplified), zh-Hant (Chinese Traditional) or auto (follow the browser)"`
 
-	LogoMark      string `json:"logo_mark" doc:"The built-in logo, shown while no logo is uploaded: rose (Rosélune's own, the default) | umbrella | confetti | pixel | bridge | letter"`
+	LogoMark      string `json:"logo_mark" doc:"The built-in logo, shown while no logo is uploaded: rose (Rosélune's own, the default) | umbrella | confetti | pixel | bridge | letter | lantern"`
 	LogoAnimation string `json:"logo_animation" doc:"How the logo moves while pages load and when someone signs in: assemble (the built-in logo's pieces fly in - the rose's petals, the umbrella's panels; an uploaded logo rises instead) | rise | pulse | spin | none. The logo itself is uploaded with PUT /api/settings/logo"`
 
 	// when a user's data runs out (outofdata.go)
@@ -354,7 +354,8 @@ type Server struct {
 	DDNSCloudflare  bool              `json:"ddns_cloudflare" doc:"With ddns: the panel keeps the name's A and AAAA records in Cloudflare pointing at the addresses the agent reports (DNS only, a short TTL), and removes the name's A or AAAA record when the server has no address of that kind. Other names are never touched. Needs the Cloudflare token (Settings)"`
 	Guest           bool              `json:"guest" doc:"Another panel shares this server with you: your protocols, users and forwards run there, but its console, the agent's and the cores' upgrades, its country rule and relaying stay with its owner's panel (sharing.go)"`
 	AddrPublic      map[string]string `json:"addr_public" doc:"For each private address in addrs, the public address its traffic leaves with - a cloud's elastic or floating IP in front of it - as the agent found by asking from that address (1.4 and later). A protocol bound to such an address is reached at its public one"`
-	Guard           *GuardSettings    `json:"guard" doc:"The server's security mode, when the supervisor turned it on (null: off) - see PUT /api/servers/{id}/guard"`
+	Guard           *GuardSettings    `json:"guard" doc:"The server's security mode (null: off). A server added to the panel starts with what is chosen for new servers (GET /api/security/new-servers) - see PUT /api/servers/{id}/guard"`
+	WatchOff        []string          `json:"watch_off" doc:"What the server's health check does not tell of (empty: it tells of everything): ssh_logins, ssh_guessing, ssh_settings, ssh_keys, accounts, miners, hidden, shells, cpu, system_programs, own_programs, startup, cron, services, modules, logs, ports, traffic, load, disk or updates"`
 	SetupScript     string            `json:"setup_script" doc:"A script the agent runs on the server after the cores are in place, to ready the environment (as root; 1.4). Set it with PUT /api/servers/{id}/setup"`
 	SetupShell      string            `json:"setup_shell" doc:"The setup script's interpreter: /bin/sh (default) or /bin/bash"`
 	SetupVersion    int64             `json:"setup_version" doc:"Changes each time the script is saved; the agent runs each version once"`
@@ -367,6 +368,7 @@ type Server struct {
 	guardRaw  string  // Guard as stored
 	allowRaw  string  // Allowlist as stored
 	policyRaw string  // Policy as stored
+	watchRaw  string  // WatchOff as stored
 }
 
 // GuardSettings is a server's security mode: what its agent does by itself once the supervisor turned
@@ -374,10 +376,12 @@ type Server struct {
 type GuardSettings struct {
 	SSHBan     bool     `json:"ssh_ban" doc:"Block, for a while, addresses that keep failing to sign in over SSH (as fail2ban does): 5 failures in 10 minutes, an hour - a day after 3 blocks in a day. Never a private address, one that signed in over SSH lately, or a trusted one"`
 	KeysOnly   bool     `json:"keys_only" doc:"SSH takes keys only - no passwords - once an account that may sign in has a key (the agent checks first: nobody is locked out)"`
-	StopMiners bool     `json:"stop_miners" doc:"Stop a known crypto-miner the health check finds, at once, its program into quarantine"`
+	StopMiners bool     `json:"stop_miners" doc:"Stop a known crypto-miner once the health check sees it at work (using the processor, or connected to a mining pool), its program into quarantine; never one marked expected"`
+	Harden     bool     `json:"harden" doc:"Keep the kernel's settings on the safe side, live; what they were comes back when this is turned off (agent 1.7.5)"`
+	Updates    bool     `json:"updates" doc:"Have Debian's or Ubuntu's unattended-upgrades install security updates every day; the server is never restarted by it (agent 1.7.5)"`
 	Trusted    []string `json:"trusted" doc:"Addresses never blocked: the panel's own and the one the supervisor turned it on from"`
 	At         int64    `json:"at" doc:"When it was turned on or last changed"`
-	By         string   `json:"by" doc:"Who did"`
+	By         string   `json:"by" doc:"Who did; empty for what a new server starts with"`
 }
 
 const serverCols = `id, account_id, name, secret, address, note, sort, created_at, deleted_at, instance_id, last_seq,
@@ -385,7 +389,7 @@ agent_version, hostname, os, kernel, arch, cpu_model, cpu_cores, mem_total, disk
 lat, lon, caps, boot_time, agent_started_at, first_seen_at, last_seen_at, online, status_changed_at, applied_rev,
 apply_errors, pending_restart, xray_version, bw_limit, bw_mode, bw_reset_day, bw_offset, cycle_rx, cycle_tx,
 cycle_start, price, currency, billing_cycle, expires_on, country_mode, country_list, public_name, status_hidden, loc_manual, public_ports, ip_version, addrs, xray_code,
-pass_secret, panel_relay, relay_port, ddns, ddns_cloudflare, guest, virt, addr_public, guard, setup_script, setup_shell, setup_version, allowlist, port_policy`
+pass_secret, panel_relay, relay_port, ddns, ddns_cloudflare, guest, virt, addr_public, guard, setup_script, setup_shell, setup_version, allowlist, port_policy, watch_off`
 
 func scanServer(r interface{ Scan(...any) error }) (*Server, error) {
 	s := &Server{}
@@ -398,7 +402,7 @@ func scanServer(r interface{ Scan(...any) error }) (*Server, error) {
 		&s.CycleRX, &s.CycleTX, &s.CycleStart, &s.Price, &s.Currency, &s.BillingCycle, &s.ExpiresOn, &s.CountryMode,
 		&s.CountryList, &s.PublicName, &s.StatusHidden, &s.LocManual, &s.PublicPorts, &s.IPVersion, &s.addrList,
 		&s.XrayCode, &s.PassSecret, &s.PanelRelay, &s.RelayPort, &s.DDNS, &s.DDNSCloudflare, &s.Guest, &s.Virt, &s.addrPub, &s.guardRaw,
-		&s.SetupScript, &s.SetupShell, &s.SetupVersion, &s.allowRaw, &s.policyRaw)
+		&s.SetupScript, &s.SetupShell, &s.SetupVersion, &s.allowRaw, &s.policyRaw, &s.watchRaw)
 	if err != nil {
 		return nil, err
 	}
@@ -423,6 +427,7 @@ func scanServer(r interface{ Scan(...any) error }) (*Server, error) {
 			s.Policy = &pol
 		}
 	}
+	s.WatchOff = cleanWatches(strings.Split(s.watchRaw, ","))
 	if s.guardRaw != "" {
 		var g GuardSettings
 		if json.Unmarshal([]byte(s.guardRaw), &g) == nil {

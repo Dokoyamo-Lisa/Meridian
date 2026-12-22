@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"meridian/internal/agent/harden"
 	"meridian/internal/agent/hy"
 	"meridian/internal/agent/nft"
 	"meridian/internal/agent/realm"
@@ -167,6 +168,7 @@ func Uninstall(verbose bool) {
 	systemHold{}.remove() // the port policy's hold at boot (policy.go)
 	_ = nft.ReleaseHold()
 	os.Remove("/etc/sysctl.d/99-meridian.conf")
+	(&harden.Engine{Root: "/", File: filepath.Join(DataDir, "harden.json")}).Remove()
 	os.RemoveAll(DataDir)
 	os.RemoveAll(RunDir)
 	os.RemoveAll(ConfDir)

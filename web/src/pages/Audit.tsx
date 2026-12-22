@@ -1,17 +1,53 @@
-// Audit: the change log as a day-by-day timeline in plain words (auditwords.ts) - who changed what,
-// and whether the servers took it - with the request and the technical record one click away. Then
-// the health findings' history, users' forwarding usage, each server's configuration revisions and
-// the records that could not be collected. Each record says what was observed and what is not known.
+// Audit, in four parts. Limits: what users and servers are held to, changed where it stands, for one or for
+// many (Limits, ServerSettings), and the blocked addresses. Activity: the sites people visit, the addresses
+// they come from, events and forwarding usage. Health: what the checks found, with its history. Changes: the
+// change log as a day-by-day timeline in plain words (auditwords.ts), each server's configuration revisions
+// and the records that could not be collected. Each record says what was observed and what is not known.
 
 import { useMemo, useState } from 'preact/hooks'
 import { User, bytes, dateTime, get, ServerBrief, SERVERS_BRIEF } from '../api'
 import { dayLabel, describe, outcome as resultOf } from '../auditwords'
 import { Icon } from '../icons'
 import { intlLocale, t, tCount } from '../i18n.ts'
-import { setQuery, useLocation } from '../router'
+import { navigate, setQuery, useLocation } from '../router'
 import { Empty, ErrorBox, Loading, PageHead, Search, Seg, Tabs, useAsync, useResource } from '../ui'
+import { lazyPage } from '../lazy'
 
-type Tab = 'changes' | 'revisions' | 'gaps' | 'health' | 'forwarding'
+type WithServers = { servers: ServerBrief[] }
+const Limits = lazyPage(() => import('./Limits'), 'Limits')
+const ServerSettings = lazyPage(() => import('./ServerSettings'), 'ServerSettings')
+const HealthTab = lazyPage<WithServers>(() => import('./Health'), 'HealthTab')
+const SitesTab = lazyPage<WithServers>(() => import('./Sites'), 'SitesTab')
+const AddressesTab = lazyPage<WithServers>(() => import('./Records'), 'AddressesTab')
+const BlocksTab = lazyPage(() => import('./Records'), 'BlocksTab')
+const EventsTab = lazyPage<WithServers>(() => import('./Records'), 'EventsTab')
+
+type Tab = 'limits' | 'servers' | 'blocked' | 'sites' | 'addresses' | 'events' | 'forwarding' | 'health' | 'changes' | 'revisions' | 'gaps'
+type Part = 'limits' | 'activity' | 'health' | 'changes'
+
+const parts: Record<Part, Tab[]> = {
+  limits: ['limits', 'servers', 'blocked'],
+  activity: ['sites', 'addresses', 'events', 'forwarding'],
+  health: ['health'],
+  changes: ['changes', 'revisions', 'gaps'],
+}
+const partOf = (tab: Tab) => (Object.keys(parts) as Part[]).find((p) => parts[p].includes(tab))
+
+function tabLabel(tab: Tab): string {
+  return {
+    limits: t('Users'),
+    servers: t('Servers'),
+    blocked: t('Blocked addresses'),
+    sites: t('Visited sites'),
+    addresses: t('Addresses'),
+    events: t('Events'),
+    forwarding: t('Forwarding usage'),
+    health: t('Health'),
+    changes: t('Changes'),
+    revisions: t('Server configurations'),
+    gaps: t('Missing records'),
+  }[tab]
+}
 
 interface ChangeServer {
   server_id: number
@@ -175,28 +211,42 @@ function riskLabel(k: string): string {
 
 export function Audit() {
   const loc = useLocation()
-  const tab = (loc.query.get('tab') || 'changes') as Tab
+  const asked = (loc.query.get('tab') || 'limits') as Tab
+  const part = partOf(asked) || 'limits'
+  const tab: Tab = partOf(asked) ? asked : 'limits'
   const servers = useResource<ServerBrief[]>(SERVERS_BRIEF)
+  const go = (next: Tab) => navigate('/audit' + (next === 'limits' ? '' : `?tab=${next}`), { replace: true })
+  const list = servers.data || []
   return (
     <>
-      <PageHead title={t('Audit')} sub={t('Who changed what, and whether the servers took it.')} />
-      <Tabs<Tab>
-        value={tab}
-        onChange={(next) => setQuery('tab', next === 'changes' ? null : next)}
+      <PageHead title={t('Audit')} sub={t('What users and servers may do, what they did, and who changed what.')} />
+      <Tabs<Part>
+        value={part}
+        onChange={(next) => go(parts[next][0])}
         tabs={[
+          ['limits', t('Limits')],
+          ['activity', t('Activity')],
+          ['health', t('Health')],
           ['changes', t('Changes')],
-          ['health', t('Health history')],
-          ['forwarding', t('Forwarding usage')],
-          ['revisions', t('Server configurations')],
-          ['gaps', t('Missing records')],
         ]}
       />
+      {parts[part].length > 1 && (
+        <div class="au-sub">
+          <Seg<Tab> value={tab} onChange={go} label={t('Show')} options={parts[part].map((x) => [x, tabLabel(x)] as [Tab, string])} />
+        </div>
+      )}
       <div class="tab-pane" key={tab}>
-        {tab === 'changes' && <Changes servers={servers.data || []} />}
-        {tab === 'revisions' && <Revisions servers={servers.data || []} />}
-        {tab === 'gaps' && <Gaps servers={servers.data || []} />}
-        {tab === 'health' && <HealthHistory servers={servers.data || []} />}
+        {tab === 'limits' && <Limits />}
+        {tab === 'servers' && <ServerSettings />}
+        {tab === 'blocked' && <BlocksTab />}
+        {tab === 'sites' && <SitesTab servers={list} />}
+        {tab === 'addresses' && <AddressesTab servers={list} />}
+        {tab === 'events' && <EventsTab servers={list} />}
         {tab === 'forwarding' && <Forwarding />}
+        {tab === 'health' && <Health servers={list} />}
+        {tab === 'changes' && <Changes servers={list} />}
+        {tab === 'revisions' && <Revisions servers={list} />}
+        {tab === 'gaps' && <Gaps servers={list} />}
       </div>
     </>
   )
@@ -495,6 +545,36 @@ function Gaps(props: { servers: ServerBrief[] }) {
   )
 }
 
+// Health: what the servers' health checks found and is to be decided about, and what became of each.
+function Health(props: { servers: ServerBrief[] }) {
+  const loc = useLocation()
+  // a link to one finding's history (?risk=) opens the history
+  const view = loc.query.get('view') === 'history' || loc.query.get('risk') ? 'history' : 'now'
+  const go = (v: string) => {
+    const q = new URLSearchParams({ tab: 'health' })
+    const server = loc.query.get('server')
+    if (server) q.set('server', server)
+    if (v === 'history') q.set('view', v)
+    navigate(`/audit?${q}`, { replace: true })
+  }
+  return (
+    <>
+      <div style="margin-bottom:12px">
+        <Seg
+          value={view}
+          onChange={go}
+          label={t('Show')}
+          options={[
+            ['now', t('Risks')],
+            ['history', t('History')],
+          ]}
+        />
+      </div>
+      {view === 'now' ? <HealthTab servers={props.servers} /> : <HealthHistory servers={props.servers} />}
+    </>
+  )
+}
+
 function HealthHistory(props: { servers: ServerBrief[] }) {
   const loc = useLocation()
   const [server, setServer] = useState(Number(loc.query.get('server')) || 0)
@@ -541,7 +621,7 @@ function HealthHistory(props: { servers: ServerBrief[] }) {
                   </td>
                   <td>
                     {e.risk_id ? (
-                      <a href={`/audit?tab=health&server=${sid}&risk=${e.risk_id}`}>#{e.risk_id}</a>
+                      <a href={`/audit?tab=health&view=history&server=${sid}&risk=${e.risk_id}`}>#{e.risk_id}</a>
                     ) : (
                       <span class="faint">{t('the server')}</span>
                     )}
@@ -567,7 +647,7 @@ function HealthHistory(props: { servers: ServerBrief[] }) {
 }
 
 function Forwarding() {
-  const users = useAsync(() => get<User[]>('/api/users'))
+  const users = useResource<User[]>('/api/users')
   const [user, setUser] = useState(0)
   const list = useAsync(() => get<FwdUsage>(`/api/forward-usage${user ? `?user_id=${user}` : ''}`), [user])
   const name = useMemo(() => new Map((users.data || []).map((u) => [u.id, u.name])), [users.data])

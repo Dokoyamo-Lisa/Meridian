@@ -3,9 +3,9 @@ import { Settings as PanelSettings, Place, dateTime, del, flag, get, post, put, 
 import { langs, t } from '../i18n.ts'
 import { Icon, LogoMark } from '../icons'
 import { builtinMark, type LogoInfo } from '../mark'
-import { setQuery, useLocation } from '../router'
+import { navigate, setQuery, useLocation } from '../router'
 import { loadSession, setMeta, setTone, tones, useLang, useSession } from '../session'
-import { Ago, Check, Code, Empty, ErrorBox, Field, Loading, Modal, PageHead, QR, Seg, Tabs, ask, errText, run, toast, toastError, useAsync } from '../ui'
+import { Ago, Check, Code, Empty, ErrorBox, Field, Loading, Modal, PageHead, Part, Seg, Tabs, ask, errText, run, toast, toastError, useAsync } from '../ui'
 import { ApiReference } from './ApiDocs'
 import { Certificates } from './Certificates'
 import { Notifications } from './Notifications'
@@ -13,15 +13,12 @@ import { PanelLinkSettings } from './PanelLink'
 import { Plugins } from './Plugins'
 import { Updates } from './Updates'
 import { DynamicDNSSettings } from './DynamicDNS'
-import { MaintenanceSettings, TurnstileSettings } from './SignInGuard'
-import { AllowlistSettings } from './Allowlist'
-import { BlockPageSettings } from './BlockPage'
+import { IPDatabase } from './IPDatabase'
 import { CustomCSSSettings } from './CustomCSS'
 import { Backups } from './Backups'
 import { restartEverywhere } from './restartAll'
-import { addPasskey, passkeyError, passkeysWork } from '../passkeys'
 
-type Tab = 'general' | 'certs' | 'notify' | 'dns' | 'backups' | 'updates' | 'security' | 'api' | 'plugins'
+type Tab = 'general' | 'certs' | 'notify' | 'dns' | 'backups' | 'updates' | 'api' | 'plugins'
 
 // the charts of a server's details on the status page, in the order they appear there
 function statusCharts(): [string, string][] {
@@ -42,6 +39,12 @@ export function Settings() {
   useLang()
   const loc = useLocation()
   const tab = (loc.query.get('tab') as Tab) || 'general'
+  // signing in, the allowlist and the block page moved to the Security page
+  const moved = loc.query.get('tab') === 'security'
+  useEffect(() => {
+    if (moved) navigate('/security?tab=signin', { replace: true })
+  }, [moved])
+  if (moved) return null
   return (
     <>
       <PageHead title={t('Settings')} />
@@ -51,7 +54,6 @@ export function Settings() {
         tabs={[
           // the panel and who reaches it, then the network around the servers, then upkeep
           ['general', t('Panel')],
-          ['security', t('Security')],
           ['api', t('API & MCP')],
           ['notify', t('Notifications')],
           ['certs', t('Certificates')],
@@ -72,7 +74,6 @@ export function Settings() {
       {tab === 'dns' && <DynamicDNSSettings />}
       {tab === 'backups' && <Backups />}
       {tab === 'updates' && <Updates />}
-      {tab === 'security' && <Security />}
       {tab === 'api' && <ApiTab />}
       {tab === 'plugins' && <Plugins />}
     </>
@@ -110,6 +111,7 @@ function logoMarks(): { id: string; name: string; hint: string }[] {
     { id: 'pixel', name: t('Pixel rose'), hint: t('The rose in square pixels, with the crescent moon at its heart. The Minecraft look shows it in place of the rose') },
     { id: 'bridge', name: t('DrawBridge'), hint: t('An arch over the water, two towers and the leaves lowered on their cables, lit where they meet - in steel and blue') },
     { id: 'letter', name: t('Farewell letter'), hint: t('An envelope in Prussian blue sealed with crimson wax, a heart in the seal. The Farewell Letter look shows it in place of the rose') },
+    { id: 'lantern', name: t('Lantern'), hint: t('An old lantern in night blue with snow on its cap and a heart for a flame. The Silent Night look shows it in place of the rose') },
   ]
 }
 
@@ -190,19 +192,15 @@ function Brand(props: {
                 ? t('The arch drops in, the towers slide in, the leaves swing up, then the cables and the water.')
                 : markName === 'letter'
                   ? t('The envelope folds, the flap closes, the seal is stamped and its heart beats; then the letter is sent.')
-                  : t('The umbrella’s panels slide in one by one.')
+                  : markName === 'lantern'
+                    ? t('The lantern comes down swinging, snow settles on its cap, the flame catches and beats like a heart.')
+                    : t('The umbrella’s panels slide in one by one.')
       : props.anim === 'none'
         ? t('The logo stays still, and signing in goes straight to the page.')
         : t('While pages load, and when someone signs in.')
   // "auto" previews as what this device would get
   const tryTone = (id: string) => (id === 'auto' ? (matchMedia('(prefers-color-scheme: light)').matches ? 'paper' : 'ice') : id)
   return (
-    <section class="panel">
-      <div class="ph">
-        <span class="pn">01</span>
-        <h2 class="h">{t('Name and logo')}</h2>
-        <span class="pm">{t('what your users see')}</span>
-      </div>
       <div class="brand-edit">
         <div class="brand-preview">
           <LogoMark key={`${replay}-${props.anim}-${logo?.v || props.mark}`} mode="once" anim={props.anim} mark={props.mark} size={72} label={t('Your logo')} />
@@ -298,7 +296,6 @@ function Brand(props: {
           </Field>
         </div>
       </div>
-    </section>
   )
 }
 
@@ -310,6 +307,8 @@ function General() {
   const [domainMode, setDomainMode] = useState(false)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
+  const [open, setOpen] = useState('')
+  const part = (key: string) => ({ open: open === key, onToggle: () => setOpen(open === key ? '' : key) })
   useEffect(() => {
     if (res.data) {
       setV(res.data)
@@ -326,6 +325,7 @@ function General() {
     e.preventDefault()
     if (domainMode && !v.status_domain.trim()) {
       setErr(t("Enter the status page's domain, or choose where else it is."))
+      setOpen('status')
       return
     }
     const versions = res.data && (res.data.xray_version !== v.xray_version || res.data.hysteria_version !== v.hysteria_version || res.data.realm_version !== v.realm_version)
@@ -353,6 +353,8 @@ function General() {
   return (
     <form onSubmit={save} class="settings">
       {err && <ErrorBox error={err} />}
+      <section class="panel">
+      <Part title={t('Name and logo')} said={[v.site_title, tones.find((x) => x.id === v.default_tone)?.name].map((x) => x && t(x)).filter(Boolean).join(' · ')} {...part('brand')}>
       <Brand
         name={v.site_title}
         anim={v.logo_animation}
@@ -365,11 +367,8 @@ function General() {
         onTone={(x) => set('default_tone', x)}
         onLang={(x) => set('default_lang', x)}
       />
-      <section class="panel">
-        <div class="ph">
-          <span class="pn">02</span>
-          <h2 class="h">{t('Addresses')}</h2>
-        </div>
+      </Part>
+      <Part title={t('Addresses')} said={v.public_url || location.origin} {...part('addresses')}>
         <div class="inline-fields">
           <Field label={t('Timezone')} hint={t('Where days start and end for daily traffic.')}>
             <input class="input" list="zones" value={v.timezone} onInput={(e) => set('timezone', e.currentTarget.value)} />
@@ -395,13 +394,9 @@ function General() {
         <Field label={t('Subscription URL')} hint={t('Optional separate address for subscription links (e.g. a CDN domain). Empty = the public URL.')}>
           <input class="input mono" value={v.sub_url} placeholder={t('same as public URL')} onInput={(e) => set('sub_url', e.currentTarget.value)} autoComplete="off" spellcheck={false} />
         </Field>
-      </section>
+      </Part>
 
-      <section class="panel">
-        <div class="ph">
-          <span class="pn">03</span>
-          <h2 class="h">{t('Monitoring')}</h2>
-        </div>
+      <Part title={t('Monitoring')} said={[reportLabel(v.report_interval), v.conn_log && t('IPs recorded'), v.dest_log && t('destinations recorded'), v.net_monitor && t('networks watched')].filter(Boolean).join(' · ')} {...part('monitoring')}>
         <Check checked={v.conn_log} onChange={(x) => set('conn_log', x)} label={t('Record connecting IPs')} hint={t('Which IP connected as which user, through which server. Needed for IP limits and sharing detection.')} />
         <Check checked={v.dest_log} onChange={(x) => set('dest_log', x)} label={t('Record destinations')} hint={t('Which sites and addresses each user reaches.')} />
         <div class="inline-fields" style="margin-top:8px">
@@ -412,7 +407,7 @@ function General() {
             label={t('Agent reports')}
             hint={
               v.report_interval < 5
-                ? t('A live view: the panel follows every server second by second. Servers report several times a second and the panel works harder - for while you watch, not for always. Traffic is still recorded every few seconds.')
+                ? t('Heavier than it needs to be: every whole report comes this often, all day. Live speeds do not need it - while you watch them, servers send them twice a second by themselves.')
                 : t('How often each server reports. Pages showing live data refresh as often. Lower is more live, higher is lighter.')
             }
           >
@@ -423,6 +418,7 @@ function General() {
             </select>
           </Field>
         </div>
+        <IPDatabase />
         <PanelLinkSettings v={v} set={set} />
         <Check
           checked={v.net_monitor}
@@ -444,14 +440,9 @@ function General() {
             </div>
           </>
         )}
-      </section>
+      </Part>
 
-      <section class="panel">
-        <div class="ph">
-          <span class="pn">04</span>
-          <h2 class="h">{t("When a user's data runs out")}</h2>
-          <span class="pm">{t('every protocol, every server')}</span>
-        </div>
+      <Part title={t("When a user's data runs out")} said={v.quota_mode === 'strict' ? t('Strict: cut at once') : t('Loose: may finish')} {...part('data')}>
         <p class="muted" style="margin-top:0">
           {t('The servers stop letting them in at once, and they are back by themselves when their data starts over (or when you raise their quota or reset their usage). What they have open right then:')}
         </p>
@@ -498,14 +489,9 @@ function General() {
             {t("After upgrading agents: until a server's proxies restart, a long connection's data is counted only when it ends, so strict mode cuts late there.")}
           </span>
         </div>
-      </section>
+      </Part>
 
-      <section class="panel">
-        <div class="ph">
-          <span class="pn">05</span>
-          <h2 class="h">{t('Status page')}</h2>
-          <span class="pm">{t('every server for everyone, their own page for users')}</span>
-        </div>
+      <Part title={t('Status page')} said={domainMode ? v.status_domain : v.status_page === 'home' ? t('Front page') : v.status_page === 'page' ? t('At /status') : t('Only at /me')} {...part('status')}>
         <Field label={t('Where it is')}>
           <Seg
             value={domainMode ? 'domain' : v.status_page}
@@ -616,13 +602,9 @@ function General() {
         <p class="faint" style="font-size:11.5px;margin-bottom:0">
           {t("To leave a server off the status page, give it another name there or correct where it sits, open the server's page (Status page).")}
         </p>
-      </section>
+      </Part>
 
-      <section class="panel">
-        <div class="ph">
-          <span class="pn">06</span>
-          <h2 class="h">{t('Cores')}</h2>
-        </div>
+      <Part title={t('Cores')} said={`Xray ${v.xray_version} · Hysteria ${v.hysteria_version}${v.core_auto_upgrade ? ' · ' + t('upgraded at night') : ''}`} {...part('cores')}>
         <p class="muted" style="margin-top:0">
           {v.core_auto_upgrade
             ? t('Versions new servers install - and running servers upgrade to at night, one at a time.')
@@ -689,6 +671,7 @@ function General() {
             onInput={(e) => set('agent_port', Number(e.currentTarget.value.replace(/[^0-9]/g, '')) || 0)}
           />
         </Field>
+      </Part>
       </section>
 
       <div class="savebar">
@@ -700,375 +683,6 @@ function General() {
         </button>
       </div>
     </form>
-  )
-}
-
-// ---------------------------------------------------------------- security
-
-interface SessionRow {
-  id: string
-  created_at: number
-  last_seen_at: number
-  ip: string
-  ua: string
-  via?: string
-  current: boolean
-}
-
-function Security() {
-  useLang()
-  const s = useSession()
-  const a = s.account!
-  const [cur, setCur] = useState('')
-  const [next, setNext] = useState('')
-  const [again, setAgain] = useState('')
-  const [busy, setBusy] = useState(false)
-  const [err, setErr] = useState('')
-  const [totp, setTotp] = useState<{ secret: string; url: string } | null>(null)
-  const sessions = useAsync(() => get<SessionRow[]>('/api/me/sessions'))
-
-  const changePassword = async (e: Event) => {
-    e.preventDefault()
-    setErr('')
-    if (next !== again) {
-      setErr(t('The new passwords do not match.'))
-      return
-    }
-    setBusy(true)
-    try {
-      await post('/api/me/password', { current: cur, new: next })
-      setCur('')
-      setNext('')
-      setAgain('')
-      toast(t('Password changed - other sessions were signed out'))
-      void sessions.reload()
-    } catch (e) {
-      setErr(errText(e))
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  const [disabling, setDisabling] = useState(false)
-
-  const revokeOthers = async () => {
-    if (await ask({ title: t('Sign out everywhere else?'), body: <p style="margin-top:0">{t('Every other browser signed in to your account is signed out. API tokens keep working.')}</p>, confirm: t('Sign out others') }))
-      if (await run(() => post('/api/me/sessions/revoke-others'), t('Other sessions signed out'))) void sessions.reload()
-  }
-
-  return (
-    <>
-      <div class="grid two">
-        <section class="panel">
-          <div class="ph">
-            <span class="pn">01</span>
-            <h2 class="h">{t('Password')}</h2>
-          </div>
-          <form onSubmit={changePassword}>
-            {err && <ErrorBox error={err} />}
-            <input type="text" autoComplete="username" value={a.username} hidden readOnly />
-            <Field label={t('Current password')}>
-              <input class="input" type="password" autoComplete="current-password" value={cur} onInput={(e) => setCur(e.currentTarget.value)} required />
-            </Field>
-            <Field label={t('New password')} hint={t('At least 10 characters. A passphrase of several words works well.')}>
-              <input class="input" type="password" autoComplete="new-password" minLength={10} value={next} onInput={(e) => setNext(e.currentTarget.value)} required />
-            </Field>
-            <Field label={t('New password again')}>
-              <input class="input" type="password" autoComplete="new-password" value={again} onInput={(e) => setAgain(e.currentTarget.value)} required />
-            </Field>
-            <button class="btn primary" disabled={busy || !cur || !next}>
-              {busy ? <span class="spin" /> : t('Change password')}
-            </button>
-          </form>
-        </section>
-        <section class="panel">
-          <div class="ph">
-            <span class="pn">02</span>
-            <h2 class="h">{t('Two-factor sign-in')}</h2>
-            <span class="pm">{a.totp ? <span class="badge good">{t('On')}</span> : <span class="badge">{t('Off')}</span>}</span>
-          </div>
-          {a.totp ? (
-            <>
-              <p class="muted" style="margin-top:0">
-                {t('Signing in needs your password and a code from your authenticator app.')}
-              </p>
-              <button class="btn danger" onClick={() => setDisabling(true)}>
-                {t('Turn off')}
-              </button>
-            </>
-          ) : (
-            <>
-              <p class="muted" style="margin-top:0">
-                {t('Protect your account with a code from an authenticator app (1Password, Google Authenticator, Authy…). Strongly recommended for the owner.')}
-              </p>
-              <button class="btn primary" onClick={() => run(async () => setTotp(await post<{ secret: string; url: string }>('/api/me/totp/setup')))}>
-                <Icon name="shield" size="sm" />
-                {t('Set up')}
-              </button>
-            </>
-          )}
-        </section>
-      </div>
-      <Passkeys />
-      <section class="panel">
-        <div class="ph">
-          <span class="pn">04</span>
-          <h2 class="h">{t('Signed-in browsers')}</h2>
-          <span class="pm">
-            <button class="btn sm" onClick={revokeOthers}>
-              {t('Sign out others')}
-            </button>
-          </span>
-        </div>
-        {!sessions.data ? (
-          sessions.error ? <ErrorBox error={sessions.error} retry={sessions.reload} /> : <Loading />
-        ) : (
-          <div class="list">
-            {sessions.data.map((x) => (
-              <div class="li">
-                <span class={'dot ' + (x.current ? 'good' : '')} />
-                <span class="grow">
-                  {browserName(x.ua)} <span class="faint">· {x.ip}</span>
-                  {x.via === 'passkey' && (
-                    <span class="badge" style="margin-left:8px">
-                      {t('passkey')}
-                    </span>
-                  )}
-                  {x.current && (
-                    <span class="badge good" style="margin-left:8px">
-                      {t('this browser')}
-                    </span>
-                  )}
-                </span>
-                <span class="when">
-                  {t('active')} <Ago ts={x.last_seen_at} />
-                </span>
-              </div>
-            ))}
-          </div>
-        )}
-      </section>
-      <div class="grid two">
-        <TurnstileSettings />
-        <MaintenanceSettings />
-      </div>
-      <AllowlistSettings n="05" />
-      <BlockPageSettings n="06" />
-      {totp && <TotpSetup data={totp} onClose={() => setTotp(null)} />}
-      {disabling && <Disable2FA onClose={() => setDisabling(false)} />}
-    </>
-  )
-}
-
-function Disable2FA(props: { onClose: () => void }) {
-  useLang()
-  const [pw, setPw] = useState('')
-  const [busy, setBusy] = useState(false)
-  const [err, setErr] = useState('')
-  const submit = async (e: Event) => {
-    e.preventDefault()
-    setBusy(true)
-    setErr('')
-    try {
-      await post('/api/me/totp/disable', { password: pw })
-      toast(t('Two-factor sign-in turned off'))
-      await loadSession()
-      props.onClose()
-    } catch (e) {
-      setErr(errText(e))
-    } finally {
-      setBusy(false)
-    }
-  }
-  return (
-    <Modal
-      title={t('Turn off two-factor sign-in?')}
-      onClose={props.onClose}
-      footer={
-        <>
-          <button class="btn ghost" onClick={props.onClose}>
-            {t('Cancel')}
-          </button>
-          <button class="btn danger" form="no2fa" disabled={busy || !pw}>
-            {busy ? <span class="spin" /> : t('Turn off')}
-          </button>
-        </>
-      }
-    >
-      <form id="no2fa" onSubmit={submit}>
-        {err && <ErrorBox error={err} />}
-        <p class="muted" style="margin-top:0">
-          {t('Signing in will only need your password. Confirm with your password.')}
-        </p>
-        <Field label={t('Password')}>
-          <input class="input" type="password" autoComplete="current-password" value={pw} onInput={(e) => setPw(e.currentTarget.value)} required />
-        </Field>
-      </form>
-    </Modal>
-  )
-}
-
-type PasskeyRow = { id: number; name: string; created_at: number; last_used_at: number; last_used_ip: string; synced: boolean }
-
-/** Passkeys: sign in with the device's own lock instead of the password and the code (passkeys.ts). */
-function Passkeys() {
-  useLang()
-  const s = useSession()
-  const list = useAsync(() => get<PasskeyRow[]>('/api/me/passkeys'))
-  const [name, setName] = useState(browserName(navigator.userAgent))
-  const [busy, setBusy] = useState(false)
-  const works = passkeysWork()
-
-  const add = async (e: Event) => {
-    e.preventDefault()
-    setBusy(true)
-    try {
-      await addPasskey(name.trim())
-      toast(t('Passkey added - you can sign in with it now'))
-      void list.reload()
-    } catch (err) {
-      toastError(passkeyError(err))
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  const remove = async (p: PasskeyRow) => {
-    const left = s.account?.totp ? t('your password and a code') : t('your password')
-    if (
-      await ask({
-        title: t('Remove the passkey “{name}”?', { name: p.name }),
-        body: <p style="margin-top:0">{t('It cannot sign in any more. You can still sign in with {left}, and add a passkey again at any time.', { left })}</p>,
-        confirm: t('Remove'),
-        danger: true,
-      })
-    )
-      if (await run(() => del(`/api/me/passkeys/${p.id}`), t('Passkey removed'))) void list.reload()
-  }
-
-  return (
-    <section class="panel">
-      <div class="ph">
-        <span class="pn">03</span>
-        <h2 class="h">{t('Passkeys')}</h2>
-        <span class="pm">{list.data && list.data.length > 0 ? <span class="badge good">{list.data.length}</span> : <span class="badge">{t('None')}</span>}</span>
-      </div>
-      <p class="muted" style="margin-top:0">
-        {t('Sign in with your phone’s or computer’s own lock - Face ID, a fingerprint, Windows Hello or a security key - instead of your password and code. A passkey cannot be guessed, and it works only on this panel, so a fake sign-in page gets nothing.')}
-      </p>
-      {works ? (
-        <form class="row" style="gap:8px;align-items:flex-end;flex-wrap:wrap" onSubmit={add}>
-          <Field label={t('Name')} hint={t('Which device or password manager it is on, so you know which one to remove later.')}>
-            <input class="input" maxLength={64} value={name} onInput={(e) => setName(e.currentTarget.value)} />
-          </Field>
-          <button class="btn primary" disabled={busy}>
-            {busy ? <span class="spin" /> : <Icon name="key" size="sm" />}
-            {t('Add a passkey')}
-          </button>
-        </form>
-      ) : (
-        <div class="callout">
-          <Icon name="info" size="sm" />
-          <div>{t('Passkeys work when the panel is opened at its own name over HTTPS, such as https://panel.example.com - not at an IP address.')}</div>
-        </div>
-      )}
-      {!list.data ? (
-        list.error ? <ErrorBox error={list.error} retry={list.reload} /> : <Loading />
-      ) : (
-        list.data.length > 0 && (
-          <div class="list" style="margin-top:12px">
-            {list.data.map((p) => (
-              <div class="li">
-                <Icon name="key" size="sm" />
-                <span class="grow">
-                  {p.name}
-                  {p.synced && (
-                    <span class="badge" style="margin-left:8px" title={t('Backed up by its provider: it works on your other devices too')}>
-                      {t('synced')}
-                    </span>
-                  )}
-                  <span class="faint" style="margin-left:8px">
-                    {t('added')} <Ago ts={p.created_at} />
-                    {p.last_used_at ? (
-                      <>
-                        {' '}
-                        · {t('used')} <Ago ts={p.last_used_at} />
-                      </>
-                    ) : (
-                      ` · ${t('not used yet')}`
-                    )}
-                  </span>
-                </span>
-                <button class="btn sm ghost" onClick={() => remove(p)}>
-                  {t('Remove')}
-                </button>
-              </div>
-            ))}
-          </div>
-        )
-      )}
-    </section>
-  )
-}
-
-function browserName(ua: string): string {
-  if (!ua) return t('Unknown browser')
-  const os = /iPhone|iPad/.test(ua) ? 'iOS' : /Android/.test(ua) ? 'Android' : /Mac OS X/.test(ua) ? 'macOS' : /Windows/.test(ua) ? 'Windows' : /Linux/.test(ua) ? 'Linux' : ''
-  const b = /Edg\//.test(ua) ? 'Edge' : /Chrome\//.test(ua) ? 'Chrome' : /Firefox\//.test(ua) ? 'Firefox' : /Safari\//.test(ua) ? 'Safari' : ua.split(/[\s/]/)[0]
-  return os ? t('{browser} on {os}', { browser: b, os }) : b
-}
-
-function TotpSetup(props: { data: { secret: string; url: string }; onClose: () => void }) {
-  useLang()
-  const [code, setCode] = useState('')
-  const [busy, setBusy] = useState(false)
-  const [err, setErr] = useState('')
-  const enable = async (e: Event) => {
-    e.preventDefault()
-    setBusy(true)
-    setErr('')
-    try {
-      await post('/api/me/totp/enable', { secret: props.data.secret, code: code.trim() })
-      toast(t('Two-factor sign-in is on'))
-      await loadSession()
-      props.onClose()
-    } catch (e) {
-      setErr(errText(e))
-    } finally {
-      setBusy(false)
-    }
-  }
-  return (
-    <Modal
-      title={t('Set up two-factor sign-in')}
-      onClose={props.onClose}
-      footer={
-        <>
-          <button class="btn ghost" onClick={props.onClose}>
-            {t('Cancel')}
-          </button>
-          <button class="btn primary" form="totp-form" disabled={busy || code.trim().length < 6}>
-            {busy ? <span class="spin" /> : t('Turn on')}
-          </button>
-        </>
-      }
-    >
-      <form id="totp-form" onSubmit={enable}>
-        {err && <ErrorBox error={err} />}
-        <div class="share" style="align-items:center">
-          <QR text={props.data.url} size={160} />
-          <div class="grow">
-            <p class="muted" style="margin-top:0">
-              {t('Scan with your authenticator app, or enter this key by hand:')}
-            </p>
-            <Code text={props.data.secret} label={t('Copy key')} />
-          </div>
-        </div>
-        <Field label={t('Code from the app')}>
-          <input class="input mono" inputMode="numeric" autoComplete="one-time-code" maxLength={7} value={code} onInput={(e) => setCode(e.currentTarget.value)} required />
-        </Field>
-      </form>
-    </Modal>
   )
 }
 

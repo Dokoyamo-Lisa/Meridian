@@ -278,7 +278,7 @@ func TestSoloRules(t *testing.T) {
 	}
 	e.soloCount("u11.2:up:40", 10_000, 10)
 	e.soloCount("u11.2:down:40", 2_000, 50) // only headers: nothing
-	if got := e.TakeSolo(); got[[2]int64{11, 2}] != [2]int64{9_600, 0} {
+	if got := e.TakeAll().Solo; got[[2]int64{11, 2}] != [2]int64{9_600, 0} {
 		t.Errorf("counted: %v", got)
 	}
 }

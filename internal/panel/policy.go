@@ -1201,26 +1201,12 @@ func sanitizePolicyLive(lv *proto.Live) {
 		if len(inv.Ports) > proto.InventoryMax {
 			inv.Ports = inv.Ports[:proto.InventoryMax]
 		}
-		ports := inv.Ports[:0]
-		for _, ip := range inv.Ports {
-			if (ip.Proto != "tcp" && ip.Proto != "udp") || ip.Port < 1 || ip.Port > 65535 {
-				continue
-			}
-			ip.Bind = truncate(ip.Bind, 64)
-			switch ip.Family {
-			case "ipv4", "ipv6", "both":
-			default:
-				ip.Family = "both"
-			}
-			switch ip.Service {
-			case "ssh", "proxy", "wireguard", "forward", "relay", "panel", "other":
-			default:
-				ip.Service = "other"
-			}
-			ip.Program, ip.Unit = cleanName(ip.Program, 64), cleanName(ip.Unit, 64)
-			ports = append(ports, ip)
+		inv.Ports = cleanInvPorts(inv.Ports)
+		if len(inv.Published) > proto.InventoryMax {
+			inv.Published = inv.Published[:proto.InventoryMax]
 		}
-		inv.Ports = ports
+		inv.Published = cleanInvPorts(inv.Published)
+		inv.Partial = cleanNote(inv.Partial, 300)
 	}
 	if ps := lv.Policy; ps != nil {
 		ps.Rev, ps.Want = truncate(ps.Rev, 64), truncate(ps.Want, 64)
@@ -1243,4 +1229,51 @@ func sanitizePolicyLive(lv *proto.Live) {
 			}
 		}
 	}
+}
+
+// cleanInvPorts drops what is no port and keeps the words about the others to what the panel shows.
+func cleanInvPorts(in []proto.InvPort) []proto.InvPort {
+	ports := in[:0]
+	for _, ip := range in {
+		if (ip.Proto != "tcp" && ip.Proto != "udp") || ip.Port < 1 || ip.Port > 65535 {
+			continue
+		}
+		ip.Bind, ip.To = truncate(ip.Bind, 64), truncate(ip.To, 64)
+		switch ip.Family {
+		case "ipv4", "ipv6", "both":
+		default:
+			ip.Family = "both"
+		}
+		switch ip.Service {
+		case "ssh", "proxy", "wireguard", "forward", "relay", "panel", "other":
+		default:
+			ip.Service = "other"
+		}
+		switch ip.Origin {
+		case "service", "container", "session":
+		default:
+			ip.Origin = ""
+		}
+		switch ip.Rules {
+		case "open", "some", "closed":
+		default:
+			ip.Rules = "unknown"
+		}
+		ip.Program, ip.Unit = cleanName(ip.Program, 64), cleanName(ip.Unit, 64)
+		ip.Path, ip.Box = cleanNote(ip.Path, 300), cleanName(ip.Box, 64)
+		if len(ip.Binds) > 16 {
+			ip.Binds = ip.Binds[:16]
+		}
+		for i := range ip.Binds {
+			ip.Binds[i] = truncate(ip.Binds[i], 64)
+		}
+		if len(ip.From) > 16 {
+			ip.From = ip.From[:16]
+		}
+		for i := range ip.From {
+			ip.From[i] = cleanName(ip.From[i], 64)
+		}
+		ports = append(ports, ip)
+	}
+	return ports
 }

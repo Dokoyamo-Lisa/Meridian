@@ -32,7 +32,7 @@ func loonTLS(e Endpoint) string {
 	default:
 		return ""
 	}
-	b.WriteString(loonProfile(e))
+	b.WriteString(loonLook(e))
 	// the manual has alpn for Trojan only; gRPC is always HTTP/2 and takes no other value
 	if len(e.ALPN) > 0 && e.Kind == KindTrojan && e.transport() != TransportGRPC {
 		b.WriteString(`,alpn="` + strings.Join(e.ALPN, ",") + `"`)
@@ -40,13 +40,14 @@ func loonTLS(e Endpoint) string {
 	return b.String()
 }
 
-// loonProfile returns the Loon TLS fingerprint option for the endpoint's fingerprint, if Loon has one.
-func loonProfile(e Endpoint) string {
-	switch e.Fingerprint { // Loon's own TLS fingerprints
-	case "chrome":
-		return ",tls-profile=chrome"
-	case "safari", "ios":
-		return ",tls-profile=safari-ios18"
+// loonLooks are the browsers Loon can look like, by the name the panel has for them; the others are
+// left to Loon's own choice.
+var loonLooks = map[string]string{"chrome": "chrome", "safari": "safari-ios18", "ios": "safari-ios18"}
+
+// loonLook is the option that chooses one, or "".
+func loonLook(e Endpoint) string {
+	if look, ok := loonLooks[e.Fingerprint]; ok {
+		return ",tls-profile=" + look
 	}
 	return ""
 }
@@ -191,13 +192,12 @@ func loonLine(e Endpoint) (string, string) {
 			return "", whyMieruUDP
 		}
 		return fmt.Sprintf(`%s=mieru,%s,%d,"%s","%s",udp=true`, name, e.Host, e.Port, e.Username, e.Password), ""
-	case KindAnyTLS: // Loon manual, Node › AnyTLS (Build 945 and later)
-		line := fmt.Sprintf(`%s=AnyTLS,%s,%d,"%s",sni=%s`, name, e.Host, e.Port, e.Password, e.SNI)
-		line += loonProfile(e)
+	case KindAnyTLS:
+		var pin string
 		if e.selfSigned() {
-			line += ",tls-cert-sha256=" + e.PinSHA256
+			pin = ",tls-cert-sha256=" + e.PinSHA256
 		}
-		return line + ",udp=true", ""
+		return name + "=AnyTLS," + e.Host + "," + strconv.Itoa(e.Port) + `,"` + e.Password + `",sni=` + e.SNI + loonLook(e) + pin + ",udp=true", ""
 	}
 	return "", whyProtocol
 }

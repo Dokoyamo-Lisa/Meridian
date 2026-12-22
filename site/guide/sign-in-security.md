@@ -4,7 +4,7 @@ Whoever signs in to your panel controls every server. This page makes sure that 
 passkey or two-factor sign-in, the browsers you are signed in on, a check that a person is signing
 in, who may open the site at all, and maintenance mode.
 
-Everything here is in **Settings › Security**, except the site rule (**Access**).
+Everything here is in **Security › Your sign-in**, except the site rule (**Security › Countries**).
 
 ## Passkeys - the best way in
 
@@ -12,7 +12,7 @@ A passkey signs you in with your phone's or computer's own lock (Face ID, a fing
 Hello, a security key). It cannot be guessed and works only on your panel, so a fake sign-in page
 gets nothing.
 
-1. **Settings › Security** › **Passkeys**.
+1. **Security › Your sign-in** › **Passkeys**.
 2. A **Name** - which device or password manager it is on.
 3. **Add a passkey**, and follow your device.
 
@@ -50,7 +50,7 @@ first, which stops password-guessing programs:
 
 1. At Cloudflare: **Turnstile** › **Add widget**, with the panel's domain (choose **Invisible** and it
    never shows). Copy its two keys.
-2. **Settings › Security** › **Sign-in check (Cloudflare Turnstile)**: paste the **Site key** and the
+2. **Security › Your sign-in** › **Sign-in check (Cloudflare Turnstile)**: paste the **Site key** and the
    **Secret key**.
 3. **Check and turn on**.
 
@@ -63,7 +63,7 @@ and a passkey always gets in.
 
 ## Who may open the site
 
-**Access** › **Who may open this site**: keep countries away from the panel, people's pages, the
+**Security › Countries** › **Who may open this site**: keep countries away from the panel, people's pages, the
 status page or the subscription links (each can be ticked).
 
 1. **Block these countries** or **Allow only these countries**, and pick them.
@@ -83,7 +83,7 @@ whatever the rule.
 
 While you work on the panel - an upgrade, a restore - only you can sign in:
 
-1. **Settings › Security** › **Maintenance mode**, an optional **A line for users** (*back at 18:00
+1. **Security › Your sign-in** › **Maintenance mode**, an optional **A line for users** (*back at 18:00
    UTC*).
 2. Switch it on and confirm with **Start maintenance**.
 

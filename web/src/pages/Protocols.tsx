@@ -5,23 +5,16 @@ import { covers as coversName, sharedName } from '../certname'
 import { t, tCount } from '../i18n.ts'
 import { Icon } from '../icons'
 import { navigate, setQuery, useLocation } from '../router'
-import { Check, Code, Empty, ErrorBox, Field, Loading, Menu, Modal, PageHead, Search, Seg, Toggle, ask, errText, run, toast, useAsync, usePoll, SECONDARY } from '../ui'
+import { lazyPage } from '../lazy'
+import { failedText, inTurn } from '../many'
+import { Check, Code, Empty, ErrorBox, Field, Loading, Menu, Modal, PageHead, Search, Seg, Toggle, ask, errText, run, toast, useAsync, usePoll, SECONDARY, useResource, Tabs } from '../ui'
 import { AccessDialog, accessOf, accessText, setNodeUsers } from './ProtoAccess'
-import { DrawBridge } from './DrawBridge'
 import { AddCategory } from './BlockPage'
-import { DIRECT } from './BridgeEditor'
+import { DIRECT, Entry, nodeTitle } from './BridgeEditor'
 import { ProtoModern } from './ProtoModern'
-
-// waitAction polls a queued server action until the agent reports back.
-export async function waitAction(id: number, timeoutMs = 90000): Promise<{ status: string; output: string }> {
-  const end = Date.now() + timeoutMs
-  while (Date.now() < end) {
-    const r = await get<{ status: string; output: string }>(`/api/actions/${id}`)
-    if (r.status !== 'pending') return r
-    await new Promise((res) => setTimeout(res, 1500))
-  }
-  return { status: 'timeout', output: t('The agent has not answered yet - check again in a minute.') }
-}
+import { ProtoList, ServerHead } from './ProtoList'
+import { ServerPick } from './ServerPick'
+import { waitAction } from '../action'
 
 let catalogCache: Promise<ProtocolCatalog> | null = null
 export function catalog(): Promise<ProtocolCatalog> {
@@ -70,21 +63,14 @@ const kindNames: Record<string, string> = {
   http: 'HTTP',
 }
 
-// the page's layout: Classic (cards or a list per server) or Modern (one row per server, for many)
-function savedLayout(): 'classic' | 'modern' {
+// the page's look: one list to change everything in, cards per server, or the board of chips
+type Look = 'list' | 'cards' | 'modern'
+function savedLook(): Look {
   try {
-    return localStorage.getItem('meridian.protocols.layout') === 'modern' ? 'modern' : 'classic'
+    const v = localStorage.getItem('meridian.protocols.look')
+    return v === 'cards' || v === 'modern' ? v : 'list'
   } catch {
-    return 'classic'
-  }
-}
-
-function savedMap(): boolean | null {
-  try {
-    const v = localStorage.getItem('meridian.protocols.map')
-    return v === 'open' ? true : v === 'closed' ? false : null
-  } catch {
-    return null
+    return 'list'
   }
 }
 
@@ -110,56 +96,75 @@ function kindSummary(nodes: NodeView[]): string {
   return [...n].map(([k, c]) => (kindNames[k] || k) + (c > 1 ? ` ${c}` : '')).join(' · ')
 }
 
-function savedView(): 'cards' | 'list' {
-  try {
-    return localStorage.getItem('meridian.protocols.view') === 'list' ? 'list' : 'cards'
-  } catch {
-    return 'cards'
-  }
+const Routing = lazyPage(() => import('./Routing'), 'Routing')
+const Lines = lazyPage(() => import('./DrawBridge'), 'Lines')
+
+type Tab = 'protocols' | 'lines' | 'routing'
+
+/** The protocols, the lines between servers (DrawBridge), and what traffic goes where (Routing). */
+export function Protocols() {
+  const tab = useLocation().query.get('tab')
+  if (tab !== 'routing' && tab !== 'lines') return <ProtocolList />
+  return (
+    <>
+      <PageHead title={t('Protocols')} sub={tab === 'lines' ? t('Servers joined into lines, and what takes over when one stops') : t('Traffic splitting, load balancers and external nodes')} />
+      <ProtocolTabs tab={tab} />
+      {tab === 'lines' ? <Lines /> : <Routing />}
+    </>
+  )
 }
 
-export function Protocols() {
+function ProtocolTabs(props: { tab: Tab }) {
+  return (
+    <Tabs<Tab>
+      value={props.tab}
+      onChange={(tab) => navigate('/protocols' + (tab === 'protocols' ? '' : `?tab=${tab}`), { replace: true })}
+      tabs={[
+        ['protocols', t('Protocols')],
+        ['lines', t('Server lines')],
+        ['routing', t('Routing')],
+      ]}
+    />
+  )
+}
+
+/** What of the protocols is shown: '' = all of them. */
+type Which = '' | 'passing' | 'nobackup' | 'trouble' | 'off'
+const passes = (n: NodeView) => !!(n.pass_node || n.pass_ext)
+const is: Record<Exclude<Which, ''>, (s: Server, n: NodeView) => boolean> = {
+  passing: (_, n) => passes(n),
+  nobackup: (_, n) => n.pass_node > 0 && !(n.pass_backups || []).length,
+  trouble: (s, n) => !!n.pass_broken || (n.enabled && s.status === 'offline'),
+  off: (_, n) => !n.enabled,
+}
+
+function ProtocolList() {
   const loc = useLocation()
-  const list = useAsync(() => get<Server[]>('/api/servers'))
-  const users = useAsync(() => get<User[]>('/api/users'))
+  const list = useResource<Server[]>('/api/servers')
+  const users = useResource<User[]>('/api/users')
   usePoll(() => void list.reload(), SECONDARY)
   const only = Number(loc.query.get('server') || 0)
   const forUser = Number(loc.query.get('user') || 0)
   const adding = loc.query.get('add') === '1'
+  const addOn = Number(loc.query.get('on') || 0)
   const editId = Number(loc.query.get('edit') || 0)
   const [q, setQ] = useState('')
   const [kind, setKind] = useState('')
   const [has, setHas] = useState<'all' | 'yes' | 'no'>('all')
-  const [view, setViewState] = useState<'cards' | 'list'>(savedView)
   const [access, setAccess] = useState<{ n: NodeView; s: Server } | null>(null)
-  const [layout, setLayoutState] = useState<'classic' | 'modern'>(savedLayout)
-  // the route map: as the person last left it; until then open once anything passes on
-  const [mapPick, setMapPick] = useState<boolean | null>(savedMap)
-  const setMapOpen = (v: boolean) => {
-    setMapPick(v)
+  const [copying, setCopying] = useState<Entry[] | null>(null)
+  const [which, setWhich] = useState<Which>('')
+  const [look, setLookState] = useState<Look>(savedLook)
+  const setLook = (v: Look) => {
+    setLookState(v)
     try {
-      localStorage.setItem('meridian.protocols.map', v ? 'open' : 'closed')
+      localStorage.setItem('meridian.protocols.look', v)
     } catch {
       /* a convenience only */
     }
   }
-  const setLayout = (v: 'classic' | 'modern') => {
-    setLayoutState(v)
-    try {
-      localStorage.setItem('meridian.protocols.layout', v)
-    } catch {
-      /* a convenience only */
-    }
-  }
-  const modern = layout === 'modern' && !forUser
-  const setView = (v: 'cards' | 'list') => {
-    setViewState(v)
-    try {
-      localStorage.setItem('meridian.protocols.view', v)
-    } catch {
-      /* a convenience only */
-    }
-  }
+  const modern = look === 'modern' && !forUser
+  const grid = look === 'list' && !forUser
   const [folding, setFoldingState] = useState<Folding>(savedFolding)
   const setFolding = (f: Folding) => {
     setFoldingState(f)
@@ -172,7 +177,6 @@ export function Protocols() {
   // the server the page is at now, for the jump bar
   const [at, setAt] = useState(0)
   const servers = list.data || []
-  const mapOpen = mapPick ?? servers.some((s) => s.nodes.some((n) => n.pass_node || n.pass_ext))
   const people = users.data || []
   const user = forUser ? people.find((u) => u.id === forUser) : undefined
   const editing = editId ? servers.flatMap((s) => s.nodes.map((n) => ({ s, n }))).find((x) => x.n.id === editId) : undefined
@@ -181,11 +185,12 @@ export function Protocols() {
   const w = q.trim().toLowerCase()
   const shows = (s: Server, n: NodeView) =>
     (!kind || n.kind === kind) &&
-    (!w || [n.name, n.label, String(n.port), String(n.public_port || ''), s.name].some((x) => x.toLowerCase().includes(w))) &&
+    (!which || is[which](s, n)) &&
+    (!w || [n.name, n.label, String(n.port), String(n.public_port || ''), s.name, s.country || '', n.pass_name || ''].some((x) => x.toLowerCase().includes(w))) &&
     (!user || has === 'all' || (has === 'yes') === (accessOf(user, n) !== 'none' && !n.pass_only))
   const shown = servers.filter((s) => !only || s.id === only).map((s) => ({ s, nodes: s.nodes.filter((n) => shows(s, n)) }))
   const total = shown.reduce((a, x) => a + x.nodes.length, 0)
-  const filtered = !!(w || kind || (user && has !== 'all'))
+  const filtered = !!(w || kind || which || (user && has !== 'all'))
   const reload = () => {
     void list.reload()
     void users.reload()
@@ -208,10 +213,13 @@ export function Protocols() {
     setAt(id)
     requestAnimationFrame(() => document.getElementById(`srv-${id}`)?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' }))
   }
+  const back = only ? `/protocols?server=${only}` : '/protocols'
+  const add = (id: number) => navigate(`${back}${only ? '&' : '?'}add=1&on=${id}`)
+  const amount = (k: Exclude<Which, ''>) => servers.reduce((a, s) => a + s.nodes.filter((n) => is[k](s, n)).length, 0)
   const jumpBar = useRef<HTMLDivElement>(null)
   // the jump bar follows the page: the server whose section is at the top
   useEffect(() => {
-    if (modern || !list.data || shown.length < 2) return
+    if (modern || grid || !list.data || shown.length < 2) return
     const io = new IntersectionObserver(
       (es) => {
         const top = es.filter((e) => e.isIntersecting).sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top)[0]
@@ -221,7 +229,7 @@ export function Protocols() {
     )
     for (const el of document.querySelectorAll<HTMLElement>('section[data-server]')) io.observe(el)
     return () => io.disconnect()
-  }, [modern, list.data, shown.map((x) => x.s.id).join(), view])
+  }, [modern, grid, list.data, shown.map((x) => x.s.id).join(), look])
   // keep the current server's chip in view in the bar
   useEffect(() => {
     const el = jumpBar.current?.querySelector<HTMLElement>(`[data-jump="${at}"]`)
@@ -236,12 +244,13 @@ export function Protocols() {
         actions={
           <>
             <Seg
-              value={layout}
-              onChange={setLayout}
+              value={look}
+              onChange={setLook}
               label={t('Layout')}
               options={[
-                ['classic', t('Classic')],
-                ['modern', t('Modern')],
+                ['list', t('List')],
+                ['cards', t('Cards')],
+                ['modern', t('Board')],
               ]}
             />
             <button class="btn primary" disabled={servers.length === 0} onClick={() => setQuery('add', '1')}>
@@ -251,6 +260,7 @@ export function Protocols() {
           </>
         }
       />
+      <ProtocolTabs tab="protocols" />
       {list.error && !list.data && <ErrorBox error={list.error} retry={list.reload} />}
       {!list.data && !list.error && <Loading />}
       {list.data && servers.length === 0 && (
@@ -259,18 +269,7 @@ export function Protocols() {
         </Empty>
       )}
       {modern && list.data && servers.length > 0 && (
-        <>
-          <div class={'pm-map' + (mapOpen ? ' open' : '')}>
-            <button type="button" class="pm-map-head" onClick={() => setMapOpen(!mapOpen)} aria-expanded={mapOpen}>
-              <Icon name="route" size="sm" />
-              <span>{t('DrawBridge · route map')}</span>
-              <small>{t('{n} passing', { n: servers.reduce((a, s) => a + s.nodes.filter((n) => n.pass_node || n.pass_ext).length, 0) })}</small>
-              <Icon name="chevron" size="sm" />
-            </button>
-            {mapOpen && <DrawBridge servers={servers} onChanged={reload} />}
-          </div>
-          <ProtoModern servers={only ? servers.filter((s) => s.id === only) : servers} onEdit={(n) => setQuery('edit', String(n.id))} onAdd={(s) => navigate(`/protocols?add=1&server=${s.id}`)} />
-        </>
+          <ProtoModern servers={only ? servers.filter((s) => s.id === only) : servers} onEdit={(n) => setQuery('edit', String(n.id))} onAdd={(s) => add(s.id)} />
       )}
       {!modern && list.data && count > 0 && (
         <div class="proto-tools">
@@ -307,30 +306,28 @@ export function Protocols() {
               ))}
             </select>
           )}
-          <span class="grow" />
-          <Seg
-            value={view}
-            onChange={setView}
-            label={t('View')}
-            options={[
-              ['cards', t('Cards')],
-              ['list', t('List')],
-            ]}
-          />
+          {!user &&
+            ([
+              ['passing', t('Passing on')],
+              ['nobackup', t('No backup')],
+              ['trouble', t('Need a look')],
+              ['off', t('Turned off')],
+            ] as [Exclude<Which, ''>, string][])
+              .map(([k, label]): [typeof k, string, number] => [k, label, amount(k)])
+              .filter(([k, , n]) => n > 0 || which === k)
+              .map(([k, label, n]) => (
+                <button type="button" key={k} class={'chip-pick' + (which === k ? ' on' : '')} aria-pressed={which === k} onClick={() => setWhich(which === k ? '' : k)}>
+                  {label} <small>{n}</small>
+                </button>
+              ))}
+          {grid && canFold && (
+            <button type="button" class="btn sm ghost proto-foldall" onClick={() => setFolding({ d: anyOpen, o: {} })}>
+              {anyOpen ? t('Fold all') : t('Unfold all')}
+            </button>
+          )}
         </div>
       )}
-      {!modern && list.data && servers.length > 0 && !user && !only && (
-        <div class={'pm-map' + (mapOpen ? ' open' : '')}>
-          <button type="button" class="pm-map-head" onClick={() => setMapOpen(!mapOpen)} aria-expanded={mapOpen}>
-            <Icon name="route" size="sm" />
-            <span>{t('DrawBridge · route map')}</span>
-            <small>{t('{n} passing', { n: servers.reduce((a, s) => a + s.nodes.filter((n) => n.pass_node || n.pass_ext).length, 0) })}</small>
-            <Icon name="chevron" size="sm" />
-          </button>
-          {mapOpen && <DrawBridge servers={servers} onChanged={reload} />}
-        </div>
-      )}
-      {!modern && list.data && shown.length > 1 && (
+      {!modern && !grid && list.data && shown.length > 1 && (
         <nav class="proto-jump" aria-label={t('Go to a server')}>
           <div class="proto-jump-list" ref={jumpBar}>
           {shown.map(({ s, nodes }) =>
@@ -389,6 +386,7 @@ export function Protocols() {
             onClick={() => {
               setQ('')
               setKind('')
+              setWhich('')
               setHas('all')
             }}
           >
@@ -396,7 +394,27 @@ export function Protocols() {
           </button>
         </p>
       )}
-      {(modern ? [] : shown).map(({ s, nodes }) =>
+      {grid && list.data && servers.length > 0 && (
+        <ProtoList
+          servers={servers}
+          shown={shown
+            .filter((x) => !filtered || x.nodes.length > 0)
+            .map(({ s, nodes }) => ({
+              s,
+              nodes,
+              folded: isFolded(s.id),
+              head: <ServerHead s={s} folded={isFolded(s.id)} canFold={canFold && s.nodes.length > 0} summary={kindSummary(s.nodes)} onFold={() => toggleFold(s.id)} onAdd={() => add(s.id)} />,
+            }))}
+          users={people}
+          href={(id) => `${back}${only ? '&' : '?'}edit=${id}`}
+          onEdit={(id) => setQuery('edit', String(id))}
+          onAccess={setAccess}
+          onCopy={setCopying}
+          onChanged={reload}
+          deps={[q, kind, which, only]}
+        />
+      )}
+      {(modern || grid ? [] : shown).map(({ s, nodes }) =>
         filtered && nodes.length === 0 ? null : (
           <section class={'panel proto-srv' + (isFolded(s.id) ? ' folded' : '')} id={`srv-${s.id}`} data-server={s.id}>
             <div class="ph">
@@ -420,7 +438,7 @@ export function Protocols() {
                   : s.status === 'offline'
                     ? t('offline')
                     : tCount(s.nodes.length, '{n} protocol', '{n} protocols')}
-                <button class="btn sm" style="margin-left:10px" onClick={() => navigate(`/protocols?add=1&server=${s.id}`)}>
+                <button class="btn sm" style="margin-left:10px" onClick={() => add(s.id)}>
                   <Icon name="plus" size="sm" />
                   {t('Add')}
                 </button>
@@ -430,7 +448,7 @@ export function Protocols() {
               <p class="muted" style="margin:0 0 8px">
                 {t('No protocols yet. VLESS with REALITY is the best start - it needs no domain and looks like a visit to a big website.')}
               </p>
-            ) : view === 'list' ? (
+            ) : look !== 'cards' ? (
               <ProtoTable
                 server={s}
                 nodes={nodes}
@@ -463,15 +481,16 @@ export function Protocols() {
       {(adding || editing) && list.data && (
         <ProtocolEditor
           servers={servers}
-          server={editing ? editing.s : servers.find((s) => s.id === only)}
+          server={editing ? editing.s : servers.find((s) => s.id === (addOn || only))}
           node={editing?.n}
-          onClose={() => navigate(only ? `/protocols?server=${only}` : '/protocols', { replace: true })}
+          onClose={() => navigate(back, { replace: true })}
           onSaved={() => {
-            navigate(only ? `/protocols?server=${only}` : '/protocols', { replace: true })
+            navigate(back, { replace: true })
             void list.reload()
           }}
         />
       )}
+      {copying && <CopyProtocol list={copying} onClose={() => setCopying(null)} onDone={reload} />}
       {access && (
         <AccessDialog
           node={access.n}
@@ -871,53 +890,59 @@ export function ProtocolCard(props: {
           </button>
         </Menu>
       </div>
-      {copying && <CopyProtocol node={n} server={props.server} onClose={() => setCopying(false)} onDone={props.onChanged} />}
+      {copying && <CopyProtocol list={[{ n, s: props.server }]} onClose={() => setCopying(false)} onDone={props.onChanged} />}
     </div>
   )
 }
 
-// CopyProtocol sets the same protocol up on other servers: the same settings, with keys of their
-// own - on the same port where it is free there, else on a free one.
-function CopyProtocol(props: { node: NodeView; server: Server; onClose: () => void; onDone: () => void }) {
-  const n = props.node
-  const st = n.settings || {}
-  const servers = useAsync(() => get<Server[]>('/api/servers'))
+/** Sets a protocol up on another server: on the port asked for where it is free there, else on a free one. */
+async function putOn(server: number, body: Record<string, unknown>, port: number): Promise<number> {
+  const add = (b: Record<string, unknown>) => post<{ port: number }>(`/api/servers/${server}/nodes`, b)
+  if (!port) return (await add(body)).port
+  try {
+    return (await add({ ...body, port })).port
+  } catch (e) {
+    // the port is taken there (or not one the provider forwards)
+    if (!(e instanceof ApiError) || (e.status !== 409 && !/port/i.test(e.message))) throw e
+    return (await add(body)).port
+  }
+}
+
+// CopyProtocol sets protocols up on other servers too: the same settings, with keys of their own
+function CopyProtocol(props: { list: Entry[]; onClose: () => void; onDone: () => void }) {
+  const { list } = props
+  const one = list.length === 1 ? list[0] : undefined
+  const servers = useResource<Server[]>('/api/servers')
   const [pick, setPick] = useState<Set<number>>(new Set())
   const [busy, setBusy] = useState(false)
   const [out, setOut] = useState<{ name: string; ok: boolean; text: string }[]>([])
-  const others = (servers.data || []).filter((x) => x.id !== props.server.id && !x.guest)
+  const others = (servers.data || []).filter((x) => !x.guest && list.some((e) => e.s.id !== x.id))
   // its own domain and certificate belong to its server: elsewhere the domain must point at that server too
-  const ownDomain = (st.security === 'tls' || n.kind === 'hysteria2' || n.kind === 'anytls') && st.cert_mode && st.cert_mode !== 'self' && !st.cdn
+  const own = list.filter(({ n }) => {
+    const st = n.settings || {}
+    return (st.security === 'tls' || n.kind === 'hysteria2' || n.kind === 'anytls') && st.cert_mode && st.cert_mode !== 'self' && !st.cdn
+  })
+  const domains = [...new Set(own.map((e) => e.n.settings?.sni).filter(Boolean))].join(', ')
   const go = async () => {
     setBusy(true)
-    const body = settingsFor(n.kind, draftFrom(n.kind, st), false)
     const results: { name: string; ok: boolean; text: string }[] = []
-    for (const x of others.filter((o) => pick.has(o.id))) {
-      try {
-        let made: { port: number }
+    for (const x of others.filter((o) => pick.has(o.id)))
+      for (const { n } of list.filter((e) => e.s.id !== x.id)) {
+        const name = one ? x.name : `${x.name} · ${nodeTitle(n)}`
         try {
-          made = await post<{ port: number }>(`/api/servers/${x.id}/nodes`, { kind: n.kind, settings: body, port: n.port })
+          const port = await putOn(x.id, { kind: n.kind, settings: settingsFor(n.kind, draftFrom(n.kind, n.settings || {}), false) }, n.port)
+          results.push({ name, ok: true, text: port === n.port ? t('on port {port}', { port }) : t('on port {port} ({old} is taken there)', { port, old: n.port }) })
         } catch (e) {
-          // the port is taken there (or not one the provider forwards): a free one instead
-          if (!(e instanceof ApiError) || (e.status !== 409 && !/port/i.test(e.message))) throw e
-          made = await post<{ port: number }>(`/api/servers/${x.id}/nodes`, { kind: n.kind, settings: body })
+          results.push({ name, ok: false, text: errText(e) })
         }
-        results.push({
-          name: x.name,
-          ok: true,
-          text: made.port === n.port ? t('on port {port}', { port: made.port }) : t('on port {port} ({old} is taken there)', { port: made.port, old: n.port }),
-        })
-      } catch (e) {
-        results.push({ name: x.name, ok: false, text: errText(e) })
       }
-    }
     setOut(results)
     setBusy(false)
     if (results.some((r) => r.ok)) props.onDone()
   }
   return (
     <Modal
-      title={t('Copy {label} to other servers', { label: n.label })}
+      title={one ? t('Copy {label} to other servers', { label: one.n.label }) : t('Copy {n} protocols to other servers', { n: list.length })}
       onClose={props.onClose}
       footer={
         out.length ? (
@@ -950,17 +975,14 @@ function CopyProtocol(props: { node: NodeView; server: Server; onClose: () => vo
       ) : (
         <>
           <p style="margin-top:0">
-            {t(
-              'The same settings on each server you pick, with keys of its own (users’ links get a new entry for each), on port {port} where it is free - else on a free one. Its name, own address, address override and proxy pass stay with this one.',
-              { port: n.port },
-            )}
+            {t('The same settings on each server you pick, with keys of its own, on the same port where it is free. Names, addresses and where traffic goes on to are not copied.')}
           </p>
-          {ownDomain && (
+          {own.length > 0 && (
             <div class="callout warn">
               <Icon name="alert" size="sm" />
               <div>
-                {st.sni
-                  ? t('It uses its own domain ({sni}) and certificate: on another server they work only where that domain points at that server too.', { sni: st.sni })
+                {domains
+                  ? t('It uses its own domain ({sni}) and certificate: on another server they work only where that domain points at that server too.', { sni: domains })
                   : t('It uses its own domain and certificate: on another server they work only where that domain points at that server too.')}
               </div>
             </div>
@@ -968,28 +990,21 @@ function CopyProtocol(props: { node: NodeView; server: Server; onClose: () => vo
           {servers.error && <ErrorBox error={servers.error} retry={servers.reload} />}
           {!servers.data && !servers.error && <Loading />}
           {servers.data && others.length === 0 && <p class="muted">{t('There is no other server of yours to copy it to.')}</p>}
-          <div class="radios">
-            {others.map((x) => (
-              <Check
-                checked={pick.has(x.id)}
-                onChange={(on) =>
-                  setPick((p) => {
-                    const q = new Set(p)
-                    if (on) q.add(x.id)
-                    else q.delete(x.id)
-                    return q
-                  })
-                }
-                label={x.name}
-                hint={[
-                  x.status === 'online' ? t('online') : x.status === 'offline' ? t('offline - it gets the protocol when it is back') : t('waiting for its agent'),
-                  x.nodes.some((o) => o.kind === n.kind && o.port === n.port) ? t('port {port} is in use there', { port: n.port }) : '',
+          {others.length > 0 && (
+            <ServerPick
+              servers={others}
+              value={pick}
+              onChange={setPick}
+              hint={(x) =>
+                [
+                  x.status === 'offline' ? t('offline - it gets the protocol when it is back') : x.status === 'pending' ? t('waiting for its agent') : '',
+                  one && x.nodes.some((o) => o.kind === one.n.kind && o.port === one.n.port) ? t('port {port} is in use there', { port: one.n.port }) : '',
                 ]
                   .filter(Boolean)
-                  .join(' · ')}
-              />
-            ))}
-          </div>
+                  .join(' · ')
+              }
+            />
+          )}
         </>
       )}
     </Modal>
@@ -1210,6 +1225,7 @@ export function ProtocolEditor(props: { servers: Server[]; server?: Server; node
   const [checking, setChecking] = useState(false)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
+  const [also, setAlso] = useState<Set<number>>(new Set()) // a new protocol: other servers that get it too
   const [sitePick, setSitePick] = useState<'list' | 'other' | 'own'>(n?.settings?.own_site ? 'own' : n?.settings?.sni && cat.data && !cat.data.reality_sites.includes(n.settings.sni) ? 'other' : 'list')
   const set = (patch: Partial<Draft>) => setD((x) => ({ ...x, ...patch }))
   const k = cat.data?.kinds.find((x) => x.kind === kind)
@@ -1393,7 +1409,15 @@ export function ProtocolEditor(props: { servers: Server[]; server?: Server; node
       if (canBlock(kind)) req.blocked_sites = blocked
       if (kind !== 'wireguard') req.code = adv ? code : ''
       if (editing && n) await patch(`/api/nodes/${n.id}`, req)
-      else await post(`/api/servers/${server.id}/nodes`, { ...req, kind })
+      else {
+        const made = await post<{ port: number }>(`/api/servers/${server.id}/nodes`, { ...req, kind })
+        const { host: _h, bind_ip: _b, port: _p, ...rest } = req
+        const failed = await inTurn(
+          props.servers.filter((s) => also.has(s.id) && s.id !== server.id),
+          (s) => putOn(s.id, { ...rest, kind }, made.port),
+        )
+        if (failed.length) toast(failedText(failed))
+      }
       const exit = passNode ? exitOf(passNode) : undefined
       if (exit && !!exit.pass_only === exitDirect) await patch(`/api/nodes/${exit.id}`, { pass_only: !exitDirect })
       toast(
@@ -1483,6 +1507,13 @@ export function ProtocolEditor(props: { servers: Server[]; server?: Server; node
                   ))}
                 </select>
               </Field>
+            )}
+            {!editing && props.servers.length > 1 && (
+              <details class="adv">
+                <summary>{also.size ? tCount(also.size, 'Also on {n} other server', 'Also on {n} other servers') : t('Also on other servers')}</summary>
+                <ServerPick servers={props.servers.filter((s) => s.id !== serverId && !s.guest)} value={also} onChange={setAlso} />
+                <p class="faint">{t('The same settings with keys of their own, on the same port where it is free. An address of its own stays with the first server.')}</p>
+              </details>
             )}
             {locked && (
               <div class="callout lock-note">

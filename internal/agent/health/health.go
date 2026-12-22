@@ -27,6 +27,8 @@ import (
 	"sync"
 	"time"
 
+	"meridian/internal/agent/hostfw"
+	"meridian/internal/agent/listen"
 	"meridian/internal/agent/sshd"
 	"meridian/internal/proto"
 )
@@ -37,13 +39,15 @@ type Own struct {
 	Data    string            // the agent's data folder: Meridian's cores live in <Data>/cores
 	Agent   string            // the agent's program file
 	Digests map[string]string // SHA-256 of release files the panel vouched for, "core/version/asset"
+	Serves  map[string]bool   // those of Ports that one of Rosélune's own programs must hold
+	Off     []string          // what the supervisor does not want to hear of (proto.Watches)
 }
 
 // Monitor runs the health check. Set the fields before Run.
 type Monitor struct {
 	Root  string        // "/" on a server; tests use a folder with their own proc, etc and var
 	File  string        // where the baseline and the findings not yet delivered are kept
-	Every time.Duration // between scans (0 = 5 minutes)
+	Every time.Duration // between scans (0 = ScanEvery)
 	// Own says what Meridian runs here; false while the agent has no state yet (the scan then waits)
 	Own func() (Own, bool)
 	// Journal reads sshd's lines from the system journal after cursor, or since since when cursor is
@@ -55,8 +59,21 @@ type Monitor struct {
 	// SSHD reads the SSH server's effective settings (sshd -T); nil = sshd.Read on a server, nothing
 	// in tests that leave it out
 	SSHD func(ctx context.Context) (sshd.Settings, error)
-	// OnFinding hears each new finding as a scan reports it (the security mode acts on some)
-	OnFinding func(f proto.Finding)
+	// OnMiner hears, at every scan, of each known crypto-miner that is seen at work: its name or its
+	// command line is a miner's, and it uses the processor or is connected to a pool (the security
+	// mode stops those, and nothing on less)
+	OnMiner func(f proto.Finding)
+	// Firewall reads the host's own firewall rules (nil: not asked)
+	Firewall func() *hostfw.View
+	// Guards says which protections the supervisor asked for are not in force, and why (nil: not asked)
+	Guards func() []proto.GuardCheck
+	// Mine says whether a file (its path and digest) or a key ("ssh_keys:<account>" and its fingerprint) is
+	// as the supervisor had Rosélune leave it (the one-click setup): no news (nil: not asked)
+	Mine func(what, sum string) bool
+	// Updates lists the security updates that wait (nil = apt's on a server, nothing in tests); Disk is
+	// how large a file system is and how much of it is free (nil = the real one on a server)
+	Updates func(ctx context.Context) ([]string, error)
+	Disk    func(path string) (total, free uint64, err error)
 
 	mu       sync.Mutex
 	s        saved
@@ -67,12 +84,14 @@ type Monitor struct {
 	sent     int64 // ... and the last one that reached the panel
 
 	// in memory only: they start over with the agent
-	cpu      map[procKey]cpuSample
-	traffic  []trafficSample
-	carried  int64 // bytes Meridian's protocols and forwards carried, all told
-	binWrong map[string]int
-	replaced map[string]bool  // cores' program files the agent put in place again: not a change to flag
-	fresh    *[]proto.Finding // the findings the running scan reports (for OnFinding)
+	cpu       map[procKey]cpuSample
+	traffic   []trafficSample
+	carried   int64 // bytes Meridian's protocols and forwards carried, all told
+	binWrong  map[string]int
+	owners    map[uint64]listen.Owner // who holds each listening socket, from the last scan
+	strangers map[string]string       // Rosélune's ports held by others at the last scan: by whom
+	unguarded map[string]bool         // protections not in force at the last scan
+	replaced  map[string]bool         // cores' program files the agent put in place again: not a change to flag
 }
 
 // saved is what the check keeps on disk.
@@ -92,18 +111,33 @@ type saved struct {
 	Expect     string              `json:"expect,omitempty"`   // the agent program the agent is upgrading itself to
 	Replaced   []string            `json:"replaced,omitempty"` // cores' program files the agent put in place again, not yet scanned
 	SSH        sshPos              `json:"ssh"`
-	SSHGood    map[string]int64    `json:"ssh_good,omitempty"` // addresses that signed in over SSH, and when last: never offered for blocking
-	Globs      []string            `json:"globs,omitempty"`    // the watched files' patterns the baseline covers
+	SSHGood    map[string]int64    `json:"ssh_good,omitempty"`   // addresses that signed in over SSH, and when last: never offered for blocking
+	Globs      []string            `json:"globs,omitempty"`      // the watched files' patterns the baseline covers
+	KeyAt      int64               `json:"key_at,omitempty"`     // when someone last signed in over SSH with a key
+	KeyPlaces  []string            `json:"key_places,omitempty"` // where SSH looks for keys, as the baseline covers it
+	System     map[string]fileSum  `json:"system,omitempty"`     // the system's programs, with their MD5 (dpkg's kind) as SHA
+	Logs       map[string]fileSum  `json:"logs,omitempty"`       // the sign-in logs' size and inode
+	Waiting    []string            `json:"waiting,omitempty"`    // security updates that wait, since when, and when that was looked up
+	WaitSince  int64               `json:"wait_since,omitempty"`
+	WaitAt     int64               `json:"wait_at,omitempty"`
 	Active     map[string]int64    `json:"active"`             // lasting findings that hold now, since when
+	Worst      map[string]string   `json:"worst,omitempty"`    // ...and how serious each was when last told
+	Bound      map[string]bound    `json:"bound,omitempty"`    // the ports as they were last accepted (listeners.go); nil: an older agent's record
+	Units      map[string]int64    `json:"units,omitempty"`    // services whose own file was added or changed, and when
+	Covered    map[string]int64    `json:"covered,omitempty"`  // when each part of the scan last saw everything
+	Coverage   []proto.Coverage    `json:"coverage,omitempty"` // the last scan's
 	Pending    []proto.Finding     `json:"pending,omitempty"`
 }
+
+// ScanEvery is how often the check runs.
+const ScanEvery = 15 * time.Minute
 
 // Limits on what the check keeps and sends.
 const (
 	maxPending  = 300 // findings waiting for the panel
 	maxPerScan  = 60  // new findings one scan may add
 	maxPerSend  = 100 // findings in one report
-	defaultScan = 5 * time.Minute
+	defaultScan = ScanEvery
 )
 
 func (m *Monitor) now() time.Time {
@@ -213,7 +247,7 @@ func (m *Monitor) Report() *proto.Health {
 		return nil
 	}
 	h := &proto.Health{ID: m.s.ID, BaselineAt: m.s.BaselineAt, ScannedAt: m.s.ScannedAt, Agent: m.selfSum,
-		Active: make([]string, 0, len(m.s.Active))}
+		Active: make([]string, 0, len(m.s.Active)), Coverage: m.s.Coverage}
 	m.reported = m.scans
 	n := min(len(m.s.Pending), maxPerSend)
 	h.Findings = append([]proto.Finding(nil), m.s.Pending[:n]...)
@@ -331,19 +365,16 @@ func (m *Monitor) Scan(ctx context.Context) {
 	m.mu.Unlock()
 	sc.run(ctx)
 
-	// who hears of new findings hears of them once the lock is let go
-	var fresh []proto.Finding
+	// who hears of miners at work hears of them once the lock is let go
 	defer func() {
-		if m.OnFinding != nil {
-			for _, f := range fresh {
-				m.OnFinding(f)
+		if m.OnMiner != nil {
+			for _, f := range sc.minersAtWork() {
+				m.OnMiner(f)
 			}
 		}
 	}()
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	m.fresh = &fresh
-	defer func() { m.fresh = nil }()
 	if m.s.ID != prev.ID { // a reset happened meanwhile (it cannot, but never mix two baselines)
 		return
 	}
@@ -351,7 +382,10 @@ func (m *Monitor) Scan(ctx context.Context) {
 	m.s.ScannedAt = t.Unix()
 	m.s.Files, m.s.Users, m.s.Shadow, m.s.Keys = n.Files, n.Users, n.Shadow, n.Keys
 	m.s.Services, m.s.Modules, m.s.Cores, m.s.SSH = n.Services, n.Modules, n.Cores, n.SSH
-	m.s.SSHGood, m.s.Globs = n.SSHGood, n.Globs
+	m.s.SSHGood, m.s.Globs, m.s.KeyPlaces, m.s.KeyAt = n.SSHGood, n.Globs, n.KeyPlaces, n.KeyAt
+	m.s.System, m.s.Logs = n.System, n.Logs
+	m.s.Waiting, m.s.WaitSince, m.s.WaitAt = n.Waiting, n.WaitSince, n.WaitAt
+	m.s.Bound, m.s.Units, m.s.Covered, m.s.Coverage = n.Bound, n.Units, n.Covered, n.Coverage
 	if first {
 		m.s.Ports = n.Ports
 	}
@@ -359,7 +393,7 @@ func (m *Monitor) Scan(ctx context.Context) {
 		m.s.Expect = "" // the agent runs the program it upgraded itself to
 	}
 	// lasting findings are reported when they start; events when they happen
-	active := map[string]int64{}
+	active, worst := map[string]int64{}, map[string]string{}
 	added := 0
 	keys := make([]string, 0, len(sc.lasting))
 	for k := range sc.lasting {
@@ -369,13 +403,20 @@ func (m *Monitor) Scan(ctx context.Context) {
 	for _, k := range keys {
 		f := sc.lasting[k]
 		if since, was := m.s.Active[k]; was {
-			active[k] = since
+			active[k], worst[k] = since, nz(m.s.Worst[k], f.Severity)
+			if f.Severity == "" || rank(f.Severity) <= rank(worst[k]) || added == maxPerScan {
+				continue
+			}
+			// it got worse: told again
+			worst[k] = f.Severity
+			m.emit(f, t)
+			added++
 			continue
 		}
 		if added == maxPerScan {
 			continue // not active yet: it is reported by a later scan
 		}
-		active[k] = t.Unix()
+		active[k], worst[k] = t.Unix(), f.Severity
 		m.emit(f, t)
 		added++
 	}
@@ -386,7 +427,7 @@ func (m *Monitor) Scan(ctx context.Context) {
 		m.emit(f, t)
 		added++
 	}
-	m.s.Active = active
+	m.s.Active, m.s.Worst = active, worst
 	m.scans++
 	m.save()
 }
@@ -396,9 +437,6 @@ func (m *Monitor) emit(f proto.Finding, t time.Time) {
 	m.s.Seq++
 	f.Seq, f.At = m.s.Seq, t.Unix()
 	m.s.Pending = append(m.s.Pending, f)
-	if m.fresh != nil {
-		*m.fresh = append(*m.fresh, f)
-	}
 	if over := len(m.s.Pending) - maxPending; over > 0 {
 		m.s.Pending = slices.Delete(m.s.Pending, 0, over) // the panel is long unreachable: the oldest go
 	}
@@ -420,27 +458,46 @@ type scan struct {
 	next  *saved
 
 	procs   []*proc
+	miners  map[*proc]*minerSeen // processes whose name or command line is a miner's
+	odd     map[*proc]string     // other processes with something against them, and what
+	byPID   map[int]*proc
+	calls   map[*proc]string  // programs with a connection that speaks against them, and what
+	ports   map[string]*port  // what listens (listeners.go)
+	listens map[int][]string  // ...by process
+	fw      *hostfw.View      // the host's firewall rules
+	gaps    map[string]string // parts that could not see everything, and why
+	boot    int64
+	sshd    sshd.Settings // the SSH server's settings (nil: none, or unreadable)
 	lasting map[string]proto.Finding
 	events  []proto.Finding
 }
 
 func (sc *scan) run(ctx context.Context) {
-	sc.lasting = map[string]proto.Finding{}
+	sc.lasting, sc.gaps, sc.calls = map[string]proto.Finding{}, map[string]string{}, map[*proc]string{}
 	sc.checkAccounts() // first: the others name accounts
+	sc.readSSHD(ctx)
 	sc.checkKeys()
 	sc.checkFiles()
 	sc.checkServices()
 	sc.checkModules()
-	sc.procs = sc.m.readProcs()
+	sc.readProcs()
+	sc.readListeners()
 	sc.checkProcesses()
 	sc.checkSockets()
+	sc.checkPorts()
 	sc.checkBinaries()
 	sc.checkSSH(ctx)
-	sc.checkSSHSettings(ctx)
+	sc.checkSSHSettings()
 	sc.checkSUID()
+	sc.checkSystemPrograms()
+	sc.checkLogs()
+	sc.checkDisk()
+	sc.checkUpdates(ctx)
 	sc.checkReboot()
 	sc.checkLoad()
 	sc.checkTraffic()
+	sc.checkGuards()
+	sc.next.Coverage = sc.coverage()
 }
 
 // TrustedSSH are the addresses that signed in over SSH lately: protective steps never block them.
@@ -458,8 +515,31 @@ func (m *Monitor) TrustedSSH() []string {
 	return out
 }
 
+// KeyWorked says whether someone signed in over SSH with a key lately: only then does the security mode
+// take passwords away. before are the SSH server's lines from before the check began.
+func (m *Monitor) KeyWorked(before []string) bool {
+	m.mu.Lock()
+	at := m.s.KeyAt
+	m.mu.Unlock()
+	return at > m.now().Add(-goodDays*24*time.Hour).Unix() || slices.ContainsFunc(before, keyLine)
+}
+
+func keyLine(l string) bool {
+	x := acceptedRE.FindStringSubmatch(l)
+	return x != nil && x[1] == "publickey"
+}
+
+// off says whether the supervisor does not want to hear of this kind of finding. The checks run all the
+// same, so that turned on again they compare with yesterday and not with the day they were turned off.
+func (sc *scan) off(f proto.Finding) bool {
+	return len(sc.own.Off) > 0 && slices.Contains(sc.own.Off, proto.WatchOf(f.Kind, f.Key))
+}
+
 // last records a lasting finding: it holds now.
 func (sc *scan) last(f proto.Finding) {
+	if sc.off(f) {
+		return
+	}
 	f.Lasting = true
 	if _, ok := sc.lasting[f.Key]; !ok {
 		sc.lasting[f.Key] = f
@@ -468,6 +548,9 @@ func (sc *scan) last(f proto.Finding) {
 
 // event records something that happened since the last scan.
 func (sc *scan) event(f proto.Finding) {
+	if sc.off(f) {
+		return
+	}
 	f.Lasting = false
 	sc.events = append(sc.events, f)
 }

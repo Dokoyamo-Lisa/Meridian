@@ -8,6 +8,8 @@ import { navigate, setQuery, useLocation } from '../router'
 import { useLivePace, useSession } from '../session'
 import { Check, Empty, ErrorBox, Field, Menu, Meter, Modal, More, PageHead, Search, Seg, Skeleton, ask, errText, toast, toastError, usePoll, useResource, useShown } from '../ui'
 import { upgradedText } from './agentUpgrades'
+import { TuneSteps, allSteps, startTune, tuneReady } from './Tune'
+import { stepLabel } from '../tuning.ts'
 import { DynamicDNSFields, isName, PanelIPv6Note, confirmCloudflare } from './DynamicDNS'
 import { openConsole } from './consoleStore'
 import { restartEverywhere } from './restartAll'
@@ -425,6 +427,9 @@ export function Servers() {
                 </button>
               </Menu>
             )}
+            <a class="btn" href="/audit?tab=servers">
+              {t('Change settings')}
+            </a>
             <button class="btn primary" onClick={() => setQuery('add', '1')}>
               <Icon name="plus" size="sm" />
               {t('Add server')}
@@ -898,6 +903,9 @@ function ServerRow(props: { s: ServerBrief; picked: boolean; old: boolean; toggl
 export const portsHint = () =>
   t("As the provider lists them, e.g. 20000-20019. Where the provider's number differs from the server's, write public:server - e.g. 40001-40010:10001-10010 or 10022:22. Add /tcp or /udp if only one is forwarded. Protocols and forwards then use only these ports, and links carry the provider's numbers.")
 
+/** Whether the last server was added with the one-click setup. */
+const SETUP_NEW = 'rl-setup-new'
+
 function AddServer(props: { onClose: () => void }) {
   const [shared, setShared] = useState(false)
   const [name, setName] = useState('')
@@ -907,6 +915,8 @@ function AddServer(props: { onClose: () => void }) {
   const [cf, setCf] = useState(false)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
+  const [setup, setSetup] = useState(() => localStorage.getItem(SETUP_NEW) === '1')
+  const [steps, setSteps] = useState(allSteps)
 
   const submit = async (e: Event) => {
     e.preventDefault()
@@ -925,6 +935,17 @@ function AddServer(props: { onClose: () => void }) {
               ddns_cloudflare: cf && isName(address.trim()),
             },
       )
+      if (!shared) localStorage.setItem(SETUP_NEW, setup ? '1' : '')
+      if (!shared && setup) {
+        // the server is there already: what the setup refuses is told, and can be done on its page
+        await startTune(r.server.id, steps).then(
+          (x) => {
+            const bad = x.steps.find((y) => y.state === 'failed')
+            if (bad) toast(`${stepLabel(bad.key)}: ${bad.detail}`)
+          },
+          (e) => toast(`${t('One-click setup')}: ${errText(e)}`),
+        )
+      }
       navigate(shared ? `/servers/${r.server.id}` : `/servers/${r.server.id}?setup=1`)
     } catch (e) {
       setErr(errText(e))
@@ -941,7 +962,7 @@ function AddServer(props: { onClose: () => void }) {
           <button class="btn ghost" onClick={props.onClose}>
             {t('Cancel')}
           </button>
-          <button class="btn primary" form="add-server" disabled={busy || !name.trim()}>
+          <button class="btn primary" form="add-server" disabled={busy || !name.trim() || (!shared && setup && !tuneReady(steps))}>
             {busy ? <span class="spin" /> : shared ? t('Add and show the share code') : t('Add and show me what to do')}
           </button>
         </>
@@ -991,6 +1012,11 @@ function AddServer(props: { onClose: () => void }) {
                 <input class="input mono" value={ports} placeholder="20000-20019" onInput={(e) => setPorts(e.currentTarget.value)} autoComplete="off" spellcheck={false} required />
               </Field>
             )}
+            <Check checked={setup} onChange={setSetup} label={t('One-click setup')} hint={t('BBR + fq, fail2ban, SSH on a high port and by keys only - done once it connects; what it has already is skipped.')} />
+            {setup && <TuneSteps value={steps} onChange={setSteps} disabled={busy} />}
+            <p class="faint" style="margin-bottom:0">
+              {t('Once it is connected, it protects itself the way you chose for new servers under Security › Protection.')}
+            </p>
           </>
         )}
       </form>

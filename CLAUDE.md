@@ -28,6 +28,13 @@ step-by-step procedures.
   a browser session after a confirmation - never by itself, never from a token, MCP or the bot. The
   agent (`internal/agent/protect`) checks the target again, refuses Rosélune's own and the system's
   own, never locks the supervisor out, and keeps what undoing needs on the server.
+  The one exception, by the owner's decision: a server added to the panel starts with the parts
+  of the security mode the supervisor chose for new servers (Security › Protection, `newGuard`;
+  `ssh_ban`, `keys_only`, `harden` and `updates` unless they changed it - `stop_miners`, which ends a
+  program, is never on by itself); turned off on a server, they stay off there.
+  The one-click setup (`tune.go`, `internal/agent/tune`) and the turtle shell (`shell.go`) follow the same rule: a browser and
+  a confirmation. They never lock the supervisor out: SSH's old port closes only once the new one was seen from outside or
+  the supervisor says so, and a shell starts on trial with a server left outside.
 - **English is the source language** for UI text, messages, subscription group names and docs.
   The UI also supports Simplified and Traditional Chinese through `web/src/i18n.ts` and its
   catalogs; keep both catalogs and their placeholders in sync. API errors and agent reports stay
@@ -55,7 +62,7 @@ step-by-step procedures.
   stay blackholes wherever the agent has not set them up.
 - **Only working protocol combinations**: `xraySettings.check` refuses anything that would not work
   on the server or in the listed apps, and app support is computed by the subscription renderers.
-- **External services: reputable providers over HTTPS only** (GitHub, Let's Encrypt, DB-IP,
+- **External services: reputable providers over HTTPS only** (GitHub, Let's Encrypt, DB-IP, IP2Location,
   Cloudflare). Never Chinese services, mirrors or CDNs, and never plain-HTTP endpoints.
 
 ## Commands
@@ -97,6 +104,9 @@ UI only: `cd web && npm run dev` (proxies /api to 127.0.0.1:18080).
   their mark between `<!--logo-->` markers (the panel swaps it).
 - Looks: Romance is the default (`siteTones[0]`); `default_tone` "auto" follows the device (Ice or
   Paper). A panel's settings from before 1.3 are moved once by `adoptIdentity` (identity.go).
+- License: PolyForm Noncommercial 1.0.0 from 1.7.5 on (`LICENSE`, `COMMERCIAL.md`), AGPL-3.0 up to 1.7.4. Take no
+  outside contribution without its author's written agreement to both this license and commercial ones, and no copyleft
+  code. Libraries' licenses go into a release's `THIRD-PARTY.txt` (`deploy/third-party.sh`).
 - Deployment is documented for AI agents in `skills/meridian-deploy/` (and `AGENTS.md`): when the
   installer, CLI or API change, update that skill and its scripts too.
 

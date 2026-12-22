@@ -22,18 +22,12 @@
 
 /* ------------------------------------------------------------------ the section */
 .dbx { --dbx-strand: var(--accent-ink); --dbx-line: var(--line); padding-bottom: 8px; }
-.dbx-head { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 24px; margin-bottom: 18px; }
-.dbx-head .dbm { filter: drop-shadow(0 6px 18px color-mix(in srgb, var(--accent) 25%, transparent)); }
-.dbx-title h2 { margin: 0 0 8px; font: 300 20px/1 var(--font); letter-spacing: .48em; text-transform: uppercase; color: var(--ink); }
-.dbx-title p { margin: 0; max-width: 560px; color: var(--ink-3); font-size: 13px; line-height: 1.6; }
-.dbx-stats { display: flex; margin: 0; }
-.dbx-stats > div { padding: 2px 20px; border-left: 1px solid var(--line); }
-.dbx-stats dt { font-size: 9.5px; font-weight: 500; letter-spacing: .26em; text-transform: uppercase; color: var(--ink-3); }
-.dbx-stats dd { margin: 8px 0 0; font: 200 30px/1 var(--font); font-variant-numeric: tabular-nums; color: var(--ink); }
-.dbx-stats dd small { font-size: 13px; color: var(--ink-3); margin-left: 2px; }
 
 .dbx-bar { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
-.dbx-bar .input { width: min(340px, 100%); }
+.dbx-found { font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--ink-3); }
+.dbx-found.ok { color: var(--good); }
+.dbx-found.bad { color: var(--crit); }
+.dbx-bar .search { flex: 0 1 320px; }
 
 /* ------------------------------------------------------------------ the map */
 .dbx-stage { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; align-items: start; }
@@ -131,15 +125,13 @@
 .modal .dbx-warn { margin: 10px 0 0; }
 
 /* ------------------------------------------------------------------ the lines as text */
-.dbx-lines { margin-top: 22px; }
-.dbx-lines h3 { display: flex; align-items: baseline; gap: 12px; margin: 0 0 8px; font-size: 9.5px; font-weight: 500; letter-spacing: .3em; text-transform: uppercase; color: var(--ink-3); }
-.dbx-lines h3 small { letter-spacing: .08em; text-transform: none; font-size: 11px; color: var(--ink-4); }
+.dbx-lines { margin-bottom: 18px; }
 .dbx-card { position: relative; border-top: 1px solid var(--line); padding: 4px 0 6px; transition: background .2s; }
 .dbx-card:hover { background: color-mix(in srgb, var(--hover) 45%, transparent); }
-.dbx-row { display: grid; grid-template-columns: 30px minmax(0, 1fr) auto; align-items: center; gap: 6px 12px; padding: 7px 6px; }
+.dbx-row { display: grid; grid-template-columns: 70px minmax(0, 1fr) auto; align-items: center; gap: 6px 12px; padding: 7px 6px; }
 .dbx-row.backup { position: relative; margin-left: 30px; padding-top: 3px; padding-bottom: 3px; }
 .dbx-row.backup::before { content: ""; position: absolute; left: -16px; top: -8px; bottom: 50%; width: 12px; border-left: 1px dashed color-mix(in srgb, var(--warn) 70%, transparent); border-bottom: 1px dashed color-mix(in srgb, var(--warn) 70%, transparent); }
-.dbx-badge { display: grid; place-items: center; width: 26px; height: 20px; font: 600 9.5px/1 var(--font); letter-spacing: .06em; border: 1px solid var(--dbx-strand); color: var(--dbx-strand); }
+.dbx-badge { display: grid; place-items: center; width: max-content; min-width: 40px; height: 22px; padding: 0 7px; font: 500 11px/1 var(--font); border: 1px solid var(--dbx-strand); border-radius: 6px; color: var(--dbx-strand); }
 .dbx-badge.backup { border-style: dashed; border-color: var(--warn); color: var(--warn); }
 .dbx-row.direct .dbx-badge { border-color: var(--crit); color: var(--crit); }
 .dbx-path { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; }
@@ -163,7 +155,7 @@
 .dbx-row-meta { display: flex; align-items: center; gap: 6px; font-size: 11.5px; color: var(--ink-3); white-space: nowrap; }
 .dbx-row-meta > span { margin-right: 6px; }
 .dbx-card.broken .dbx-row.main .dbx-stop b { color: var(--crit); }
-.dbx-broken { display: block; margin: 0 0 6px 42px; color: var(--crit); font-size: 12px; }
+.dbx-broken { display: block; margin: 0 0 6px 88px; color: var(--crit); font-size: 12px; }
 
 /* the inspector's "on" list */
 .dbx-on { display: flex; flex-direction: column; gap: 4px; }
@@ -204,11 +196,11 @@
   .dbx-insp { position: static; max-height: none; }
 }
 @media (max-width: 760px) {
-  .dbx-head { grid-template-columns: auto minmax(0, 1fr); }
-  .dbx-stats { grid-column: 1 / -1; }
-  .dbx-stats > div:first-child { border-left: 0; padding-left: 0; }
-  .dbx-row { grid-template-columns: 30px minmax(0, 1fr); }
-  .dbx-row-meta { grid-column: 2; }
+  .dbx-row { grid-template-columns: minmax(0, 1fr); }
+  .dbx-row-meta { margin-left: -8px; }
+  .dbx-broken { margin-left: 6px; }
+  .dbx-lines > .dbx-bar { flex-wrap: wrap; }
+  .dbx-bar .search { flex: 1 1 100%; }
 }
 @media (prefers-reduced-motion: reduce) {
   .dbm-ripple, .dbx-flow, .dbx-insp, .dbx-menu, .rx-cable::after, .rx-plate, .pp-live .flow, .pp-peer { animation: none; }
@@ -224,7 +216,6 @@
 :root[data-theme="stranding"] .dbx-strand { filter: drop-shadow(0 0 3px rgba(80, 140, 255, .6)); }
 :root[data-theme="stranding"] .dbx-edge.backup .dbx-strand { filter: none; }
 :root[data-theme="stranding"] :is(.rx-plate, .dbx-tpl, .pp-peer, .pp-from, .pp-ports) { background: rgba(10, 17, 30, .82); }
-:root[data-theme="stranding"] .dbx-stats dd { text-shadow: 0 0 18px rgba(80, 140, 255, .35); }
 
 /* ------------------------------------------------------------------ Protocols, Modern layout (pages/ProtoModern.tsx) */
 .pm-map { margin-bottom: 14px; border: 1px solid var(--line); }
@@ -433,5 +424,5 @@
 :root[data-theme="stranding"] .pp-scroll { background: rgba(6, 11, 22, .5); border-color: rgba(150, 185, 240, .18); }
 :root[data-theme="stranding"] .pp-live path { filter: drop-shadow(0 0 5px #6fa4ff); }
 :root[data-theme="stranding"] .pp-live path.flow { stroke: #e4efff; }
-:root[data-theme="stranding"] .rx-step, :root[data-theme="stranding"] .dbx-stats dd { text-shadow: 0 0 16px rgba(80, 140, 255, .4); }
+:root[data-theme="stranding"] .rx-step { text-shadow: 0 0 16px rgba(80, 140, 255, .4); }
 .dbx-node { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }

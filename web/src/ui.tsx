@@ -565,6 +565,21 @@ export function Seg<T extends string | number>(props: { value: T; options: [T, s
   )
 }
 
+/** One part of a long form: a line that says what it holds, opened to change it. */
+export function Part(props: { title: string; said: ComponentChildren; open: boolean; onToggle: () => void; children: ComponentChildren }) {
+  return (
+    <section class="pt">
+      <button type="button" aria-expanded={props.open} onClick={props.onToggle}>
+        <b>{props.title}</b>
+        {!props.open && <span>{props.said}</span>}
+        {props.open && <span />}
+        <Icon name="chevron" size="sm" />
+      </button>
+      {props.open && <div class="pt-body">{props.children}</div>}
+    </section>
+  )
+}
+
 export function Tabs<T extends string>(props: { value: T; tabs: [T, string, number?][]; onChange: (v: T) => void }) {
   // on a narrow screen the strip scrolls: the chosen tab is kept in view
   const strip = useRef<HTMLDivElement>(null)

@@ -233,6 +233,20 @@ func (c *Client) UploadCapture(ctx context.Context, id string, off int64, data [
 	return nil
 }
 
+// Speeds sends the speeds now on their own channel; the answer says how often to go on (SpeedAck).
+func (c *Client) Speeds(ctx context.Context, s *proto.SpeedNow) (proto.SpeedAck, error) {
+	var ack proto.SpeedAck
+	plain, err := json.Marshal(s)
+	if err != nil {
+		return ack, err
+	}
+	_, body, err := c.do(ctx, http.MethodPost, proto.SpeedPath, plain)
+	if err != nil {
+		return ack, err
+	}
+	return ack, json.Unmarshal(body, &ack)
+}
+
 // Report sends a report and returns the panel's answer: the acknowledged batch sequence, and whether
 // the next report may leave out what has not changed (ReportAck.Same).
 func (c *Client) Report(ctx context.Context, rep *proto.Report) (proto.ReportAck, error) {

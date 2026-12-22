@@ -440,7 +440,7 @@ func (p *Panel) handlePasskeyLoginFinish(w http.ResponseWriter, r *http.Request)
 	}
 	if cred.Authenticator.CloneWarning {
 		p.event(a.ID, "warn", "login_failed", 0, 0, a.ID, fmt.Sprintf("A passkey of %s from %s counted backwards - it may have been copied, so it was not accepted. "+
-			"Remove it in Settings › Security if you do not recognise this", a.Username, ip), nil)
+			"Remove it in Security › Your sign-in if you do not recognise this", a.Username, ip), nil)
 		writeErr(w, errStatus(http.StatusUnauthorized, "the passkey was not accepted - try again, or sign in with your password"))
 		return
 	}

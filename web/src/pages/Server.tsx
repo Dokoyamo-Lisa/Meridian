@@ -3,20 +3,24 @@ import { AccessView, PanelEvent, Forward, Place, Server, bits, bytes, size, date
 import { intlLocale, t, tCount } from '../i18n.ts'
 import { Icon } from '../icons'
 import { navigate, setQuery, useLocation } from '../router'
-import { AreaChart, Ago, Check, Code, Crumb, Empty, ErrorBox, Field, Loading, Menu, Meter, Modal, PageHead, Seg, Toggle, ask, errText, run, toast, useAsync, usePoll, SECONDARY, EVENTS, Defer, Skeleton, useResource } from '../ui'
+import { AreaChart, Ago, Check, Code, Crumb, Empty, ErrorBox, Field, Loading, Menu, Meter, Modal, PageHead, Part, Seg, Toggle, ask, errText, run, toast, useAsync, usePoll, SECONDARY, EVENTS, Defer, Skeleton, useResource } from '../ui'
 import { useLivePace } from '../session'
 import { EventList } from './events'
 import { HealthCard } from './Health'
-import { ProtocolCard, waitAction } from './Protocols'
+import { waitAction } from '../action'
+import { ProtocolCard } from './Protocols'
 import { StatusWord, portsHint } from './Servers'
 import { ScanButton, ServerSetup } from './Setup'
-import { CountryPicker, countryName } from './Access'
+import { countryName } from './Access'
+import { CountryRuleEdit } from './CountryRule'
 import { RouteNotes } from './RouteNotes'
 import { PanelLinkCard } from './PanelLink'
 import { DynamicDNSCard, DynamicDNSFields, isName, confirmCloudflare } from './DynamicDNS'
 import { openConsole } from './consoleStore'
 import { ShareCodeBox, SharingPanel } from './Sharing'
 import { AccessControl } from './AccessControl'
+import { ShellDialog, ShellNote } from './Shell'
+import { SSHMoveNote, TuneDialog } from './Tune'
 import { PrepSummary, PrepareCard, ReinstallDialog, SetupScriptPanel } from './ServerPrep'
 
 interface Metric {
@@ -75,7 +79,7 @@ function ServerActivity(props: { id: number }) {
       <div class="ph">
         <span class="pn">10</span>
         <h2 class="h">{t('Activity')}</h2>
-        <a class="pm" href={`/monitor?tab=events&server=${props.id}`}>
+        <a class="pm" href={`/audit?tab=events&server=${props.id}`}>
           {t('All events')}
         </a>
       </div>
@@ -92,6 +96,8 @@ export function ServerPage(props: { id: number }) {
   const [install, setInstall] = useState('')
   const [shareCode, setShareCode] = useState('')
   const [reinstall, setReinstall] = useState<'' | 'keep' | 'clean'>('')
+  const [tuning, setTuning] = useState(false)
+  const [shell, setShell] = useState<Server[] | null>(null)
   usePoll(() => void res.reload(), useLivePace(10000), [props.id])
 
   if (!res.data) return res.error ? <><Crumb href="/servers" label={t('Servers')} /><ErrorBox error={res.error} retry={res.reload} /></> : <Loading />
@@ -211,6 +217,19 @@ export function ServerPage(props: { id: number }) {
               {t('Edit')}
             </button>
             <Menu label={t('More actions')}>
+              {!srv.guest && srv.status !== 'pending' && (
+                <>
+                  <button onClick={() => setTuning(true)}>
+                    <Icon name="zap" size="sm" />
+                    {t('One-click setup…')}
+                  </button>
+                  <button onClick={() => void run(async () => setShell(await get<Server[]>('/api/servers')))}>
+                    <Icon name="shield" size="sm" />
+                    {t('Turtle shell…')}
+                  </button>
+                  <div class="sep" />
+                </>
+              )}
               {srv.status === 'online' && (
                 <>
                   <button onClick={() => action('restart_xray', t('Restart Xray?'), disruptive(t('Xray restarts on {name}. Only needed when the panel says a restart is pending.', { name: srv.name })), t('Restart Xray'), true)}>
@@ -388,6 +407,10 @@ export function ServerPage(props: { id: number }) {
           </button>
         </div>
       )}
+      <SSHMoveNote server={srv} onChanged={res.reload} />
+      <ShellNote server={srv} onChanged={res.reload} />
+      {tuning && <TuneDialog servers={[srv]} onClose={() => (setTuning(false), void res.reload())} />}
+      {shell && <ShellDialog servers={[srv]} all={shell} onClose={() => setShell(null)} onChanged={res.reload} />}
       {srv.apply_errors && (
         <div class="callout crit">
           <Icon name="alert" size="sm" />
@@ -634,7 +657,7 @@ export function ServerPage(props: { id: number }) {
                 ? t('{price} {currency} per {cycle}', {
                     price: srv.price,
                     currency: srv.currency || '',
-                    cycle: ({ month: t('month'), quarter: t('quarter'), half: t('half'), year: t('year') } as Record<string, string>)[srv.billing_cycle || 'month'] || srv.billing_cycle || t('month'),
+                    cycle: ({ month: t('month'), quarter: t('quarter'), half: t('half-year'), year: t('year') } as Record<string, string>)[srv.billing_cycle || 'month'] || srv.billing_cycle || t('month'),
                   })
                 : '—'}
             </dd>
@@ -888,6 +911,8 @@ function EditServer(props: { server: Server; onClose: () => void; onSaved: () =>
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
 
+  const [open, setOpen] = useState('')
+  const part = (key: string) => ({ open: open === key, onToggle: () => setOpen(open === key ? '' : key) })
   const hy2 = v.nodes.filter((n) => n.kind === 'hysteria2').length
   const save = async (e: Event) => {
     e.preventDefault()
@@ -972,81 +997,83 @@ function EditServer(props: { server: Server; onClose: () => void; onSaved: () =>
           </Field>
         </div>
         <DynamicDNSFields address={address} cloudflare={cf} setCloudflare={setCf} />
-        <Field label={t('Ports from the provider')} hint={<>{t('Only for servers whose provider decides their ports (NAT servers, LXC and Incus containers) - empty = every port.')} {portsHint()}</>}>
-          <input class="input mono" value={ports} placeholder={t('every port')} onInput={(e) => setPorts(e.currentTarget.value)} autoComplete="off" spellcheck={false} />
-        </Field>
-        <Field
-          label={t('IP version')}
-          hint={
-            ipv === 'ipv4'
-              ? t('Protocols reach sites over IPv4 only, links use the IPv4 address, and WireGuard tunnels carry no IPv6. Xray takes it live; Hysteria2 protocols restart once.')
-              : ipv === 'ipv6'
-                ? t('Protocols reach sites over IPv6 only and links use the IPv6 address. Xray takes it live; Hysteria2 protocols restart once.')
-                : v.caps?.no_ipv6
-                  ? t('IPv6 is turned off in this server’s kernel, so it is used as IPv4 only.')
-                  : ipv !== (v.ip_version || '') && hy2 > 0
-                    ? t('Protocols reach sites over either; links use the IPv4 address when there is one. Xray takes it live; Hysteria2 protocols restart once.')
-                    : t('Protocols reach sites over either; links use the IPv4 address when there is one.')
-          }
-        >
-          <Seg
-            value={ipv}
-            onChange={setIpv}
-            options={[
-              ['', t('IPv4 and IPv6')],
-              ['ipv4', t('IPv4 only')],
-              ['ipv6', t('IPv6 only')],
-            ]}
-          />
-        </Field>
-        <div class="label" style="margin:6px 0 8px">
-          {t('Bandwidth plan')}
-        </div>
-        <div class="inline-fields">
-          <Field label={t('Monthly limit (GB)')} hint={t('0 or empty = unlimited. Only used for alerts - nothing is cut off.')}>
-            <input class="input" inputMode="numeric" value={limit} placeholder={t('unlimited')} onInput={(e) => setLimit(e.currentTarget.value.replace(/[^0-9]/g, ''))} />
+        <Part title={t('Ports and IP version')} said={`${ports.trim() || t('every port')} · ${ipv === 'ipv4' ? t('IPv4 only') : ipv === 'ipv6' ? t('IPv6 only') : t('IPv4 and IPv6')}`} {...part('net')}>
+          <Field label={t('Ports from the provider')} hint={<>{t('Only for servers whose provider decides their ports (NAT servers, LXC and Incus containers) - empty = every port.')} {portsHint()}</>}>
+            <input class="input mono" value={ports} placeholder={t('every port')} onInput={(e) => setPorts(e.currentTarget.value)} autoComplete="off" spellcheck={false} />
           </Field>
-          <Field label={t('Resets on day')}>
-            <input class="input" inputMode="numeric" value={reset} onInput={(e) => setReset(e.currentTarget.value.replace(/[^0-9]/g, ''))} />
+          <Field
+            label={t('IP version')}
+            hint={
+              ipv === 'ipv4'
+                ? t('Protocols reach sites over IPv4 only, links use the IPv4 address, and WireGuard tunnels carry no IPv6. Xray takes it live; Hysteria2 protocols restart once.')
+                : ipv === 'ipv6'
+                  ? t('Protocols reach sites over IPv6 only and links use the IPv6 address. Xray takes it live; Hysteria2 protocols restart once.')
+                  : v.caps?.no_ipv6
+                    ? t('IPv6 is turned off in this server’s kernel, so it is used as IPv4 only.')
+                    : ipv !== (v.ip_version || '') && hy2 > 0
+                      ? t('Protocols reach sites over either; links use the IPv4 address when there is one. Xray takes it live; Hysteria2 protocols restart once.')
+                      : t('Protocols reach sites over either; links use the IPv4 address when there is one.')
+            }
+          >
+            <Seg
+              value={ipv}
+              onChange={setIpv}
+              options={[
+                ['', t('IPv4 and IPv6')],
+                ['ipv4', t('IPv4 only')],
+                ['ipv6', t('IPv6 only')],
+              ]}
+            />
           </Field>
-        </div>
-        <Field label={t('Counts')}>
-          <Seg
-            value={mode}
-            onChange={setMode}
-            options={[
-              ['both', t('In + out')],
-              ['up', t('Out')],
-              ['down', t('In')],
-              ['max', t('Larger')],
-            ]}
-          />
-        </Field>
-        <div class="label" style="margin:6px 0 8px">
-          {t('Billing (for your records)')}
-        </div>
-        <div class="inline-fields">
-          <Field label={t('Price')}>
-            <input class="input" inputMode="decimal" value={price} onInput={(e) => setPrice(e.currentTarget.value.replace(/[^0-9.]/g, ''))} />
+        </Part>
+        <Part title={t('Bandwidth plan')} said={Number(limit) ? t('{n} GB a month, resets on day {day}', { n: limit, day: reset || 1 }) : t('unlimited')} {...part('plan')}>
+          <div class="inline-fields">
+            <Field label={t('Monthly limit (GB)')} hint={t('0 or empty = unlimited. Only used for alerts - nothing is cut off.')}>
+              <input class="input" inputMode="numeric" value={limit} placeholder={t('unlimited')} onInput={(e) => setLimit(e.currentTarget.value.replace(/[^0-9]/g, ''))} />
+            </Field>
+            <Field label={t('Resets on day')}>
+              <input class="input" inputMode="numeric" value={reset} onInput={(e) => setReset(e.currentTarget.value.replace(/[^0-9]/g, ''))} />
+            </Field>
+          </div>
+          <Field label={t('Counts')}>
+            <Seg
+              value={mode}
+              onChange={setMode}
+              options={[
+                ['both', t('In + out')],
+                ['up', t('Out')],
+                ['down', t('In')],
+                ['max', t('Larger')],
+              ]}
+            />
           </Field>
-          <Field label={t('Currency')}>
-            <input class="input" value={currency} maxLength={3} onInput={(e) => setCurrency(e.currentTarget.value.toUpperCase())} />
+        </Part>
+        <Part title={t('Billing (for your records)')} said={[Number(price) ? `${price} ${currency}` : '', expires].filter(Boolean).join(' · ') || t('None')} {...part('bill')}>
+          <div class="inline-fields">
+            <Field label={t('Price')}>
+              <input class="input" inputMode="decimal" value={price} onInput={(e) => setPrice(e.currentTarget.value.replace(/[^0-9.]/g, ''))} />
+            </Field>
+            <Field label={t('Currency')}>
+              <input class="input" value={currency} maxLength={3} onInput={(e) => setCurrency(e.currentTarget.value.toUpperCase())} />
+            </Field>
+            <Field label={t('Every')}>
+              <select class="input" value={cycle} onChange={(e) => setCycle(e.currentTarget.value)}>
+                <option value="month">{t('Month')}</option>
+                <option value="quarter">{t('Quarter')}</option>
+                <option value="half">{t('Half year')}</option>
+                <option value="year">{t('Year')}</option>
+              </select>
+            </Field>
+            <Field label={t('Renews on')}>
+              <input class="input" type="date" value={expires} onInput={(e) => setExpires(e.currentTarget.value)} />
+            </Field>
+          </div>
+        </Part>
+        <Part title={t('Note')} said={note.trim().split('\n')[0] || t('None')} {...part('note')}>
+          <Field label={t('Note')}>
+            <textarea class="input" value={note} maxLength={2000} onInput={(e) => setNote(e.currentTarget.value)} />
           </Field>
-          <Field label={t('Every')}>
-            <select class="input" value={cycle} onChange={(e) => setCycle(e.currentTarget.value)}>
-              <option value="month">{t('Month')}</option>
-              <option value="quarter">{t('Quarter')}</option>
-              <option value="half">{t('Half year')}</option>
-              <option value="year">{t('Year')}</option>
-            </select>
-          </Field>
-          <Field label={t('Renews on')}>
-            <input class="input" type="date" value={expires} onInput={(e) => setExpires(e.currentTarget.value)} />
-          </Field>
-        </div>
-        <Field label={t('Note')}>
-          <textarea class="input" value={note} maxLength={2000} onInput={(e) => setNote(e.currentTarget.value)} />
-        </Field>
+        </Part>
       </form>
     </Modal>
   )
@@ -1225,7 +1252,7 @@ function CountryRulePanel(props: { server: Server; onChanged: () => void }) {
       )}
       {editing && g && (
         <CountryRuleEdit
-          server={srv}
+          servers={[srv]}
           global={desc(g.mode, g.countries)}
           onClose={() => setEditing(false)}
           onSaved={() => {
@@ -1236,90 +1263,6 @@ function CountryRulePanel(props: { server: Server; onChanged: () => void }) {
         />
       )}
     </section>
-  )
-}
-
-function CountryRuleEdit(props: { server: Server; global: string; onClose: () => void; onSaved: () => void }) {
-  const v = props.server
-  const [follow, setFollow] = useState<'' | 'off' | 'own'>(v.country_mode === '' ? '' : v.country_mode === 'off' ? 'off' : 'own')
-  const [mode, setMode] = useState<'block' | 'allow'>(v.country_mode === 'allow' ? 'allow' : 'block')
-  const [ccs, setCcs] = useState<string[]>(v.countries || [])
-  const [busy, setBusy] = useState(false)
-  const [err, setErr] = useState('')
-  const save = async (e: Event) => {
-    e.preventDefault()
-    if (follow === 'own' && mode === 'allow' && ccs.length > 0) {
-      const ok = await ask({
-        title: t('Allow only these countries?'),
-        body: <p style="margin-top:0">{t('Everyone connecting from any other country is refused on {name}, and their open connections are cut.', { name: v.name })}</p>,
-        confirm: t('Save rule'),
-        danger: true,
-      })
-      if (!ok) return
-    }
-    setBusy(true)
-    setErr('')
-    try {
-      await patch(`/api/servers/${v.id}`, { country_mode: follow === 'own' ? mode : follow, countries: follow === 'own' ? ccs : [] })
-      toast(t('Saved - the server applies it within seconds'))
-      props.onSaved()
-    } catch (e) {
-      setErr(errText(e))
-    } finally {
-      setBusy(false)
-    }
-  }
-  return (
-    <Modal
-      title={t('Country rule for {name}', { name: v.name })}
-      onClose={props.onClose}
-      wide
-      footer={
-        <>
-          <button class="btn ghost" onClick={props.onClose}>
-            {t('Cancel')}
-          </button>
-          <button class="btn primary" form="cc-edit" disabled={busy || (follow === 'own' && ccs.length === 0)}>
-            {busy ? <span class="spin" /> : t('Save')}
-          </button>
-        </>
-      }
-    >
-      <form id="cc-edit" onSubmit={save}>
-        {err && <ErrorBox error={err} />}
-        <Seg<'' | 'off' | 'own'>
-          value={follow}
-          onChange={setFollow}
-          options={[
-            ['', t('Follow the rule for all servers')],
-            ['off', t('No rule on this server')],
-            ['own', t('Its own rule')],
-          ]}
-        />
-        <p class="muted">
-          {follow === ''
-            ? t('The rule for all servers: {rule}. Change it on the Access page.', { rule: props.global })
-            : follow === 'off'
-              ? t('Every country can connect to this server.')
-              : ''}
-        </p>
-        {follow === 'own' && (
-          <>
-            <Field label={t('This server')}>
-              <Seg<'block' | 'allow'>
-                value={mode}
-                onChange={setMode}
-                options={[
-                  ['block', t('Blocks these countries')],
-                  ['allow', t('Allows only these countries')],
-                ]}
-              />
-            </Field>
-            <CountryPicker value={ccs} onChange={setCcs} />
-          </>
-        )}
-      </form>
-    </Modal>
   )
 }
 

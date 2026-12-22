@@ -23,21 +23,21 @@ import (
 //	               condition did not go
 //
 // The server's own (risk_id 0): baseline - a new record of what is normal, with why as far as the
-// panel can tell; scan_gap - scans that did not come (every 5 minutes is normal); dropped - findings
+// panel can tell; scan_gap - scans that did not come (every 15 minutes is normal; agents before 1.7.5: every 5); dropped - findings
 // over the 500 one report may carry.
 
-const scanEvery = 5 * 60
+const scanEvery = 15 * 60
 
 func riskEventTx(tx *sql.Tx, server, risk, ts int64, kind, actor, detail, evidence string, ref int64) error {
 	_, err := tx.Exec(`INSERT INTO risk_events (server_id, risk_id, ts, kind, actor, detail, evidence, ref_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-		server, risk, ts, kind, truncate(actor, 120), truncate(detail, 1000), truncate(evidence, 4000), ref)
+		server, risk, ts, kind, truncate(actor, 120), truncate(detail, 1000), truncate(evidence, 12000), ref)
 	return err
 }
 
 // findingEvent keeps one report of a finding, with what the agent said.
 func findingEvent(tx *sql.Tx, server, risk int64, f proto.Finding, status string) error {
 	ev, _ := json.Marshal(map[string]any{"kind": f.Kind, "severity": f.Severity, "title": f.Title, "detail": f.Detail,
-		"lasting": f.Lasting, "fix": f.Fix, "status_after": status})
+		"lasting": f.Lasting, "fix": f.Fix, "status_after": status, "process": f.Evidence})
 	return riskEventTx(tx, server, risk, f.At, "found", "", f.Title, string(ev), 0)
 }
 

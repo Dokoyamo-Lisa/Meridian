@@ -47,7 +47,7 @@ function getGroupList(): [string, string, string][] {
     ['users', t('Users'), t('Data used up (the servers stop serving that user until their data starts over), access ended or ending within 3 days, more devices than allowed. A notification only tells.')],
     ['certificates', t('Certificates'), t('Shared certificates that expire within 14 days.')],
     ['security', t('Sign-ins and security'), t('Every sign-in and failed sign-in, networks blocked after failed sign-ins, passkeys added or removed, password and two-factor changes, new API tokens.')],
-    ['health', t('Health risks'), t("High and critical findings of the servers' health checks: a crypto-miner, a new account or SSH key, a program run from a temporary folder, Rosélune's own programs changed. Nothing is stopped by them.")],
+    ['health', t('Health risks'), t("High and critical findings of the servers' health checks - a crypto-miner, a new account or SSH key, a program run from a temporary folder, Rosélune's own programs changed - and programs that keep using over 30% of a processor core. Nothing is stopped by them.")],
   ]
 }
 

@@ -6,7 +6,7 @@
 // up over them, faintly - so the night never blurs. It is the same world, cut and projected as
 // the night's picture (fwroads.ts). The coasts come from the status page's own coastline file
 // (Natural Earth, public domain); without it the graticule is drawn alone.
-import { LON0, LON1, MAP_H, MAP_W, mapXY } from './fwroads'
+import { type Frame, LON0, LON1, MAP_H, MAP_W, mapXY, WORLD } from './fwroads'
 
 // what the map shows: a point p of the map lands on the screen at o + p * K (in CSS pixels)
 export interface Cam {
@@ -20,6 +20,7 @@ interface Ring {
   box: [number, number, number, number] // x0, y0, x1, y1 in map units
 }
 let rings: Ring[] | null = null
+let coast: { q: number; lines: number[][] } | null = null
 let asked: Promise<void> | null = null
 
 // each coastline a start and then steps, in hundredths of a degree; a ring that crosses the place where
@@ -31,53 +32,59 @@ export function loadCoast() {
       if (!r.ok) return
       const d = (await r.json()) as { kind?: string; q: number; lines: number[][] }
       if (d.kind !== 'coast' || !Array.isArray(d.lines)) return
-      const out: Ring[] = []
-      for (const l of d.lines) {
-        const pts: [number, number][] = []
-        let x = 0
-        let y = 0
-        let prev = 0
-        let shift = 0
-        for (let i = 0; i + 1 < l.length; i += 2) {
-          x += l[i]
-          y += l[i + 1]
-          let lon = x / d.q
-          // the same ring carried on across 180°
-          if (pts.length) {
-            while (lon + shift - prev > 180) shift -= 360
-            while (prev - (lon + shift) > 180) shift += 360
-          }
-          lon += shift
-          prev = lon
-          pts.push([y / d.q, lon])
-        }
-        if (pts.length < 3 || Math.max(...pts.map((p) => p[0])) < -56) continue
-        const mean = pts.reduce((a, p) => a + p[1], 0) / pts.length
-        const base = Math.floor((mean - LON0) / 360) * 360
-        for (const off of [-360, 0, 360]) {
-          const lo = pts.map((p) => p[1] - base + off)
-          if (Math.max(...lo) < LON0 || Math.min(...lo) > LON1) continue
-          const path = new Path2D()
-          const box: Ring['box'] = [Infinity, Infinity, -Infinity, -Infinity]
-          pts.forEach((p, i) => {
-            const [px, py] = mapXY(p[0], lo[i])
-            if (i) path.lineTo(px, py)
-            else path.moveTo(px, py)
-            box[0] = Math.min(box[0], px)
-            box[1] = Math.min(box[1], py)
-            box[2] = Math.max(box[2], px)
-            box[3] = Math.max(box[3], py)
-          })
-          path.closePath()
-          out.push({ path, box })
-        }
-      }
-      rings = out
+      coast = d
     } catch {
       /* the graticule alone */
     }
   })()
   return asked
+}
+function ringsOf(f?: Frame): Ring[] {
+  const [LO, HI] = f ? [f.lon0, f.lon1] : [LON0, LON1]
+  const d = coast
+  if (!d) return []
+  const out: Ring[] = []
+  for (const l of d.lines) {
+    const pts: [number, number][] = []
+    let x = 0
+    let y = 0
+    let prev = 0
+    let shift = 0
+    for (let i = 0; i + 1 < l.length; i += 2) {
+      x += l[i]
+      y += l[i + 1]
+      let lon = x / d.q
+      // the same ring carried on across 180°
+      if (pts.length) {
+        while (lon + shift - prev > 180) shift -= 360
+        while (prev - (lon + shift) > 180) shift += 360
+      }
+      lon += shift
+      prev = lon
+      pts.push([y / d.q, lon])
+    }
+    if (pts.length < 3 || Math.max(...pts.map((p) => p[0])) < -56) continue
+    const mean = pts.reduce((a, p) => a + p[1], 0) / pts.length
+    const base = Math.floor((mean - LO) / 360) * 360
+    for (const off of [-360, 0, 360]) {
+      const lo = pts.map((p) => p[1] - base + off)
+      if (Math.max(...lo) < LO || Math.min(...lo) > HI) continue
+      const path = new Path2D()
+      const box: Ring['box'] = [Infinity, Infinity, -Infinity, -Infinity]
+      pts.forEach((p, i) => {
+        const [px, py] = mapXY(p[0], lo[i], f)
+        if (i) path.lineTo(px, py)
+        else path.moveTo(px, py)
+        box[0] = Math.min(box[0], px)
+        box[1] = Math.min(box[1], py)
+        box[2] = Math.max(box[2], px)
+        box[3] = Math.max(box[3], py)
+      })
+      path.closePath()
+      out.push({ path, box })
+    }
+  }
+  return out
 }
 
 // the night's picture as brightness, 0 to 255, two cells a map unit (night-map.webp is 2880 by 1228)
@@ -176,6 +183,7 @@ function drawLights(ctx: CanvasRenderingContext2D, K: number, vx0: number, vy0: 
 export function drawLand(ctx: CanvasRenderingContext2D, W: number, H: number, dpr: number, cam: Cam, day: boolean, zoom: number) {
   ctx.setTransform(1, 0, 0, 1, 0, 0)
   ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height)
+  rings ||= coast && ringsOf()
   const K = cam.K
   // by night the picture, then - as it is zoomed past what it holds - its lights as dots and the coasts
   const dots = day ? 0 : dotsAt(K)
@@ -275,4 +283,118 @@ export function drawLand(ctx: CanvasRenderingContext2D, W: number, H: number, dp
     for (const r of shown) ctx.stroke(r.path)
   }
   ctx.restore()
+}
+
+// ---------------------------------------------------------------- the world under snow (Silent Night)
+
+// firs on the land, at places that stay: more in the north, few in the tropics, and in the order they
+// show as the map is zoomed in
+let snowed: Ring[] | null = null // the coasts in this map's own frame: the whole world
+let firs: [number, number, number][] | null = null
+let lakes = new Set<Ring>() // rings of water inside the land
+function plant(ctx: CanvasRenderingContext2D) {
+  if (firs || !snowed) return
+  const rings = snowed
+  const out: [number, number, number][] = []
+  let seed = 7
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646
+  const big = rings.filter((r) => r.box[2] - r.box[0] > 14)
+  ctx.save()
+  ctx.setTransform(1, 0, 0, 1, 0, 0)
+  const inLand = (r: Ring, x: number, y: number) => x > r.box[0] && x < r.box[2] && y > r.box[1] && y < r.box[3] && ctx.isPointInPath(r.path, x, y, 'evenodd')
+  lakes = new Set(rings.filter((r) => big.some((o) => o !== r && r.box[2] - r.box[0] < o.box[2] - o.box[0] && inLand(o, (r.box[0] + r.box[2]) / 2, (r.box[1] + r.box[3]) / 2))))
+  for (let i = 0; i < 5200; i++) {
+    const x = rnd() * WORLD.w
+    const y = rnd() * (WORLD.h - 14)
+    // in clumps, by a slow wave; thinner toward the equator (about 60% down the map)
+    const clump = Math.sin(x * 0.045) * Math.cos(y * 0.06 + x * 0.013) * 0.5 + 0.5
+    if (rnd() > clump * (0.25 + Math.min(1, Math.abs(y / WORLD.h - 0.6) * 2))) continue
+    if (big.some((r) => !lakes.has(r) && inLand(r, x, y)) && ![...lakes].some((r) => inLand(r, x, y))) out.push([x, y, 0.75 + rnd() * 0.5])
+  }
+  ctx.restore()
+  firs = out
+}
+
+// draws the land as a shelf of snow over dark water, lit from the upper left, with firs on it
+export function drawSnow(ctx: CanvasRenderingContext2D, W: number, H: number, dpr: number, cam: Cam, day: boolean, zoom: number) {
+  ctx.setTransform(1, 0, 0, 1, 0, 0)
+  ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height)
+  snowed ||= coast && ringsOf(WORLD)
+  if (!snowed) return
+  const rings = snowed
+  plant(ctx)
+  const K = cam.K
+  const px = (n: number) => n / K
+  const vx0 = -cam.ox / K
+  const vy0 = -cam.oy / K
+  const vx1 = (W - cam.ox) / K
+  const vy1 = (H - cam.oy) / K
+  const seen = rings.filter((r) => r.box[2] >= vx0 && r.box[0] <= vx1 && r.box[3] >= vy0 && r.box[1] <= vy1)
+  const shown = seen.filter((r) => !lakes.has(r))
+  const at = (dx: number, dy: number) => ctx.setTransform(dpr * K, 0, 0, dpr * K, dpr * (cam.ox + dx), dpr * (cam.oy + dy))
+  ctx.lineJoin = 'round'
+  // ice along the shores
+  at(0, 0)
+  for (const [w, a] of [[16, 0.07], [8, 0.11]] as const) {
+    ctx.strokeStyle = day ? `rgba(255, 255, 255, ${a * 4})` : `rgba(150, 190, 255, ${a})`
+    ctx.lineWidth = px(w)
+    for (const r of shown) ctx.stroke(r.path)
+  }
+  // the shelf's side, in the shade, then its top
+  const side = Math.min(7, 3 + zoom)
+  ctx.fillStyle = day ? '#86a9d8' : '#142f6e'
+  for (let d = side; d > 0; d -= 1) {
+    at(0, d)
+    for (const r of shown) ctx.fill(r.path, 'evenodd')
+  }
+  at(0, 0)
+  const g = ctx.createLinearGradient(0, 0, WORLD.w * 0.2, WORLD.h)
+  if (day) {
+    g.addColorStop(0, '#ffffff')
+    g.addColorStop(1, '#e9f2fe')
+  } else {
+    g.addColorStop(0, '#6a8bcb')
+    g.addColorStop(1, '#2c4d8c')
+  }
+  ctx.fillStyle = g
+  for (const r of shown) ctx.fill(r.path, 'evenodd')
+  ctx.strokeStyle = day ? 'rgba(255, 255, 255, .95)' : 'rgba(196, 217, 255, .62)'
+  ctx.lineWidth = px(1)
+  for (const r of shown) ctx.stroke(r.path)
+  ctx.fillStyle = day ? '#a9c9f0' : '#0b2160'
+  for (const r of seen) if (lakes.has(r)) ctx.fill(r.path)
+  // the firs, a constant size on the screen, more of them the closer in
+  if (!firs) return
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+  const keep = Math.min(1, 0.32 * zoom * zoom)
+  const size = Math.min(17, 5.5 + 2.6 * zoom)
+  const tree = new Path2D()
+  const snow = new Path2D()
+  const n = Math.floor(firs.length * keep)
+  for (let i = 0; i < n; i++) {
+    const [mx, my, k] = firs[i]
+    const x = cam.ox + mx * K
+    const y = cam.oy + my * K
+    if (x < -9 || x > W + 9 || y < -4 || y > H + 18) continue
+    const s = size * k
+    for (const [top, w, base] of [[1, 0.24, 0.52], [0.76, 0.33, 0.24], [0.5, 0.42, 0]] as const) {
+      tree.moveTo(x, y - s * top)
+      tree.lineTo(x + s * w, y - s * base)
+      tree.lineTo(x - s * w, y - s * base)
+      tree.closePath()
+    }
+    // snow on the side the light comes from
+    snow.moveTo(x, y - s)
+    snow.lineTo(x - s * 0.24, y - s * 0.52)
+    snow.lineTo(x - s * 0.02, y - s * 0.62)
+    snow.closePath()
+    snow.moveTo(x - s * 0.1, y - s * 0.52)
+    snow.lineTo(x - s * 0.33, y - s * 0.24)
+    snow.lineTo(x - s * 0.02, y - s * 0.36)
+    snow.closePath()
+  }
+  ctx.fillStyle = day ? '#5f8bc6' : '#183573'
+  ctx.fill(tree)
+  ctx.fillStyle = day ? '#ffffff' : '#a4bfef'
+  ctx.fill(snow)
 }

@@ -126,7 +126,7 @@ export function whereIs(byNode: Map<number, Entry>, id: number) {
 export const wayText = (path: Entry[]) => path.map((e) => e.s.name).join(' → ')
 
 // everything a set of protocols passes to, main lines and backups, nearest first
-function downstream(byNode: Map<number, Entry>, ids: number[]) {
+export function downstream(byNode: Map<number, Entry>, ids: number[]) {
   const out: number[] = []
   const queue = [...ids]
   while (queue.length) {
@@ -143,7 +143,7 @@ function downstream(byNode: Map<number, Entry>, ids: number[]) {
 // tidy removes, among cands, the protocols made only for chains that nothing uses any more - no pass,
 // no backup, no traffic rule, no load balancer - looking at the panel as it is now, again until none
 // is left; it returns what it removed
-async function tidy(cands: number[]): Promise<string[]> {
+export async function tidy(cands: number[]): Promise<string[]> {
   if (!cands.length) return []
   const [servers, routing] = await Promise.all([get<Server[]>('/api/servers'), get<Routing>('/api/routing').catch(() => null)])
   const fresh = nodeMap(servers)
@@ -167,7 +167,7 @@ async function tidy(cands: number[]): Promise<string[]> {
   return names
 }
 
-const removedText = (names: string[]) =>
+export const removedText = (names: string[]) =>
   names.length ? ' ' + t('Removed {protocols} made only for it.', { protocols: tCount(names.length, '{n} protocol', '{n} protocols') }) : ''
 
 // ---------------------------------------------------------------- steps on lines (each asks first)
@@ -598,7 +598,7 @@ export function RouteEditor(props: { mode: RouteMode; servers: Server[]; byNode:
             {names.map((n, i) => (
               <li class={i === 0 && fixed ? 'fixed' : ''}>{n}</li>
             ))}
-            <li class="sites">{t('Sites')}</li>
+            <li class="sites">{t('Websites')}</li>
           </ol>
           {mode.kind === 'backup' && (
             <p class="muted">
@@ -939,7 +939,7 @@ export function RouteEditor(props: { mode: RouteMode; servers: Server[]; byNode:
           )}
           <div class="rx-sites">
             <Icon name="globe" size="sm" />
-            <b>{t('Sites')}</b>
+            <b>{t('Websites')}</b>
             {hops.length > 0 && !follows(last) && XRAY.includes(kindOf(last)) ? (
               <select class="rx-ip" value={outIP} onChange={(e) => setOutIP(e.currentTarget.value as IPChoice)} aria-label={t('IP version traffic reaches sites with')}>
                 {ipChoices().map(([v, label]) => (

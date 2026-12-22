@@ -2,7 +2,7 @@ import { useState } from 'preact/hooks'
 import { AccessView, CountryRule, SiteAccess, flag, get, put } from '../api'
 import { currentLang, intlLocale, t, tCount } from '../i18n.ts'
 import { Icon } from '../icons'
-import { Ago, Check, Empty, ErrorBox, Field, Loading, PageHead, Seg, ask, errText, toast, useAsync, usePoll, SECONDARY } from '../ui'
+import { Ago, Check, Empty, ErrorBox, Field, Loading, Seg, ask, errText, toast, useAsync, usePoll, SECONDARY } from '../ui'
 
 const CODES = (
   'AD AE AF AG AI AL AM AO AQ AR AS AT AU AW AX AZ BA BB BD BE BF BG BH BI BJ BL BM BN BO BQ BR BS BT BV BW BY BZ CA CC CD CF CG CH CI CK CL CM CN CO CR CU CV CW ' +
@@ -155,14 +155,15 @@ export function inNet(ip: string, entry: string): boolean {
   return true
 }
 
-export function Access() {
+/** Security › Countries: who may connect, by country. */
+export function Countries() {
   const acc = useAsync(() => get<AccessView>('/api/access'))
   usePoll(() => void acc.reload(), SECONDARY)
   if (!acc.data) return acc.error ? <ErrorBox error={acc.error} retry={acc.reload} /> : <Loading />
   const v = acc.data
   return (
     <>
-      <PageHead title={t('Access')} sub={t('Who may connect, by country - to your servers, and to this site.')} />
+      <p class="muted" style="margin-top:0">{t('Who may connect, by country - to your servers, and to this site.')}</p>
       {!v.country_db && (
         <div class="callout warn">
           <Icon name="alert" size="sm" />

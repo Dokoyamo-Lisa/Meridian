@@ -83,7 +83,7 @@ func (p *Panel) onlineBySub(ctx context.Context, accountID int64) map[int64][]on
 			for _, ip := range u.IPs {
 				o := onlineIP{IP: ip.IP, ServerID: s.ID, Server: s.Name, NodeID: u.Node, Protocol: kinds[u.Node],
 					Since: ip.Since, Last: ip.Last}
-				if g := p.geo.Lookup(ip.IP); g != nil {
+				if g := p.geo.Where(ip.IP); g != nil {
 					o.Country, o.City, o.ASN, o.Org = g.Country, g.City, g.ASN, g.Org
 				}
 				out[u.Sub] = append(out[u.Sub], o)
@@ -729,20 +729,34 @@ func (p *Panel) apiUpdateSub(w http.ResponseWriter, r *http.Request, a *Account)
 	if err := in.validate(); err != nil {
 		return err
 	}
+	touch, err := p.changeSub(r.Context(), s, &in)
+	if err != nil {
+		return err
+	}
+	if touch {
+		p.touchAccount(s.AccountID)
+	}
+	writeJSON(w, http.StatusOK, p.subView(r, s, nil, false))
+	return nil
+}
+
+// changeSub writes the changes asked for (validated) to a user, and says whether the servers must hear
+// of them: the caller tells them, once for however many users it changes.
+func (p *Panel) changeSub(ctx context.Context, s *Sub, in *subInput) (bool, error) {
 	touch := false
 	wasOut := s.outOfData()
 	if in.Name != nil {
 		n := cleanName(*in.Name, 64)
 		if n == "" {
-			return errStatus(http.StatusBadRequest, "give the user a name (up to 64 characters)")
+			return false, errStatus(http.StatusBadRequest, "give the user a name (up to 64 characters)")
 		}
 		s.Name = n
 	}
 	signOut := false
 	if in.Username != nil {
-		l, err := p.cleanLogin(r.Context(), *in.Username, s.ID)
+		l, err := p.cleanLogin(ctx, *in.Username, s.ID)
 		if err != nil {
-			return err
+			return false, err
 		}
 		if l != s.Login {
 			s.Login, signOut = l, true
@@ -753,14 +767,14 @@ func (p *Panel) apiUpdateSub(w http.ResponseWriter, r *http.Request, a *Account)
 	}
 	if in.Password != nil {
 		if s.Login == "" {
-			return errStatus(http.StatusBadRequest, "set a username before a password")
+			return false, errStatus(http.StatusBadRequest, "set a username before a password")
 		}
 		if err := validPassword(*in.Password); err != nil {
-			return err
+			return false, err
 		}
 		h, err := hashPassword(*in.Password)
 		if err != nil {
-			return err
+			return false, err
 		}
 		s.PasswordHash, signOut = h, true
 	}
@@ -768,7 +782,7 @@ func (p *Panel) apiUpdateSub(w http.ResponseWriter, r *http.Request, a *Account)
 		s.Note = cleanNote(*in.Note, 2000)
 	}
 	if in.PlanID != nil && *in.PlanID != s.PlanID {
-		return errStatus(http.StatusBadRequest, "to put a user on a plan, apply it: POST /api/users/{id}/plan (it starts a new period)")
+		return false, errStatus(http.StatusBadRequest, "to put a user on a plan, apply it: POST /api/users/{id}/plan (it starts a new period)")
 	}
 	if in.Quota != nil {
 		s.Quota = *in.Quota
@@ -810,22 +824,23 @@ func (p *Panel) apiUpdateSub(w http.ResponseWriter, r *http.Request, a *Account)
 		}
 	}
 	if in.Servers != nil || in.Nodes != nil {
-		if s.Scope, err = p.scopeFrom(r.Context(), s.AccountID, &in, s.Scope); err != nil {
-			return err
+		sc, err := p.scopeFrom(ctx, s.AccountID, in, s.Scope)
+		if err != nil {
+			return false, err
 		}
-		touch = true
+		s.Scope, touch = sc, true
 	}
 	if in.SiteBlock != nil {
-		b, err := p.siteBlockFrom(r.Context(), s.AccountID, *in.SiteBlock)
+		b, err := p.siteBlockFrom(ctx, s.AccountID, *in.SiteBlock)
 		if err != nil {
-			return err
+			return false, err
 		}
 		s.SiteBlock, touch = b, true // the servers keep it
 	}
 	if in.NodeQuotas != nil {
-		q, err := p.nodeQuotasFrom(r.Context(), s.AccountID, *in.NodeQuotas, s.NodeQuotas)
+		q, err := p.nodeQuotasFrom(ctx, s.AccountID, *in.NodeQuotas, s.NodeQuotas)
 		if err != nil {
-			return err
+			return false, err
 		}
 		s.NodeQuotas, touch = q, true // a protocol that stops at its limit may start or stop serving them
 	}
@@ -839,7 +854,7 @@ func (p *Panel) apiUpdateSub(w http.ResponseWriter, r *http.Request, a *Account)
 		touch = true // a new quota or way of counting used their data up, or gave them more: served again (outofdata.go)
 	}
 	s.UpdatedAt = now()
-	err = p.db.Write(r.Context(), func(tx *sql.Tx) error {
+	err := p.db.Write(ctx, func(tx *sql.Tx) error {
 		if _, err := tx.Exec(`UPDATE subs SET name = ?, note = ?, quota = ?, reset_day = ?, expires_at = ?, ip_limit = ?,
 			scope = ?, login = ?, password_hash = ?, updated_at = ?, count_mode = ?, starts_at = ?, reset_every = ?, speed_limit = ?,
 			device_mode = ?, cycle_start = ?, node_quotas = ?, node_quota_mode = ?, site_block = ? WHERE id = ?`, s.Name, s.Note, s.Quota, s.ResetDay,
@@ -864,15 +879,11 @@ func (p *Panel) apiUpdateSub(w http.ResponseWriter, r *http.Request, a *Account)
 		return nil
 	})
 	if err != nil {
-		return err
+		return false, err
 	}
 	s.CanSignIn = s.Login != "" && s.PasswordHash != ""
-	p.markOut(r.Context(), s) // a new quota or way of counting may use their data up, or give them more (outofdata.go)
-	if touch {
-		p.touchAccount(s.AccountID)
-	}
-	writeJSON(w, http.StatusOK, p.subView(r, s, nil, false))
-	return nil
+	p.markOut(ctx, s) // a new quota or way of counting may use their data up, or give them more (outofdata.go)
+	return touch, nil
 }
 
 // subActions are the actions POST /api/users/{id}/{action} takes.
@@ -1085,7 +1096,7 @@ func (p *Panel) ipHistory(ctx context.Context, where string, args []any, online 
 		x.Subs = splitIDs(subs.String)
 		x.Online = online[x.IP]
 		if x.Country == "" {
-			if g := p.geo.Lookup(x.IP); g != nil {
+			if g := p.geo.Where(x.IP); g != nil {
 				x.Country, x.City, x.ASN, x.Org = g.Country, g.City, int64(g.ASN), g.Org
 			}
 		}

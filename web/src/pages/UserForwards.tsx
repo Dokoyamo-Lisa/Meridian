@@ -8,7 +8,7 @@ import { ForwardGrant, GB, UserForwardRule, User, bytes, date, del, get, patch, 
 import { t, tCount } from '../i18n.ts'
 import { Icon } from '../icons'
 import { Ago, CopyButton, Empty, ErrorBox, Field, Loading, Meter, Modal, ask, run, toastError, useAsync, usePoll, SECONDARY, useResource } from '../ui'
-import { endOfDay, toDateInput } from './Users'
+import { endOfDay, toDateInput } from '../days.ts'
 
 const STATE: Record<ForwardGrant['state'], [string, string]> = {
   active: ['Active', 'good'],

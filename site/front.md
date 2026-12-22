@@ -78,7 +78,7 @@ panel then shows the one command that installs each server's agent.
 | Shadowsocks | 2022 ciphers and classic AEAD, over TCP and UDP; SOCKS5 and HTTP with a password per user |
 | Hysteria2 | QUIC, with port hopping and obfuscation |
 | WireGuard | In the kernel, with the official apps |
-| mieru, Snell, AnyTLS | A port and a small server of their own for every user, so usage, limits and cuts are exact; mieru for the mihomo apps, Stash and Shadowrocket, Snell for Surge, Stash, the mihomo apps and sing-box, AnyTLS for the mihomo apps, sing-box, Surge and Loon (with a domain certificate also Stash, Hiddify and Shadowrocket) |
+| mieru, Snell, AnyTLS | A port and a small server of their own for every user, so usage, limits and cuts are exact; mieru for Shadowrocket, Stash and the mihomo apps, Snell for Surge, Stash, the mihomo apps and sing-box, AnyTLS for Loon, Surge, sing-box and the mihomo apps (and, with a certificate for a domain, Shadowrocket, Stash and Hiddify) |
 
 | Apps | How users add their link |
 |---|---|
@@ -96,8 +96,8 @@ configurations, and tests check it with sing-box, mihomo and Xray themselves.
 
 ### What does it cost?
 
-Nothing. Rosélune is free software under the AGPL-3.0: run it, read it, change it. If you offer a
-changed version to others over a network, share your changes too.
+Nothing for private and other noncommercial use: run it, read it, change it. Commercial use, such as selling access,
+needs [permission first](https://github.com/Dokoyamo-Lisa/Meridian/blob/main/COMMERCIAL.md).
 
 ### What do I need?
 

@@ -696,6 +696,8 @@ func (a *Agent) guestReport(ctx context.Context, g *guest) {
 		a.mu.Unlock()
 		h.Caps.Console = false // the console is the server's own panel's
 		h.Caps.Relay = false   // so is relaying
+		// and the live speeds: this panel gets its users' with its reports
+		h.Caps.LiveSpeed, h.Caps.LiveStream = false, false
 		h.Guest = true
 		rep.Hello = h
 	}

@@ -7,7 +7,7 @@ import { PrepStep, Prepare, Server, ago, bytes, post, put } from '../api'
 import { t, tCount } from '../i18n.ts'
 import { Icon } from '../icons'
 import { Code, ErrorBox, Field, Modal, ask, errText, toast } from '../ui'
-import { waitAction } from './Protocols'
+import { waitAction } from '../action'
 
 // telegram is where to ask for a proxy Rosélune does not support yet.
 export const telegram = 'https://t.me/JensenSu'

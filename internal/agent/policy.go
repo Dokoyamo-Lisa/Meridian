@@ -18,6 +18,7 @@ import (
 	"sync"
 	"time"
 
+	"meridian/internal/agent/hostfw"
 	"meridian/internal/agent/listen"
 	"meridian/internal/agent/nft"
 	"meridian/internal/agent/sshd"
@@ -39,8 +40,12 @@ import (
 //     network comes up (a oneshot service loads nft.HoldScript), until the agent has looked at what
 //     listens and applied the policy again.
 
-// policyEvery is how often the agent looks at what listens.
-const policyEvery = 5 * time.Second
+// policyEvery is how often the agent looks at what listens while the policy is on, and idleEvery while it
+// is off: then nothing waits for the answer but the panel's list.
+const (
+	policyEvery = 5 * time.Second
+	idleEvery   = time.Minute
+)
 
 // policyRun is the agent's part of the port policy (under its own lock).
 type policyRun struct {
@@ -50,6 +55,11 @@ type policyRun struct {
 	listeners []listen.Listener
 	local     []string // the host's own addresses
 	scanned   time.Time
+	owners    map[uint64]listen.Owner // who holds each socket, from the last look
+	partial   string                  // what the last look could not see
+	rules     *hostfw.View            // the host's own firewall rules (hostRules)
+	rulesAt   time.Time
+	rulesNow  sync.Mutex // one reading of them at a time
 	inv       *proto.Inventory
 	good      *proto.PortPolicy // the last policy that applied
 	pending   *pendingPolicy    // the one being applied
@@ -93,7 +103,7 @@ func hostAddrs() []netip.Addr {
 func (r *policyRun) lookAround() bool {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	socks := r.scanner.Sockets()
+	socks, whole := r.scanner.Look()
 	addrs := r.addrs
 	if addrs == nil {
 		addrs = hostAddrs
@@ -109,7 +119,14 @@ func (r *policyRun) lookAround() bool {
 	for _, k := range socks {
 		inodes = append(inodes, k.Inode)
 	}
-	owners := r.scanner.Owners(inodes)
+	owners, all := r.scanner.OwnersSince(r.owners, inodes)
+	r.owners, r.partial = owners, ""
+	switch {
+	case !whole:
+		r.partial = "not every listening socket could be read"
+	case !all:
+		r.partial = "some programs could not be looked into: who holds a port may be unknown"
+	}
 	ls := make([]listen.Listener, 0, len(socks))
 	for _, k := range socks {
 		ls = append(ls, listen.Listener{Socket: k, Owner: owners[k.Inode]})
@@ -212,13 +229,10 @@ func (r *policyRun) inventory(st *proto.State, e expected, kernelFwd bool) *prot
 	type group struct {
 		v4, v6, any6 bool
 		binds        []netip.Addr
+		owner        listen.Owner
 	}
 	groups := map[key]*group{}
 	var order []key
-	v6only := false
-	if b, err := os.ReadFile(filepath.Join(nzs(r.scanner.Root, "/"), "proc/sys/net/ipv6/bindv6only")); err == nil {
-		v6only = strings.TrimSpace(string(b)) == "1"
-	}
 	for _, l := range r.listeners {
 		k := key{proto: l.Proto, port: l.Port, program: l.Program, unit: l.Unit, uid: l.UID}
 		if l.Inode == 0 || l.PID == 0 {
@@ -229,7 +243,7 @@ func (r *policyRun) inventory(st *proto.State, e expected, kernelFwd bool) *prot
 		}
 		g := groups[k]
 		if g == nil {
-			g = &group{}
+			g = &group{owner: l.Owner}
 			groups[k] = g
 			order = append(order, k)
 		}
@@ -237,7 +251,7 @@ func (r *policyRun) inventory(st *proto.State, e expected, kernelFwd bool) *prot
 			g.v4 = true
 		} else {
 			g.v6 = true
-			if l.Addr.IsUnspecified() && !v6only {
+			if l.Addr.IsUnspecified() && !l.V6Only {
 				g.any6 = true
 			}
 		}
@@ -245,7 +259,11 @@ func (r *policyRun) inventory(st *proto.State, e expected, kernelFwd bool) *prot
 			g.binds = append(g.binds, l.Addr)
 		}
 	}
-	inv := &proto.Inventory{At: time.Now().Unix(), Ports: []proto.InvPort{}}
+	inv := &proto.Inventory{At: time.Now().Unix(), Ports: []proto.InvPort{}, Partial: r.partial}
+	if r.rules != nil && r.rules.Rules != nil && r.rules.Known {
+		inv.RulesAt = r.rulesAt.Unix()
+		inv.Published = r.published()
+	}
 	served := map[string]bool{}
 	for _, k := range order {
 		g := groups[k]
@@ -262,8 +280,16 @@ func (r *policyRun) inventory(st *proto.State, e expected, kernelFwd bool) *prot
 				bind = b
 			}
 		}
-		inv.Ports = append(inv.Ports, proto.InvPort{Proto: k.proto, Port: k.port, Bind: bind.String(), Family: fam,
-			Service: e.service(k.proto, k.port, k.program, ssh), Program: k.program, Unit: k.unit, UID: k.uid, Active: true})
+		ip := proto.InvPort{Proto: k.proto, Port: k.port, Bind: bind.String(), Family: fam,
+			Service: e.service(k.proto, k.port, k.program, ssh), Program: k.program, Unit: k.unit, UID: k.uid, Active: true}
+		r.detail(&ip, g.owner, g.v4 || g.any6, g.v6)
+		for _, b := range g.binds {
+			if len(ip.Binds) < 16 {
+				ip.Binds = append(ip.Binds, b.String())
+			}
+		}
+		sort.Strings(ip.Binds)
+		inv.Ports = append(inv.Ports, ip)
 		served[proto.PortKey(k.proto, k.port)] = true
 	}
 	add := func(p proto.InvPort) {
@@ -307,6 +333,75 @@ func (r *policyRun) inventory(st *proto.State, e expected, kernelFwd bool) *prot
 		inv.Ports = inv.Ports[:proto.InventoryMax]
 	}
 	return inv
+}
+
+// detail adds what is known of a port's program, and what the host's own rules make of the port. The
+// caller holds r.mu.
+func (r *policyRun) detail(p *proto.InvPort, o listen.Owner, v4, v6 bool) {
+	p.Path, p.Box, p.Origin = o.Exe, o.Box, o.Origin()
+	if o.Start > 0 {
+		p.Started = bootTime() + int64(o.Start/100) //nolint:gosec // seconds since boot
+	}
+	if r.rules != nil {
+		a := r.rules.Port(p.Proto, p.Port, v4, v6)
+		p.Rules, p.From = a.State, a.From
+	}
+}
+
+// published lists the ports the host passes on to containers. The caller holds r.mu.
+func (r *policyRun) published() []proto.InvPort {
+	var out []proto.InvPort
+	for _, x := range r.rules.Published() {
+		p := proto.InvPort{Proto: x.Proto, Port: x.Port, Bind: "0.0.0.0", Family: "ipv4", Service: "other", Program: "unknown", UID: -1, Active: true, To: x.To.String()}
+		if x.V6 {
+			p.Bind, p.Family = "::", "ipv6"
+		}
+		if o, ok := r.scanner.Inside(x.Proto, x.To); ok {
+			p.Program, p.Path, p.Box, p.Origin = o.Program, o.Exe, o.Box, o.Origin()
+			if o.Start > 0 {
+				p.Started = bootTime() + int64(o.Start/100) //nolint:gosec // seconds since boot
+			}
+		}
+		a := r.rules.Pass(x)
+		p.Rules, p.From = a.State, a.From
+		out = append(out, p)
+	}
+	return out
+}
+
+// bootTime is when the host booted (Unix seconds).
+var bootTime = sync.OnceValue(func() int64 {
+	b, _ := os.ReadFile("/proc/stat")
+	for _, l := range strings.Split(string(b), "\n") {
+		if v, ok := strings.CutPrefix(l, "btime "); ok {
+			n, _ := strconv.ParseInt(strings.TrimSpace(v), 10, 64)
+			return n
+		}
+	}
+	return 0
+})
+
+// hostRules reads the host's own firewall rules, unless that was done less than age ago.
+func (a *Agent) hostRules(age time.Duration) *hostfw.View {
+	r := &a.pol
+	r.rulesNow.Lock()
+	defer r.rulesNow.Unlock()
+	r.mu.Lock()
+	v, at := r.rules, r.rulesAt
+	r.mu.Unlock()
+	if v != nil && time.Since(at) < age {
+		return v
+	}
+	if !runtimeOK() {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	v = hostfw.NewView(hostfw.Read(ctx, nil), "/")
+	r.mu.Lock()
+	r.rules, r.rulesAt = v, time.Now()
+	r.mu.Unlock()
+	return v
 }
 
 // ---------------------------------------------------------------- the policy
@@ -659,21 +754,26 @@ func (a *Agent) policyLive() (*proto.Inventory, *proto.PolicyStatus) {
 // watchPorts looks at what listens every few seconds; a change applies the policy again at once (a
 // port whose program stopped closes, one another program took stays closed) and is reported.
 func (a *Agent) watchPorts(ctx context.Context) {
-	t := time.NewTicker(policyEvery)
-	defer t.Stop()
+	wait := policyEvery
 	for {
 		select {
 		case <-ctx.Done():
 			return
-		case <-t.C:
-		}
-		if !runtimeOK() || !a.pol.lookAround() {
-			continue
+		case <-time.After(wait):
 		}
 		a.mu.Lock()
 		full := a.full
 		a.mu.Unlock()
-		if st := a.current(); st != nil && full != nil && full.Policy != nil {
+		on := full != nil && full.Policy != nil
+		wait = idleEvery
+		if on {
+			wait = policyEvery
+		}
+		if !runtimeOK() || !a.pol.lookAround() {
+			continue
+		}
+		a.hostRules(time.Minute)
+		if st := a.current(); st != nil && on {
 			a.apply(ctx, st, false) // the policy follows what listens now
 		}
 		select {

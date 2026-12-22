@@ -204,5 +204,5 @@
   :root[data-theme="farewell"] .login-lang { top: 18px; right: 82px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  :root[data-theme="farewell"] :is(.login::before, .login::after, .login .petals) { animation: none; }
+  :root[data-theme="farewell"] .login::before, :root[data-theme="farewell"] .login::after, :root[data-theme="farewell"] .login .petals { animation: none !important; }
 }

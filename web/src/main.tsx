@@ -7,6 +7,7 @@ import './time.css'
 import './minecraft.css'
 import './stranding.css'
 import './farewell.css'
+import './silent.css'
 import './explorer.css'
 import './mark.css'
 import './cjk.css'
@@ -41,12 +42,11 @@ const Overview = lazyPage(() => import('./pages/Overview'), 'Overview')
 const Servers = lazyPage(() => import('./pages/Servers'), 'Servers')
 const ServerPage = lazyPage<{ id: number }>(() => import('./pages/Server'), 'ServerPage')
 const Protocols = lazyPage(() => import('./pages/Protocols'), 'Protocols')
-const Routing = lazyPage(() => import('./pages/Routing'), 'Routing')
 const Users = lazyPage(() => import('./pages/Users'), 'Users')
 const UserPage = lazyPage<{ id: number }>(() => import('./pages/User'), 'UserPage')
 const Monitor = lazyPage(() => import('./pages/Monitor'), 'Monitor')
 const Audit = lazyPage(() => import('./pages/Audit'), 'Audit')
-const Access = lazyPage(() => import('./pages/Access'), 'Access')
+const Security = lazyPage(() => import('./pages/Security'), 'Security')
 const Settings = lazyPage(() => import('./pages/Settings'), 'Settings')
 const ConsoleDock = lazyPage(() => import('./pages/Console'), 'ConsoleDock')
 
@@ -56,12 +56,11 @@ const byPath: [string, LazyPage<any>][] = [
   ['/servers/', ServerPage],
   ['/servers', Servers],
   ['/protocols', Protocols],
-  ['/routing', Routing],
   ['/users/', UserPage],
   ['/users', Users],
   ['/monitor', Monitor],
   ['/audit', Audit],
-  ['/access', Access],
+  ['/security', Security],
   ['/settings', Settings],
 ]
 setPrefetch((href) => {
@@ -87,17 +86,19 @@ function Routes() {
   let m: Record<string, string> | null
   useEffect(() => {
     if (isHome(p)) navigate('/overview' + location.search, { replace: true })
+    if (p === '/routing') navigate('/protocols?tab=routing', { replace: true })
+    if (p === '/access') navigate('/security?tab=countries', { replace: true }) // where it was until 1.7.4
   }, [p])
   if (p === '/overview' || isHome(p)) return <Overview />
+  if (p === '/access' || p === '/routing') return null
   if (p === '/servers') return <Servers />
   if ((m = match('/servers/:id', p))) return <ServerPage key={m.id} id={Number(m.id)} />
   if (p === '/protocols') return <Protocols />
-  if (p === '/routing') return <Routing />
   if (p === '/users') return <Users />
   if ((m = match('/users/:id', p))) return <UserPage key={m.id} id={Number(m.id)} />
   if (p === '/monitor') return <Monitor />
   if (p === '/audit') return <Audit />
-  if (p === '/access') return <Access />
+  if (p === '/security') return <Security />
   if (p === '/settings') return <Settings />
   if (isPluginPath(p)) return <PluginPage path={p} />
   return (
@@ -124,7 +125,7 @@ function Shell() {
   // once the first page is on the screen, the pages people open most come down while nothing happens
   useEffect(() => {
     whenIdle(() => {
-      for (const page of [Servers, Users, ServerPage, UserPage]) void page.prefetch().catch(() => {})
+      for (const page of [Servers, Users, ServerPage, UserPage, Protocols, Audit, Monitor, Security]) void page.prefetch().catch(() => {})
     }, 4000)
   }, [])
   return (
@@ -136,7 +137,10 @@ function Shell() {
               <a href="https://github.com/Dokoyamo-Lisa/Meridian" target="_blank" rel="noopener noreferrer">
                 Rosélune
               </a>{' '}
-              {s.meta?.version || ''} · AGPL-3.0
+              {s.meta?.version || ''} ·{' '}
+              <a href="https://github.com/Dokoyamo-Lisa/Meridian/blob/main/COMMERCIAL.md" target="_blank" rel="noopener noreferrer">
+                {t('Commercial use needs permission')}
+              </a>
             </span>
             <span>
               {t('IP locations:')}{' '}
@@ -144,6 +148,15 @@ function Shell() {
                 {t('IP Geolocation by DB-IP')}
               </a>{' '}
               (CC BY 4.0)
+              {s.meta?.ip2location && (
+                <>
+                  {' · '}
+                  <a href="https://www.ip2location.com" target="_blank" rel="noopener noreferrer">
+                    {t('Rosélune uses the IP2Location LITE database for IP geolocation')}
+                  </a>{' '}
+                  (CC BY-SA 4.0)
+                </>
+              )}
             </span>
           </footer>
         }

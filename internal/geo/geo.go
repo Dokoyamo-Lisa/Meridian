@@ -38,7 +38,8 @@ type DB struct {
 	country    *maxminddb.Reader
 	countrySrc string
 
-	cc countryCache
+	cc  countryCache
+	alt altSource // the second source for where users are (ip2location.go)
 
 	cmu   sync.Mutex
 	cache map[string]*Info
@@ -190,6 +191,7 @@ func (d *DB) Maintain(ctx context.Context) {
 	if os.Getenv("MERIDIAN_NO_GEO_DOWNLOAD") != "" || d.dir == "" { // d.dir is empty for a Static table
 		return
 	}
+	go d.maintainAlt(ctx)
 	for {
 		month := time.Now().UTC().Format("2006-01")
 		changed := false

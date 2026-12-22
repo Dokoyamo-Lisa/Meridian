@@ -35,8 +35,8 @@ var notifyGroups = map[string][]string{
 	"certificates": {"cert_expiring"},
 	"security": {"login_failed", "login", "password_changed", "totp_disabled", "token_created", "console_opened", "telegram_panel_linked",
 		"signin_blocked", "passkey_added", "passkey_removed"},
-	"health":  {"risk_critical", "risk_high"}, // health checks' high and critical findings (health.go)
-	"network": {"net_alert"},                  // the network monitor's alert rules (netmon.go)
+	"health":  {"risk_critical", "risk_high", "risk_cpu", "risk_silent"}, // health checks' high and critical findings, and busy programs (health.go)
+	"network": {"net_alert"},                                             // the network monitor's alert rules (netmon.go)
 }
 
 var defaultNotifyGroups = []string{"servers", "users", "certificates", "health", "network"}

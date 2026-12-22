@@ -1,5 +1,5 @@
-// The day/night switch of the Farewell Letter look, for the panel and its sign-in page (face.ts; the
-// status page has the same markup in web/status/index.html). The styles show it only in that look.
+// The day/night switch of the Farewell Letter and Silent Night looks, for the panel and its sign-in page (face.ts; the
+// status page has the same markup in web/status/index.html). The styles show it only in those.
 
 import { useEffect, useState } from 'preact/hooks'
 import { faceNow, toggleFace } from './face'

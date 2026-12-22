@@ -205,10 +205,11 @@ func (p *Panel) handleAgentReport(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "ingest failed", http.StatusInternalServerError)
 		return
 	}
+	liveMS, streamMS := p.liveAck(srv, time.Now())
 	// the answer: what the panel has, and what it wants of the next report (proto.ReportAck.Lean)
 	writeSealed(w, keys, seal.ReplyContext(r.URL.RequestURI(), r.Header.Get(seal.HeaderNonce)), proto.ReportAck{Ack: ack,
 		Same: p.sameToken(srv.ID), Lean: proto.LeanReports, NetFlows: p.mon.flowsWanted(srv.ID, time.Now()),
-		LiveMS: p.liveAck(srv.ID, time.Now())})
+		LiveMS: liveMS, StreamMS: streamMS})
 }
 
 // ---------------------------------------------------------------- install script and binaries

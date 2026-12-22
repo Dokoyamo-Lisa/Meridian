@@ -3,7 +3,7 @@ import { Server, ago, del, post } from '../api'
 import { t } from '../i18n.ts'
 import { Icon } from '../icons'
 import { Code, ErrorBox, Modal, ask, errText, run, toast } from '../ui'
-import { waitAction } from './Protocols'
+import { waitAction } from '../action'
 
 // Sharing a server between panels: its owner shares it with up to two more panels, each running its
 // own protocols and users there - everything but the console; the host stays the owner's.

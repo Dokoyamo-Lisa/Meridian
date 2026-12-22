@@ -36,7 +36,7 @@ type blockCategory struct {
 	Off      bool     `json:"off" doc:"Turned off: the page does not tell these sites apart, they count as other blocked sites"`
 }
 
-// BlockKind is the supervisor's word on one kind of site (Settings › Security › Block page): a built-in
+// BlockKind is the supervisor's word on one kind of site (Security › Block page): a built-in
 // kind turned off, or given more sites or fewer; or a kind of their own, with its name and sites.
 type BlockKind struct {
 	ID   string   `json:"id" doc:"A built-in kind (speedtest, torrent, gambling, adult) or your own: lower-case letters, digits and dashes, such as streaming"`

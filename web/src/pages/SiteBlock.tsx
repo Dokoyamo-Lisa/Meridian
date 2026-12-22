@@ -2,6 +2,7 @@ import { ServerBrief } from '../api'
 import { t, tCount } from '../i18n.ts'
 import { AddCategory } from './BlockPage'
 import { Check, Field } from '../ui'
+import { ServerTree } from './ServerTree'
 
 // One user's blocked sites: the sites, and the protocols they hold on. Xray protocols, mieru and AnyTLS
 // can do it for one person; Hysteria2's rules are the same for everyone, and Snell and WireGuard cannot
@@ -26,16 +27,19 @@ export function siteBlockBody(v: SiteBlockState, servers: ServerBrief[]): { site
 
 const noBlock = new Set(['hysteria2', 'snell', 'wireguard'])
 
+/** Blocked sites in a few words. */
+export function siteBlockText(v: SiteBlockState): string {
+  const count = sitesOf(v.text).length
+  return count ? t('{count} on {protocols}', { count: tCount(count, '{n} site', '{n} sites'), protocols: tCount(v.protocols.length, '{n} protocol', '{n} protocols') }) : t('None')
+}
+
 export function SiteBlockFields(props: { servers: ServerBrief[]; value: SiteBlockState; onChange: (v: SiteBlockState) => void; name: string }) {
   const v = props.value
-  const count = sitesOf(v.text).length
-  const usable = props.servers.flatMap((s) => s.nodes.filter((n) => !n.pass_only && !noBlock.has(n.kind)).map((n) => n.id))
+  const able = (s: ServerBrief) => s.nodes.filter((n) => !n.pass_only && !noBlock.has(n.kind)).map((n) => n.id)
+  const usable = props.servers.flatMap(able)
   const set = (id: number, on: boolean) => props.onChange({ ...v, protocols: on ? [...v.protocols, id] : v.protocols.filter((x) => x !== id) })
   return (
-    <details class="adv" open={count > 0}>
-      <summary>
-        {count ? t('Blocked sites ({count} on {protocols})', { count, protocols: tCount(v.protocols.length, '{n} protocol', '{n} protocols') }) : t('Blocked sites')}
-      </summary>
+    <>
       <Field
         label={t('Sites {name} does not reach', { name: props.name })}
         hint={t(
@@ -54,43 +58,48 @@ export function SiteBlockFields(props: { servers: ServerBrief[]; value: SiteBloc
       </Field>
       <AddCategory text={v.text} onChange={(text) => props.onChange({ ...v, text })} />
       <Field label={t('On these protocols')}>
-        <div class="row" style="gap:6px">
-          <button type="button" class="btn sm" onClick={() => props.onChange({ ...v, protocols: usable })}>
-            {t('All')}
-          </button>
-          <button type="button" class="btn sm" onClick={() => props.onChange({ ...v, protocols: [] })}>
-            {t('None')}
-          </button>
-        </div>
+        <ServerTree
+          servers={props.servers}
+          bar={
+            <>
+              <button type="button" class="btn sm" onClick={() => props.onChange({ ...v, protocols: usable })}>
+                {t('All')}
+              </button>
+              <button type="button" class="btn sm" onClick={() => props.onChange({ ...v, protocols: [] })}>
+                {t('None')}
+              </button>
+            </>
+          }
+          said={(s) => t('{n} of {total}', { n: able(s).filter((id) => v.protocols.includes(id)).length, total: able(s).length })}
+          server={(s, label) => {
+            const ids = able(s)
+            return (
+              <Check
+                checked={ids.length > 0 && ids.every((id) => v.protocols.includes(id))}
+                disabled={!ids.length}
+                onChange={(on) => props.onChange({ ...v, protocols: on ? [...new Set([...v.protocols, ...ids])] : v.protocols.filter((id) => !ids.includes(id)) })}
+                label={label}
+              />
+            )
+          }}
+          node={(_, n) => (
+            <Check
+              key={n.id}
+              checked={v.protocols.includes(n.id)}
+              disabled={noBlock.has(n.kind)}
+              onChange={(on) => set(n.id, on)}
+              label={n.name || n.label}
+              hint={
+                noBlock.has(n.kind)
+                  ? n.kind === 'hysteria2'
+                    ? t('Only for everyone: Protocols › Edit › Blocked sites')
+                    : t('Cannot block sites')
+                  : `${n.name ? n.label + ' · ' : ''}${t('port {port}', { port: n.public_port || n.port })}${n.enabled ? '' : ` · ${t('off')}`}`
+              }
+            />
+          )}
+        />
       </Field>
-      <div class="scope-tree">
-        {props.servers.map((x) => {
-          const nodes = x.nodes.filter((n) => !n.pass_only)
-          if (nodes.length === 0) return null
-          return (
-            <div class="scope-srv">
-              <b>{x.name}</b>
-              <div class="scope-nodes">
-                {nodes.map((n) => (
-                  <Check
-                    checked={v.protocols.includes(n.id)}
-                    disabled={noBlock.has(n.kind)}
-                    onChange={(on) => set(n.id, on)}
-                    label={n.name || n.label}
-                    hint={
-                      noBlock.has(n.kind)
-                        ? n.kind === 'hysteria2'
-                          ? t('Only for everyone: Protocols › Edit › Blocked sites')
-                          : t('Cannot block sites')
-                        : `${n.name ? n.label + ' · ' : ''}${t('port {port}', { port: n.public_port || n.port })}${n.enabled ? '' : ` · ${t('off')}`}`
-                    }
-                  />
-                ))}
-              </div>
-            </div>
-          )
-        })}
-      </div>
-    </details>
+    </>
   )
 }

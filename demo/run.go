@@ -41,7 +41,7 @@ func run(ctx context.Context, a *api, panel, dataDir string, st *state) error {
 		if err := g.report(ctx, &proto.Report{Hello: g.hello(), Live: g.live(t)}); err != nil {
 			slog.Warn("demo agent", "server", g.s.m.Name, "err", err)
 		}
-		if err := g.sync(ctx); err != nil {
+		if err := g.sync(ctx, ""); err != nil {
 			slog.Warn("demo agent state", "server", g.s.m.Name, "err", err)
 		}
 	}
@@ -75,7 +75,7 @@ func run(ctx context.Context, a *api, panel, dataDir string, st *state) error {
 							g.w, g.s, g.kinds = nw, s, nw.kinds()
 						}
 					}
-					if err := g.sync(ctx); err != nil {
+					if err := g.sync(ctx, ""); err != nil {
 						slog.Warn("demo agent state", "server", g.s.m.Name, "err", err)
 					}
 				}
@@ -84,6 +84,13 @@ func run(ctx context.Context, a *api, panel, dataDir string, st *state) error {
 				slog.Warn("demo world", "err", err)
 			}
 			synced = t
+		}
+		if t%3 == 0 { // what the supervisor changed, as an agent has it within a moment
+			for _, g := range agents {
+				if err := g.sync(ctx, g.rev); err != nil && ctx.Err() == nil {
+					slog.Warn("demo agent state", "server", g.s.m.Name, "err", err)
+				}
+			}
 		}
 		var batch bool
 		if t/60 != last/60 {
@@ -94,7 +101,7 @@ func run(ctx context.Context, a *api, panel, dataDir string, st *state) error {
 				continue
 			}
 			sent[g] = t
-			rep := &proto.Report{Live: g.live(t)}
+			rep := &proto.Report{Live: g.live(t), Health: g.health(t)}
 			if batch {
 				rep.Batch = g.batch(last, t, true)
 			}

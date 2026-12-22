@@ -30,6 +30,10 @@ type demoAgent struct {
 	cores     map[string]proto.CoreStatus
 	ports     []int
 	kinds     map[int64]string
+	asked     *proto.Guard     // the security mode the panel wants (guard.go)
+	setup     *proto.HostSetup // the one-click setup (tune.go)
+	tuned     map[int64]bool   // the setups answered already
+	scanned   int64            // when the health check last ran
 	since     map[string]int64 // device address -> online since
 }
 
@@ -63,7 +67,8 @@ func (g *demoAgent) hello() *proto.Hello {
 		IPv4: m.IPv4, IPv6: m.IPv6, IPv6Gone: m.IPv6 == "", BootTime: g.boot, StartedAt: g.started, Addrs: addrs, Virt: m.Virt,
 		Caps: proto.Caps{Systemd: systemd, WireGuard: true, Conntrack: true, Nftables: true, Iptables: true, Certs: true,
 			APIPort: g.apiPort, RestartPending: true, Relay: true, PortHop: true, Limits: true, NoIPv6: false, WG6: m.IPv6 != "",
-			Cut: true, Solo: true, AnyTLS: true, RestartAll: true, Protect: true, Rates: true, BlockSites: true, LiveSpeed: true},
+			Cut: true, Solo: true, AnyTLS: true, RestartAll: true, Protect: true, Rates: true, BlockSites: true, LiveSpeed: true,
+			Guard: true, GuardMore: true, HostAllow: true, Tune: true},
 	}
 }
 
@@ -83,13 +88,13 @@ func (g *demoAgent) report(ctx context.Context, rep *proto.Report) error {
 func (g *demoAgent) due(t, last int64) bool { return t-last >= 10 || t < g.liveUntil }
 
 // sync takes the newest state from the panel - which protocols, cores, forwards and pings it asks
-// for - and says it is in place.
-func (g *demoAgent) sync(ctx context.Context) error {
-	st, err := g.c.State(ctx, "", 0)
+// for - and says it is in place. rev: the state it has (then only a newer one is taken).
+func (g *demoAgent) sync(ctx context.Context, rev string) error {
+	st, err := g.c.State(ctx, rev, 0)
 	if err != nil || st == nil {
 		return err
 	}
-	g.pings, g.fwds, g.ports = st.Ping, nil, nil
+	g.pings, g.fwds, g.ports, g.asked = st.Ping, nil, nil, st.Guard
 	for _, f := range st.Forwards {
 		g.fwds = append(g.fwds, f.ID)
 		g.ports = append(g.ports, f.ListenPort)
@@ -103,6 +108,9 @@ func (g *demoAgent) sync(ctx context.Context) error {
 		cores[fmt.Sprintf("hysteria-%d", h.NodeID)] = proto.CoreStatus{Running: true, Version: st.Cores.Hysteria, PID: 900 + g.s.idx*41 + i, Since: since}
 	}
 	g.cores = cores
+	if err := g.tune(ctx, st.Actions); err != nil {
+		return err
+	}
 	for _, n := range g.s.nodes {
 		g.ports = append(g.ports, n.Port)
 	}
@@ -128,6 +136,8 @@ func (g *demoAgent) live(t int64) *proto.Live {
 			continue
 		}
 		rate := g.w.rate(u, g.s, t) / g.w.presence(u, g.s, t)
+		// from second to second people load a page, then read it
+		rate *= 0.2 + 1.6*noise(t, 7, 14, int64(u.idx), int64(g.s.idx))
 		through += rate
 		devices += n
 		// what they move now, mostly down, spread over their devices
@@ -160,7 +170,7 @@ func (g *demoAgent) live(t int64) *proto.Live {
 		sys.Temps = map[string]float64{"k10temp Tctl": round(m.temp, 1), "nvme Composite": round(m.temp-9, 1)}
 	}
 	return &proto.Live{TS: t, Sys: sys, Online: online, Cores: g.cores, Ports: g.ports, PanelPath: "direct",
-		Rates: rates, NodeRates: nodeRates, IPRates: ipRates}
+		Rates: rates, NodeRates: nodeRates, IPRates: ipRates, Guard: g.guard(t), Inventory: g.inventory(t), Host: g.host()}
 }
 
 // batch is what accumulated from a to b: traffic per person and protocol, devices, destinations,

@@ -2,6 +2,8 @@ import { useEffect, useState } from 'preact/hooks'
 import { CountMode, GB, Plan, User, size, del, get, patch, post, ServerBrief, SERVERS_BRIEF } from '../api'
 import { cachedGet } from '../cache'
 import { t, tCount } from '../i18n.ts'
+import { today } from '../days.ts'
+import { failedText, inTurn } from '../many.ts'
 import { Icon } from '../icons'
 import { Check, Empty, ErrorBox, Field, Loading, Modal, Seg, ask, errText, run, toast, useAsync } from '../ui'
 import { ScopePicker, ScopeState, scopeBody, scopeState } from './ScopePicker'
@@ -192,13 +194,16 @@ export function LimitFields(props: { v: Limits; set: (v: Limits) => void; startH
           />
         </Field>
       )}
-      <Field
-        label={t('Addresses the user may register')}
-        hint={t("For servers where users must register their address (the server's page › IP allowlist): from their page, or by themselves with the Loon plugin or Surge / Shadowrocket module. 1 to 30; when all are taken, the one seen longest ago makes way.")}
-      >
-        <input class="input" style="width:84px" inputMode="numeric" value={v.regIPs} onInput={(e) => up({ regIPs: num(e.currentTarget.value) })} />
-      </Field>
-      {props.servers && <NodeQuotaFields v={v} set={props.set} servers={props.servers} />}
+      <details class="adv" open={v.nodeQuotas.length > 0}>
+        <summary>{t('More limits')}</summary>
+        <Field
+          label={t('Addresses the user may register')}
+          hint={t("For servers where users must register their address (the server's page › IP allowlist): from their page, or by themselves with the Loon plugin or Surge / Shadowrocket module. 1 to 30; when all are taken, the one seen longest ago makes way.")}
+        >
+          <input class="input" style="width:84px" inputMode="numeric" value={v.regIPs} onInput={(e) => up({ regIPs: num(e.currentTarget.value) })} />
+        </Field>
+        {props.servers && <NodeQuotaFields v={v} set={props.set} servers={props.servers} />}
+      </details>
     </>
   )
 }
@@ -497,17 +502,13 @@ function PlanForm(props: { plan?: Plan; onClose: () => void; onSaved: () => void
 
 // ---------------------------------------------------------------- a new period on a plan
 
-function today(): string {
-  const d = new Date()
-  const p = (n: number) => String(n).padStart(2, '0')
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`
-}
-
-/** Starts a new period for a user on a plan. */
-export function ApplyPlan(props: { user: User; onClose: () => void; onSaved: (u: User) => void }) {
+/** Starts a new period for a user, or several, on a plan. */
+export function ApplyPlan(props: { users: User[]; onClose: () => void; onSaved: () => void }) {
+  const one = props.users.length === 1 ? props.users[0] : null
+  const who = one ? one.name : tCount(props.users.length, '{n} user', '{n} users')
   const list = useAsync(() => get<{ plans: Plan[] }>('/api/plans'))
   const plans = list.data?.plans || []
-  const [planId, setPlanId] = useState(props.user.plan_id || 0)
+  const [planId, setPlanId] = useState(one?.plan_id || 0)
   const [start, setStart] = useState(today())
   const [resetUsage, setResetUsage] = useState(true)
   const [busy, setBusy] = useState(false)
@@ -522,9 +523,10 @@ export function ApplyPlan(props: { user: User; onClose: () => void; onSaved: (u:
     try {
       const [y, m, d] = start.split('-').map(Number)
       const startsAt = start === today() ? undefined : Math.floor(new Date(y, m - 1, d).getTime() / 1000)
-      const u = await post<User>(`/api/users/${props.user.id}/plan`, { plan_id: pl.id, starts_at: startsAt, reset_usage: resetUsage })
-      toast(t('{user} is on {plan}', { user: props.user.name, plan: pl.name }))
-      props.onSaved(u)
+      const failed = await inTurn(props.users, (u) => post(`/api/users/${u.id}/plan`, { plan_id: pl.id, starts_at: startsAt, reset_usage: resetUsage }))
+      if (one && failed.length) throw failed[0].error
+      toast(failed.length ? failedText(failed) : one ? t('{user} is on {plan}', { user: who, plan: pl.name }) : t('{users}: on {plan}', { users: who, plan: pl.name }))
+      props.onSaved()
     } catch (e) {
       setErr(errText(e))
     } finally {
@@ -534,7 +536,7 @@ export function ApplyPlan(props: { user: User; onClose: () => void; onSaved: (u:
 
   return (
     <Modal
-      title={t('New period for {name}', { name: props.user.name })}
+      title={t('New period for {name}', { name: who })}
       onClose={props.onClose}
       footer={
         <>
@@ -575,7 +577,9 @@ export function ApplyPlan(props: { user: User; onClose: () => void; onSaved: (u:
             </Field>
             <Check checked={resetUsage} onChange={setResetUsage} label={t('Start with usage at zero')} hint={t('Off keeps what this cycle counted so far.')} />
             <p class="faint" style="margin-bottom:0">
-              {t("The plan's quota, counting, reset, limits and access replace {name}'s. Devices lose servers the plan leaves out.", { name: props.user.name })}
+              {one
+                ? t("The plan's quota, counting, reset, limits and access replace {name}'s. Devices lose servers the plan leaves out.", { name: one.name })
+                : t("The plan's quota, counting, reset, limits and access replace theirs. Devices lose servers the plan leaves out.")}
             </p>
           </>
         )}

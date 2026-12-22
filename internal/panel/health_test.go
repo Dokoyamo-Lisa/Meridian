@@ -320,3 +320,43 @@ func TestRiskKeysKeptPrintable(t *testing.T) {
 		t.Errorf("risks: %+v", l)
 	}
 }
+
+// Mark all as read: only the open risks listed, only from a browser, and each is flagged again when it
+// happens again.
+func TestReadAllRisks(t *testing.T) {
+	h := newHarness(t)
+	b := h.browser()
+	b.login("owner", "owner-password-1")
+	srv := id(b.must("POST", "/api/servers", map[string]any{"name": "Tokyo", "address": "203.0.113.10"}, 201)["server"].(map[string]any)["id"])
+	find := func(seq int64, key, sev string) proto.Finding {
+		return proto.Finding{Seq: seq, Key: key, Kind: "port", Severity: sev, Title: key, At: now()}
+	}
+	healthReport(t, h, srv, &proto.Health{ID: "b", BaselineAt: now() - 600, ScannedAt: now(),
+		Findings: []proto.Finding{find(1, "port:tcp:1", "warning"), find(2, "port:tcp:2", "high"), find(3, "port:tcp:3", "info")}})
+	r := byKey(listRisks(t, b, ""))
+	b.must("POST", fmt.Sprintf("/api/risks/%d/decide", r["port:tcp:3"].ID), map[string]any{"decision": "expected"}, 200)
+	ids := []int64{r["port:tcp:1"].ID, r["port:tcp:2"].ID, r["port:tcp:3"].ID, 99999}
+	b.must("POST", "/api/risks/read", map[string]any{"ids": []int64{}}, 400)
+	tok, _ := b.must("POST", "/api/tokens", map[string]any{"name": "full", "scope": "full", "days": 1}, 201)["token"].(string)
+	if code, _, _ := h.bearer(tok).do("POST", "/api/risks/read", map[string]any{"ids": ids}); code != 403 {
+		t.Errorf("an API token marked everything as read: %d", code)
+	}
+	// found after the list was on the screen: stays open
+	healthReport(t, h, srv, &proto.Health{ID: "b", ScannedAt: now(), Findings: []proto.Finding{find(4, "port:tcp:4", "high")}})
+	if n := b.must("POST", "/api/risks/read", map[string]any{"ids": ids}, 200)["changed"]; id(n) != 2 {
+		t.Errorf("changed %v", n)
+	}
+	all := byKey(listRisks(t, b, "?status=all"))
+	if a := all["port:tcp:2"]; a.Status != "acknowledged" || a.DecidedBy == "" || all["port:tcp:3"].Status != "expected" || all["port:tcp:4"].Status != "open" {
+		t.Errorf("after: %+v", all)
+	}
+	var kept int
+	_ = h.p.db.QueryRow(`SELECT COUNT(*) FROM risk_events WHERE kind = 'decided' AND risk_id = ?`, r["port:tcp:2"].ID).Scan(&kept)
+	if kept != 1 {
+		t.Errorf("the history has %d decisions", kept)
+	}
+	healthReport(t, h, srv, &proto.Health{ID: "b", ScannedAt: now(), Findings: []proto.Finding{find(5, "port:tcp:2", "high")}})
+	if a := byKey(listRisks(t, b, ""))["port:tcp:2"]; a.Status != "open" {
+		t.Errorf("happened again: %+v", a)
+	}
+}

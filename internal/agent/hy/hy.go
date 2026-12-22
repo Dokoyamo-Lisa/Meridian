@@ -14,6 +14,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net"
 	"net/http"
 	"net/netip"
@@ -52,6 +53,8 @@ type Engine struct {
 	users   map[int64]map[string]string // node -> password -> id
 	ports   map[int64]portInfo          // node -> stats API
 	auths   []authHit
+	countMu sync.Mutex                  // held while the traffic counters are read and cleared
+	taken   map[[2]int64][2]int64       // sub, node -> what Collect has taken since the agent started (Totals)
 	devices map[string]map[string]int64 // node/id -> ip -> last auth (unix)
 	streams map[string][2]int64         // node/conn/stream -> tx, rx
 	srv     *http.Server
@@ -959,8 +962,7 @@ func (e *Engine) Collect(connLog, destLog bool) Collected {
 	}
 	for id := range nodes {
 		pi := ports[id]
-		active := service.IsActive(unitName(id))
-		pid, since := service.Status(unitName(id))
+		active, pid, since := service.State(unitName(id))
 		st := proto.CoreStatus{Running: active, PID: pid, Since: since, Version: cores.Current(e.Base, "hysteria")}
 		e.mu.Lock()
 		if last := e.lastPID[id]; last != 0 && pid != 0 && pid != last && e.Events != nil {
@@ -980,22 +982,18 @@ func (e *Engine) Collect(connLog, destLog bool) Collected {
 		}
 		out.Status[id] = st
 
-		if b, err := e.call(pi, http.MethodGet, "/traffic?clear=1", nil); err == nil {
-			var m map[string]struct {
-				TX int64 `json:"tx"`
-				RX int64 `json:"rx"`
+		e.countMu.Lock()
+		if m, ok := e.traffic(pi, true); ok {
+			if e.taken == nil {
+				e.taken = map[[2]int64][2]int64{}
 			}
-			if json.Unmarshal(b, &m) == nil {
-				for uid, t := range m {
-					sub, node, ok := proto.ParseEmail(uid)
-					if !ok || (t.TX == 0 && t.RX == 0) {
-						continue
-					}
-					// Hysteria counts from the client's side: tx is the upload, rx the download
-					out.Traffic = append(out.Traffic, proto.UserTraffic{Sub: sub, Node: node, Up: t.TX, Down: t.RX})
-				}
+			for k, v := range m {
+				out.Traffic = append(out.Traffic, proto.UserTraffic{Sub: k[0], Node: k[1], Up: v[0], Down: v[1]})
+				had := e.taken[k]
+				e.taken[k] = [2]int64{had[0] + v[0], had[1] + v[1]}
 			}
 		}
+		e.countMu.Unlock()
 		if b, err := e.call(pi, http.MethodGet, "/online", nil); err == nil {
 			var m map[string]int
 			if json.Unmarshal(b, &m) == nil {
@@ -1057,6 +1055,62 @@ func (e *Engine) Collect(connLog, destLog bool) Collected {
 	e.adoptLogs = false // logs met from now on are new
 	out.Online = append(out.Online, e.refusedOnline(now, keep)...)
 	e.mu.Unlock()
+	return out
+}
+
+// traffic asks one node what each user (sub, node) sent and received since the counters were last
+// cleared, and clears them when told to.
+func (e *Engine) traffic(pi portInfo, clear bool) (map[[2]int64][2]int64, bool) {
+	path := "/traffic"
+	if clear {
+		path += "?clear=1"
+	}
+	b, err := e.call(pi, http.MethodGet, path, nil)
+	if err != nil {
+		return nil, false
+	}
+	var m map[string]struct {
+		TX int64 `json:"tx"`
+		RX int64 `json:"rx"`
+	}
+	if json.Unmarshal(b, &m) != nil {
+		return nil, false
+	}
+	out := map[[2]int64][2]int64{}
+	for uid, t := range m {
+		if sub, node, ok := proto.ParseEmail(uid); ok && (t.TX != 0 || t.RX != 0) {
+			// Hysteria counts from the client's side: tx is the upload, rx the download
+			v := out[[2]int64{sub, node}]
+			out[[2]int64{sub, node}] = [2]int64{v[0] + t.TX, v[1] + t.RX}
+		}
+	}
+	return out, true
+}
+
+// Totals is what each user (sub, node) has sent and received since the agent started. It takes
+// nothing: only Collect clears the counters. A node that does not answer adds only what was collected.
+func (e *Engine) Totals() map[[2]int64][2]int64 {
+	e.mu.Lock()
+	ports := make([]portInfo, 0, len(e.nodes))
+	for id := range e.nodes {
+		if pi, ok := e.ports[id]; ok {
+			ports = append(ports, pi)
+		}
+	}
+	e.mu.Unlock()
+	e.countMu.Lock()
+	defer e.countMu.Unlock()
+	out := maps.Clone(e.taken)
+	if out == nil {
+		out = map[[2]int64][2]int64{}
+	}
+	for _, pi := range ports {
+		m, _ := e.traffic(pi, false)
+		for k, v := range m {
+			had := out[k]
+			out[k] = [2]int64{had[0] + v[0], had[1] + v[1]}
+		}
+	}
 	return out
 }
 
