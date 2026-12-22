@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.7.6 - 2026-12-22
+
+- **PostgreSQL upgrade:** migration 43 now creates the port reachability table without SQLite’s
+  `WITHOUT ROWID` clause. Panels whose upgrade stopped at schema 42 can continue with this release.
+
 ## 1.7.5 - 2026-12-22
 
 > **The license changes with this version.** Rosélune is now under the PolyForm Noncommercial License 1.0.0: free for private

@@ -74,6 +74,19 @@ func TestPostgresSchema(t *testing.T) {
 	}
 }
 
+func TestPostgresMigration43(t *testing.T) {
+	stmts, err := pgMigration(42)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ddl := strings.Join(stmts, "\n")
+	if strings.Contains(ddl, "WITHOUT ROWID") ||
+		!strings.Contains(ddl, "CREATE TABLE port_reach (") ||
+		!strings.Contains(ddl, "PRIMARY KEY (server_id, addr, port, from_id)") {
+		t.Fatalf("unexpected PostgreSQL migration 43: %s", ddl)
+	}
+}
+
 // TestPostgresRoundTrip copies a SQLite database into PostgreSQL and back (MERIDIAN_TEST_PG: a
 // PostgreSQL URL whose role may create databases).
 func TestPostgresRoundTrip(t *testing.T) {
